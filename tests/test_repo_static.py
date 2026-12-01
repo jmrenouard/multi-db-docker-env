@@ -215,6 +215,34 @@ class TestRepoStaticValidation(unittest.TestCase):
         self.assertIn('${HAPROXY_STATS_AUTH:-admin:adminpass}', test_patroni_sh)
         self.assertNotIn('-u "admin:adminpass"', test_patroni_sh)
 
+    def test_innodb_haproxy_l7_gr_healthchecks(self):
+        self.assertTrue((ROOT / "scripts" / "innodb" / "gr_healthcheck.py").is_file())
+        specs = (
+            ("innodb", "docker-compose-innodb-cluster.yml", "conf/haproxy-innodb.cfg", "gr_healthcheck_innodb", "10.9.0.21", "mysql:8.4", ("mysql_node1", "mysql_node2", "mysql_node3")),
+            ("innodb97", "docker-compose-innodb97-cluster.yml", "conf/haproxy-innodb97.cfg", "gr_healthcheck_innodb97", "10.12.0.21", "mysql:9.7", ("mysql97_node1", "mysql97_node2", "mysql97_node3")),
+        )
+        for name, compose_rel, cfg_rel, hc_svc, hc_ip, img, nodes in specs:
+            with self.subTest(cluster=name):
+                compose = (ROOT / compose_rel).read_text(encoding="utf-8")
+                self.assertIn(f"{hc_svc}:", compose)
+                self.assertIn(hc_ip, compose)
+                self.assertIn(f"image: {img}", compose)
+                self.assertIn("user: mysql", compose)
+                self.assertIn("./scripts/innodb/gr_healthcheck.py:/usr/local/bin/gr_healthcheck.py:ro", compose)
+                self.assertIn(",".join(nodes), compose)
+
+                cfg = (ROOT / cfg_rel).read_text(encoding="utf-8")
+                self.assertIn("resolvers docker", cfg)
+                self.assertIn("option httpchk", cfg)
+                self.assertIn("uri-lf /rw/%[srv_name]", cfg)
+                self.assertIn("uri-lf /ro/%[srv_name]", cfg)
+                self.assertIn("http-check expect status 200", cfg)
+                self.assertIn(f"addr {hc_ip} port 9200", cfg)
+                self.assertIn("on-marked-down shutdown-sessions", cfg)
+                self.assertNotIn("option tcp-check", cfg)
+                for node in nodes:
+                    self.assertGreaterEqual(cfg.count(f"server {node} {node}:3306"), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -93,6 +93,17 @@ while [ $(($(date +%s) - START_TIME)) -lt $MAX_WAIT ]; do
     sleep 2
 done
 
+# Wait briefly for HAProxy Layer-7 GR health checks to mark RW/RO backends UP
+HC_WAIT=15
+HC_START=$(date +%s)
+while [ $(($(date +%s) - HC_START)) -lt $HC_WAIT ]; do
+    if run_mysql haproxy_innodb 6446 -NB -e "SELECT 1;" > /dev/null 2>&1 && \
+       run_mysql haproxy_innodb 6447 -NB -e "SELECT 1;" > /dev/null 2>&1; then
+        break
+    fi
+    sleep 2
+done
+
 # ==================================================================
 # TEST 1: MySQL Node Status
 # ==================================================================
