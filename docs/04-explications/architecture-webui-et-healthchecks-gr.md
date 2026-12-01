@@ -149,7 +149,7 @@ La console Web `./mdb ui` contourne ce blocage de façon transparente :
 
 ## Liens associés
 
-- [Tutoriels guidés](../01-tutoriels/index.md)
-- [Guides pratiques d'exploitation](../02-guides-pratiques/index.md)
+- [Tutoriel console Web et MySQL 9.7 GR](../01-tutoriels/04-lab-webui-et-mysql97-gr.md)
+- [Guide d'administration des clusters avec la console Web](../02-guides-pratiques/exploitation/administrer-clusters-avec-webui.md)
 - [Fiche MySQL InnoDB Cluster 8.4 et 9.7](../../documentation/innodb_cluster_fr.md)
 - [Matrice des produits supportés](../../documentation/supported_products_fr.md)
