@@ -242,7 +242,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/datasets/inject", s.guardAPI(s.handleInject))
 	mux.HandleFunc("/api/jobs", s.guardAPI(s.handleJobs))
 	mux.HandleFunc("/api/jobs/", s.guardAPI(s.handleJobByID))
-	mux.HandleFunc("/haproxy-stats", s.handleHAProxyHTML)
+	mux.HandleFunc("/haproxy-stats", s.guardAPI(s.handleHAProxyHTML))
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	for _, reg := range []func(*Server, *http.ServeMux){adminRouteRegistrar, catalogRouteRegistrar, opsRouteRegistrar} {
 		if reg != nil {
 			reg(s, mux)

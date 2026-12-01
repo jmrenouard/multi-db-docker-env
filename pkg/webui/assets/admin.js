@@ -172,14 +172,25 @@
     return d;
   }
 
+  let loading = 0;
+  function syncRefreshBusy() {
+    const b = $('adm-refresh');
+    if (b) { b.disabled = loading > 0; b.setAttribute('aria-busy', loading > 0 ? 'true' : 'false'); }
+  }
+
   async function load(url, onOk) {
     const seq = ++st.seq;
+    loading++;
+    syncRefreshBusy();
     setErr('');
     try {
       const d = await api(url);
       if (seq === st.seq) onOk(d);
     } catch (e) {
       if (seq === st.seq) setErr(e.message);
+    } finally {
+      loading = Math.max(0, loading - 1);
+      syncRefreshBusy();
     }
   }
 

@@ -513,3 +513,32 @@ func TestOpsProxiesInspectorAndRawEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestOpsHardeningProxyOwnershipScriptsAndNoRootpass(t *testing.T) {
+	psOut := "haproxy_innodb\thaproxy:lts\tUp\t0.0.0.0:8407->8407/tcp\thaproxy_innodb\tdocker-compose-innodb-cluster.yml\n" +
+		"other_traefik\ttraefik:v3\tUp\t0.0.0.0:9080->8080/tcp\ttraefik\t/other/docker-compose.yml\n" +
+		"other_haproxy\thaproxy:lts\tUp\t0.0.0.0:9404->8404/tcp\thaproxy\t/other/docker-compose.yml"
+	origHTTP := opsHTTPGet
+	t.Cleanup(func() { opsHTTPGet = origHTTP })
+	opsHTTPGet = func(_ context.Context, rawURL string) (string, error) {
+		if strings.Contains(rawURL, ";csv") {
+			return "# pxname,svname,status,\nmysql_rw,FRONTEND,OPEN,\n", nil
+		}
+		return "<html><script type=\"text/javascript\">\nalert(1)\n</script>OK<SCRIPT>x()</SCRIPT></html>", nil
+	}
+	h := newOpsTestServer(t, opsPSRunner(psOut)).Handler()
+	if r := opsDoReq(t, h, http.MethodGet, "/api/ops/access", nil); r.Code != 200 || strings.Contains(strings.ToLower(r.Body.String()), "rootpass") {
+		t.Fatalf("/api/ops/access: %d %s", r.Code, r.Body.String())
+	}
+	if r := opsDoReq(t, h, http.MethodGet, "/api/ops/proxies", nil); r.Code != 200 || strings.Contains(r.Body.String(), "other_") || !strings.Contains(r.Body.String(), "haproxy_innodb") {
+		t.Fatalf("/api/ops/proxies: %d %s", r.Code, r.Body.String())
+	}
+	for _, ctr := range []string{"other_traefik", "other_haproxy"} {
+		if r := opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/"+ctr+"/raw", nil); r.Code != 404 {
+			t.Fatalf("%s: want 404 got %d", ctr, r.Code)
+		}
+	}
+	if r := opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/haproxy_innodb/raw", nil); r.Code != 200 || r.Body.String() != "<html>OK</html>" {
+		t.Fatalf("script strip: %d %q", r.Code, r.Body.String())
+	}
+}

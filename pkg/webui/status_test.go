@@ -64,8 +64,25 @@ func TestStatusHAProxySocatAndInnoDB97(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/haproxy-stats", nil))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "HAProxy Stats") {
-		t.Fatalf("html: %d", rec.Code)
+	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Body.String(), "HAProxy Stats") {
+		t.Fatalf("html: %d cc=%q", rec.Code, rec.Header().Get("Cache-Control"))
+	}
+	evil := httptest.NewRequest(http.MethodGet, "/haproxy-stats", nil)
+	evil.Header.Set("Origin", "https://evil.example")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, evil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("/haproxy-stats origin guard: got %d", rec.Code)
+	}
+	for _, tc := range []struct {
+		m    string
+		want int
+	}{{http.MethodGet, 204}, {http.MethodHead, 204}, {http.MethodPost, 405}} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(tc.m, "/favicon.ico", nil))
+		if rec.Code != tc.want {
+			t.Fatalf("%s /favicon.ico: want %d got %d", tc.m, tc.want, rec.Code)
+		}
 	}
 	if s97 := NewServer(Config{Env: "innodb97", Runner: r}); s97.profile.StatsPort != 8410 || s97.profile.RWPort != 6946 || s97.profile.Nodes[0].ID != "mysql97_node1" {
 		t.Fatalf("innodb97: %+v", s97.profile)
