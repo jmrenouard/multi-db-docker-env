@@ -227,6 +227,224 @@
   const loaders = {};
   const renderers = {};
 
+  // Tab 1: GR Cluster & Failover
+  const loadGr = () => load('/api/admin/gr/details', (d) => {
+    st.gr = d;
+    syncEnv(d.env, d.engine_version);
+    if (!st.nodes.length && Array.isArray(d.members)) syncNodes(d.members);
+    renderGr();
+  });
+
+  function promptStopGr(m, errMsg) {
+    const low = !!(errMsg || (st.gr && st.gr.online_members <= 2));
+    askConfirm({
+      title: t('stop_gr') + ' · ' + m.id, msg: t('cfm_stop'),
+      qMsg: low ? (errMsg || t('q_risk')) : '', reqForce: low,
+      run: async (force) => {
+        try {
+          await postAct('/api/admin/gr/action', { action: 'stop_gr', target: m.id, confirm: true, force: !!force }, loadGr, true);
+          return false;
+        } catch (e) {
+          if (e.status === 409 && e.data && e.data.quorum_warning) {
+            promptStopGr(m, e.data.error || t('q_risk'));
+            return true;
+          }
+          throw e;
+        }
+      }
+    });
+  }
+
+  function renderGr() {
+    const d = st.gr;
+    if (!d) return;
+    const members = d.members || [];
+    $('adm-gr-cnt').textContent = String(members.length);
+
+    const qCls = d.online_members >= 3 ? 'grn' : (d.online_members === 2 ? 'amb' : 'red');
+    const hapTxt = d.haproxy_primary_match
+      ? (t('hap_ok') + ': ' + (d.haproxy_primary || d.primary_host || '-'))
+      : (t('hap_bad') + ': ' + (d.haproxy_primary || '?') + ' != ' + (d.primary_host || '?'));
+    $('adm-gr-pills').replaceChildren(
+      pill('Group', shortId(d.group_name), d.group_name),
+      h('span', 'badge ' + (d.single_primary_mode ? 'cyan' : 'amb'), d.single_primary_mode ? 'SINGLE-PRIMARY' : 'MULTI-PRIMARY'),
+      pill('Flow', d.flow_control_mode || '-'),
+      pill('Consistency', d.consistency || '-'),
+      h('span', 'badge ' + qCls + ' adm-num', d.online_members + '/' + members.length + ' ONLINE'),
+      h('span', 'badge ' + (d.haproxy_primary_match ? 'grn' : 'amb'), hapTxt)
+    );
+    const warn = $('adm-gr-warn');
+    warn.textContent = d.warning || (!d.haproxy_primary_match ? hapTxt : '');
+    warn.hidden = !warn.textContent;
+
+    const modeBox = $('adm-gr-mode');
+    if (d.single_primary_mode) {
+      modeBox.replaceChildren(btn('pri', t('to_multi'), () => askConfirm({
+        title: t('to_multi'), msg: t('cfm_multi'),
+        run: () => postAct('/api/admin/gr/action', { action: 'mode_multi_primary', confirm: true }, loadGr, true)
+      }), t('tip_mode')));
+    } else {
+      const sel = h('select', 'sel');
+      for (const m of members.filter((x) => x.member_state === 'ONLINE' && x.member_id)) {
+        sel.append(h('option', '', m.id, { value: m.member_id }));
+      }
+      modeBox.replaceChildren(sel, btn('pri', t('to_single'), () => askConfirm({
+        title: t('to_single'), msg: t('cfm_single'),
+        run: () => postAct('/api/admin/gr/action', { action: 'mode_single_primary', member_uuid: sel.value || '', confirm: true }, loadGr, true)
+      }), t('tip_mode')));
+    }
+
+    renderRows($('adm-gr-body'), 10, members, (m) => {
+      const tr = document.createElement('tr');
+      const stCls = m.member_state === 'ONLINE' ? 'grn' : (m.member_state === 'RECOVERING' ? 'amb' : 'red');
+      const roTxt = m.super_read_only ? 'SRO' : (m.read_only ? 'RO' : 'RW');
+      const act = document.createElement('td');
+      const wrap = h('div', 'adm-row');
+      if (d.single_primary_mode && m.member_state === 'ONLINE' && m.member_role !== 'PRIMARY' && m.member_id) {
+        wrap.append(btn('pri', t('promote'), () => askConfirm({
+          title: t('promote') + ' · ' + m.id, msg: t('cfm_prom'),
+          run: () => postAct('/api/admin/gr/action', { action: 'switch_primary', target: m.id, member_uuid: m.member_id, confirm: true }, loadGr, true)
+        }), t('tip_prom')));
+      }
+      if (m.member_state === 'ONLINE' || m.member_state === 'RECOVERING') {
+        wrap.append(btn('adm-danger', t('stop_gr'), () => promptStopGr(m), t('tip_stop')));
+      } else {
+        wrap.append(btn('', t('start_gr'), () => askConfirm({
+          title: t('start_gr') + ' · ' + m.id, msg: t('cfm_start'),
+          run: () => postAct('/api/admin/gr/action', { action: 'start_gr', target: m.id, confirm: true }, loadGr, true)
+        }), t('tip_start')));
+      }
+      act.append(wrap);
+      tr.append(
+        h('td', 'adm-mono', m.member_host || m.id, { title: m.member_version }),
+        h('td', 'adm-mono', shortId(m.member_id), { title: m.member_id }),
+        tdBadge(m.member_role === 'PRIMARY' ? 'cyan' : 'mut', m.member_role || '-'),
+        tdBadge(stCls, m.member_state || 'OFFLINE'),
+        tdBadge(roTxt === 'RW' ? 'grn' : 'mut', roTxt),
+        h('td', 'num', fmtInt(m.tx_in_queue)),
+        h('td', 'num', fmtInt(m.tx_checked), m.tx_rows_validating ? { title: 'validating: ' + m.tx_rows_validating } : null),
+        h('td', 'num' + (m.conflicts_detected > 0 ? ' adm-hi' : ''), fmtInt(m.conflicts_detected)),
+        h('td', 'num', fmtInt(m.remote_applier_queue)),
+        act
+      );
+      return tr;
+    });
+  }
+  loaders.gr = loadGr;
+  renderers.gr = renderGr;
+
+  // Tab 2: Processlist & Sessions
+  function loadProc() {
+    const target = $('adm-proc-node').value;
+    if (target) return load('/api/admin/processlist?target=' + encodeURIComponent(target), (d) => { st.proc = d.threads || []; renderProc(); });
+  }
+
+  function renderProc() {
+    if (st.tab !== 'proc') return;
+    const target = $('adm-proc-node').value;
+    $('adm-proc-cnt').textContent = String(st.proc.length);
+    renderRows($('adm-proc-body'), 9, st.proc, (p) => {
+      const tr = document.createElement('tr');
+      const act = document.createElement('td');
+      const wrap = h('div', 'adm-row');
+      wrap.append(
+        btn('', t('kill_q'), () => askConfirm({
+          title: t('kill_q') + ' #' + p.id, msg: t('cfm_kill') + ' (' + target + ')',
+          run: () => postAct('/api/admin/kill', { target, thread_id: p.id, mode: 'query' }, loadProc)
+        }), t('tip_kq')),
+        btn('adm-danger', t('kill_c'), () => askConfirm({
+          title: t('kill_c') + ' #' + p.id, msg: t('cfm_kill') + ' (' + target + ')',
+          run: () => postAct('/api/admin/kill', { target, thread_id: p.id, mode: 'connection' }, loadProc)
+        }), t('tip_kc'))
+      );
+      act.append(wrap);
+      tr.append(
+        h('td', 'num adm-mono', p.id), h('td', 'adm-mono', p.user || '-'), h('td', 'adm-mono', p.host || '-'),
+        h('td', 'adm-mono', p.db || '-'), h('td', '', p.command || '-'), h('td', 'num', (p.time || 0) + 's'),
+        h('td', '', p.state || '-'), h('td', 'adm-sql', p.info || '-', { title: p.info }), act
+      );
+      return tr;
+    });
+  }
+  loaders.proc = loadProc;
+  renderers.proc = renderProc;
+  $('adm-proc-node').addEventListener('change', loadProc);
+
+  // Tab 3: Schemas & Tables
+  function loadSchemas() {
+    const target = $('adm-sch-node').value;
+    if (!target) return;
+    return load('/api/admin/schemas?target=' + encodeURIComponent(target), (d) => {
+      st.schemas = d.schemas || [];
+      const dlFrag = document.createDocumentFragment();
+      dlFrag.append(h('option', '', '', { value: '*' }));
+      for (const s of st.schemas.filter((x) => !x.system && !SYS_DBS.has(x.name))) {
+        dlFrag.append(h('option', '', '', { value: s.name }));
+      }
+      $('adm-sch-dl').replaceChildren(dlFrag);
+      if (!st.schemas.some((x) => x.name === st.selSch)) {
+        const first = st.schemas.find((x) => !x.system && !SYS_DBS.has(x.name)) || st.schemas[0];
+        st.selSch = first ? first.name : '';
+      }
+      renderSchemas();
+    });
+  }
+
+  function renderSchemas() {
+    if (st.tab !== 'schemas') return;
+    $('adm-sch-cnt').textContent = String(st.schemas.length);
+    renderRows($('adm-sch-body'), 5, st.schemas, (s) => {
+      const isSys = !!(s.system || SYS_DBS.has(s.name));
+      const tr = h('tr', 'adm-click' + (s.name === st.selSch ? ' adm-sel-row' : ''));
+      tr.addEventListener('click', () => { st.selSch = s.name; renderSchemas(); });
+      const tdN = document.createElement('td');
+      tdN.append(h('span', 'adm-mono', s.name, { title: s.charset }));
+      if (isSys) tdN.append(' ', h('span', 'badge mut', 'SYS'));
+      const act = document.createElement('td');
+      if (isSys) {
+        act.append(h('span', 'badge mut', t('locked')));
+      } else {
+        act.append(btn('adm-danger', t('drop'), (ev) => {
+          ev.stopPropagation();
+          askConfirm({
+            title: t('drop') + ' · ' + s.name, msg: t('cfm_drop_db'),
+            run: () => postAct('/api/admin/schemas', { action: 'drop', name: s.name, confirm: true }, loadSchemas, true)
+          });
+        }, t('tip_drop_db')));
+      }
+      tr.append(tdN, h('td', 'num', fmtInt(s.table_count)), h('td', 'num', fmtMB(s.data_mb)), h('td', 'num', fmtMB(s.index_mb)), act);
+      return tr;
+    });
+    const cur = st.schemas.find((x) => x.name === st.selSch);
+    const tables = (cur && cur.tables) || [];
+    $('adm-tbl-title').textContent = cur ? ('Tables · ' + cur.name) : 'Tables';
+    $('adm-tbl-cnt').textContent = String(tables.length);
+    renderRows($('adm-tbl-body'), 5, tables, (tb) => {
+      const tr = document.createElement('tr');
+      tr.append(
+        h('td', 'adm-mono', tb.name), h('td', '', tb.engine || '-'),
+        h('td', 'num', fmtInt(tb.rows)), h('td', 'num', fmtMB(tb.data_mb)), h('td', 'num', fmtMB(tb.index_mb))
+      );
+      return tr;
+    });
+  }
+  loaders.schemas = loadSchemas;
+  renderers.schemas = renderSchemas;
+  $('adm-sch-node').addEventListener('change', loadSchemas);
+  $('adm-sch-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const inp = $('adm-sch-name');
+    const name = inp.value.trim();
+    if (!name || st.busy) return;
+    st.busy = true;
+    setErr('');
+    try {
+      st.selSch = name;
+      await postAct('/api/admin/schemas', { action: 'create', name, confirm: true }, loadSchemas, true);
+      inp.value = '';
+    } catch (e) { setErr(e.message); toast(e.message, 'err'); } finally { st.busy = false; }
+  });
+
   async function loadTab() {
     closeConfirm();
     if (st.tab !== 'gr' && !st.nodes.length && loaders.gr) await loaders.gr();
