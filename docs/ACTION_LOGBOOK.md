@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-189 -- Add French Documentation for Web UI, MySQL 9.7 GR, and L7 GR Healthchecks (`#656`-`#664`)
+- **Timestamp / Issue / Branch**: `2026-12-01T15:43Z` | Issues `#656`, `#658`, `#660`, `#662`, `#664` | `docs/issue-664-fr-innodb-guide-logbook`
+- **Request**: Author complete French documentation covering the Go Web UI (`./mdb ui`), MySQL 9.7 Group Replication (`innodb97`), and Layer-7 GR HAProxy healthchecks with strict ASD-STF100 compliance and FR/EN portal isolation.
+- **Changes**: Added `docs/04-explications/architecture-webui-et-healthchecks-gr.md`, `docs/02-guides-pratiques/exploitation/administrer-clusters-avec-webui.md`, and `docs/01-tutoriels/04-lab-webui-et-mysql97-gr.md`; updated `docs/02-guides-pratiques/deploiement/deployer-standalone-et-clusters.md`, `docs/index_fr.md`, `mkdocs.fr.yml`, `documentation/supported_products_fr.md`, and `documentation/innodb_cluster_fr.md` (PRs `#657`, `#659`, `#661`, `#663`, Issue `#664`).
+- **Result**: `go test -count=1 ./...` `12/12 OK`, `python -m unittest discover -s tests -v` `98 OK` (`6` skipped), `stf_check.py --mode procedural` `0` errors, `mkdocs build -f mkdocs.fr.yml --strict` exit `0`, `/ponytail-review` PASS (`@verifier-2`, swarm `#108`) across all 5 PRs (each `< 15,000` bytes).
+
 ### ACT-188 -- Add Ops & Proxies Panel Frontend & Go Backend (`#632`-`#654`)
 - **Timestamp / Issue / Branch**: `2026-12-01T14:34Z` | Issues `#632`-`#654` (even) | `test/issue-654-ops-be-proxies-tests-logbook`
 - **Request**: Implement Backup & Restore across all 7 engines, Standard Client Access for all 32 catalog solutions (Proxy & Per-Pod), and All-Proxies Inspector (HAProxy, Traefik, PgPool-II) with native stats preview.
