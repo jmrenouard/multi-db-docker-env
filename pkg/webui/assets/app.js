@@ -97,6 +97,41 @@
   window.addEventListener('resize', hideTip);
   window.addEventListener('blur', hideTip);
 
+  // Shared HAProxy & Group Replication explanatory tooltip helpers.
+  function feTip(name) {
+    const s = String(name || '');
+    if (/rw|primary/i.test(s)) return 'Read-Write frontend: routes client write connections only to GR ONLINE writable PRIMARY node(s)';
+    if (/ro|secondar/i.test(s)) return 'Read-Only frontend: load-balances read traffic across GR ONLINE eligible nodes';
+    if (/stats/i.test(s)) return 'HAProxy HTTP statistics and administration listener';
+    return 'HAProxy client-facing frontend listener';
+  }
+  function proxyPoolTip(px) {
+    const s = String(px || '');
+    if (/primary|_rw$/i.test(s)) return 'Read-Write backend pool (mysql_primary): accepts writes only on GR ONLINE writable PRIMARY members';
+    if (/secondar|_ro$/i.test(s)) return 'Read-Only backend pool (mysql_secondaries): serves reads on GR ONLINE secondaries (or all ONLINE primaries in Multi-Primary)';
+    if (/stats/i.test(s)) return 'Internal HAProxy HTTP stats dashboard backend';
+    return 'HAProxy backend server pool';
+  }
+  function hapStateTip(status) {
+    const s = String(status || '').toUpperCase();
+    if (s === 'OPEN') return 'OPEN: frontend listener is bound and accepting incoming client connections';
+    if (s.startsWith('UP')) return 'UP: backend server passed health checks and actively receives routed frontend traffic';
+    if (s.startsWith('DOWN')) return 'DOWN: backend server failed health checks and is excluded from frontend traffic';
+    if (s.startsWith('MAINT')) return 'MAINT: server manually disabled for maintenance';
+    return 'Current HAProxy operational state for this listener or backend';
+  }
+  function hapCheckTip(code, ms) {
+    const c = String(code || '').toUpperCase();
+    const suf = ms != null ? ` (${ms}ms probe latency)` : '';
+    if (c === 'L7OK') return `L7OK: Layer-7 HTTP GR health check returned HTTP 200 — node is GR ONLINE and eligible for this pool${suf}`;
+    if (c === 'L7STS') return `L7STS: Layer-7 HTTP GR health check returned HTTP 503 — node excluded (GR OFFLINE, read-only, or wrong role)${suf}`;
+    if (c === 'L4OK') return `L4OK: Layer-4 TCP port handshake succeeded (verifies TCP socket open, not GR state)${suf}`;
+    if (c === 'L4CON') return `L4CON: TCP connection refused by the health check sidecar or MySQL port${suf}`;
+    if (c === 'L4TOUT' || c === 'L7TOUT') return `${c}: health check probe timed out before receiving a response${suf}`;
+    if (c === 'INI') return `INI: initializing — waiting for initial health check probes to finish${suf}`;
+    return `Last HAProxy health check result code${suf}`;
+  }
+
   function banner(id, msg) {
     const el = $(id);
     if (!el) return;
@@ -194,21 +229,22 @@
       { name: `RO :${p.ro_port || 6447}`, status: up ? 'OPEN' : 'DOWN', scur: 0, smax: 0, stot: 0, bin: 0, bout: 0 }
     ];
     $('p-fe').innerHTML = fes.map((f) => `
-      <div class="fe">
-        <div class="chd"><span class="mono">${esc(f.name)}</span>${bdg(f.status === 'OPEN' ? 'grn' : 'amb', f.status || '--')}</div>
-        <div class="chd num mut mono"><span>${esc(f.scur)}/${esc(f.smax)} (${esc(f.stot)})</span><span>↓${fmtB(f.bin)} ↑${fmtB(f.bout)}</span></div>
+      <div class="fe"${tipAttr(feTip(f.name))}>
+        <div class="chd"><span class="mono">${esc(f.name)}</span>${bdg(f.status === 'OPEN' ? 'grn' : 'amb', f.status || '--', hapStateTip(f.status))}</div>
+        <div class="chd num mut mono"><span${tipAttr('Active current sessions / peak concurrent sessions (total cumulative connections)')}>${esc(f.scur)}/${esc(f.smax)} (${esc(f.stot)})</span><span${tipAttr('Bytes received from clients (↓) and sent back to clients (↑)')}>↓${fmtB(f.bin)} ↑${fmtB(f.bout)}</span></div>
       </div>`).join('');
 
     const bks = Array.isArray(p.backends) ? p.backends : [];
     $('p-bk').innerHTML = bks.length ? bks.map((b) => `
       <tr>
-        <td>${esc(b.proxy)}</td>
-        <td>${esc(b.server)}</td>
-        <td>${bdg(String(b.status || '').startsWith('UP') ? 'grn' : 'red', b.status)}</td>
-        <td>${esc(b.check_status || '—')} <span class="mut">${esc(b.check_duration_ms ?? 0)}ms</span></td>
-        <td>${esc(b.scur)}/${esc(b.stot)}</td>
-        <td>↓${fmtB(b.bin)} ↑${fmtB(b.bout)}</td>
+        <td${tipAttr(proxyPoolTip(b.proxy))}>${esc(b.proxy)}</td>
+        <td${tipAttr('Target MySQL backend container inside this HAProxy pool')}>${esc(b.server)}</td>
+        <td>${bdg(String(b.status || '').startsWith('UP') ? 'grn' : 'red', b.status, hapStateTip(b.status))}</td>
+        <td${tipAttr(hapCheckTip(b.check_status, b.check_duration_ms ?? 0))}>${esc(b.check_status || '—')} <span class="mut">${esc(b.check_duration_ms ?? 0)}ms</span></td>
+        <td${tipAttr('Active current sessions / total cumulative sessions handled by this backend')}>${esc(b.scur)}/${esc(b.stot)}</td>
+        <td${tipAttr('Bytes received from (↓) and sent to (↑) this backend server')}>↓${fmtB(b.bin)} ↑${fmtB(b.bout)}</td>
       </tr>`).join('') : `<tr><td colspan="6" class="mut">${esc(t('noBk'))}</td></tr>`;
+    if (tipTarget && !tipTarget.isConnected) hideTip();
   }
 
   function renderNodes() {
@@ -283,7 +319,7 @@
 
   // Expose shared runtime hook for additive admin.js, catalog.js, and ops.js modules.
   window.MDB = {
-    api, t, esc, toast, showView, openSolution, refreshStatus, hideTip,
+    api, t, esc, toast, showView, openSolution, refreshStatus, hideTip, hapStateTip, hapCheckTip,
     openSqlTab: (id) => openSqlTab(id),
     get lang() { return st.lang; },
     get status() { return st.status; },
