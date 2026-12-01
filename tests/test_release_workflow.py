@@ -65,6 +65,7 @@ class TestReleasePipeline(unittest.TestCase):
             self.assertIn("v*.*.*", triggers["push"]["tags"])
             self.assertIn("workflow_dispatch", triggers)
             self.assertEqual(parsed["jobs"]["release"]["needs"], "validate")
+            self.assertNotIn("publish-docker-hub", parsed["jobs"])
         except ImportError:
             pass
 

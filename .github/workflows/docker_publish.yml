@@ -1,0 +1,216 @@
+name: Docker Publish
+
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["Release & Distribution"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag override (defaults to VERSION file)"
+        required: false
+        default: ""
+        type: string
+      push_latest:
+        description: "Also push :latest tag for stable (non-prerelease) releases"
+        required: false
+        default: true
+        type: boolean
+      dry_run:
+        description: "Build multi-arch image without Docker Hub login or push"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-publish-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    name: Build & Publish Multi-Arch Docker Hub Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Preflight Docker Hub credentials check
+        id: creds
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME || secrets.DOCKER_USER_LOGIN }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN || secrets.DOCKER_USER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DRY_RUN" = "true" ]; then
+            echo "push=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Dry-run enabled; building multi-arch image without Docker Hub login or push."
+            exit 0
+          fi
+
+          USER_VAL=$(printf "%s" "$DOCKERHUB_USERNAME" | tr -d '\r\n ')
+          TOKEN_VAL=$(printf "%s" "$DOCKERHUB_TOKEN" | tr -d '\r\n ')
+          if [ -n "$USER_VAL" ] && [ -n "$TOKEN_VAL" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "push=false" >> "$GITHUB_OUTPUT"
+          MSG="Missing Docker Hub credentials. Configure DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (or fallback DOCKER_USER_LOGIN and DOCKER_USER_PASSWORD) in GitHub repository secrets."
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::error::${MSG}"
+            exit 1
+          fi
+          echo "::warning::${MSG} Continuing with multi-arch dry-run build (no push)."
+
+      - name: Resolve version, tags, and OCI metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          PUSH_LATEST: ${{ inputs.push_latest }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          WORKFLOW_RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          RAW_TAG=""
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            RAW_TAG="$INPUT_TAG"
+          elif [ "$EVENT_NAME" = "release" ]; then
+            RAW_TAG="$RELEASE_TAG"
+          elif [ "$EVENT_NAME" = "workflow_run" ]; then
+            RAW_TAG="$WORKFLOW_RUN_BRANCH"
+          fi
+
+          RAW_TAG=$(printf "%s" "$RAW_TAG" | tr -d '[:space:]')
+          if [ -z "$RAW_TAG" ]; then
+            RAW_TAG=$(tr -d '[:space:]' < VERSION)
+          fi
+
+          CLEAN_VERSION="${RAW_TAG#v}"
+          if ! printf "%s" "$CLEAN_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid semantic version/tag '${RAW_TAG}'. Expected X.Y.Z or vX.Y.Z (optional -prerelease)."
+            exit 1
+          fi
+
+          IS_PRERELEASE="false"
+          if [ "$RELEASE_PRERELEASE" = "true" ] || [[ "$CLEAN_VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          IMAGE="jmrenouard/multi-db-docker-env"
+          TAGS="${IMAGE}:${CLEAN_VERSION},${IMAGE}:v${CLEAN_VERSION}"
+          if [ "$IS_PRERELEASE" != "true" ] && { [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$PUSH_LATEST" = "true" ]; }; then
+            TAGS="${TAGS},${IMAGE}:latest"
+          fi
+
+          CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          {
+            echo "image=${IMAGE}"
+            echo "version=${CLEAN_VERSION}"
+            echo "tag=v${CLEAN_VERSION}"
+            echo "prerelease=${IS_PRERELEASE}"
+            echo "tags=${TAGS}"
+            echo "created=${CREATED}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Docker Hub
+        if: steps.creds.outputs.push == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME || secrets.DOCKER_USER_LOGIN }}
+          password: ${{ secrets.DOCKERHUB_TOKEN || secrets.DOCKER_USER_PASSWORD }}
+
+      - name: Build and push multi-arch Docker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ steps.creds.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=Multi-DB Docker Environment
+            org.opencontainers.image.description=MariaDB 11.8 laboratory image with SSH, Supervisor, sysbench, and Percona Toolkit for Galera and Replication topologies
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+            org.opencontainers.image.source=https://github.com/jmrenouard/multi-db-docker-env
+            org.opencontainers.image.url=https://hub.docker.com/r/jmrenouard/multi-db-docker-env
+            org.opencontainers.image.documentation=https://multi-db-docker-env.lightpath.fr/
+            org.opencontainers.image.licenses=GPL-3.0-only
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify published multi-arch manifest
+        if: steps.creds.outputs.push == 'true'
+        env:
+          IMAGE_REF: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect "$IMAGE_REF"
+
+      - name: Prepare Docker Hub overview within 25,000-byte limit
+        if: steps.creds.outputs.push == 'true'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+
+          max_bytes = 18000
+          footer = (
+              "\n\n---\n\n"
+              "Full documentation: [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/) | "
+              "Source repository: [github.com/jmrenouard/multi-db-docker-env](https://github.com/jmrenouard/multi-db-docker-env)\n"
+          )
+          footer_bytes = len(footer.encode("utf-8"))
+          budget = max_bytes - footer_bytes
+          lines = pathlib.Path("README.md").read_text(encoding="utf-8").splitlines(keepends=True)
+          out = []
+          total = 0
+          in_fence = False
+          for line in lines:
+              b = len(line.encode("utf-8"))
+              if total + b > budget:
+                  break
+              if line.lstrip().startswith("```"):
+                  in_fence = not in_fence
+              out.append(line)
+              total += b
+          body = "".join(out).rstrip()
+          if in_fence:
+              body += "\n```"
+          pathlib.Path("/tmp/dockerhub_readme.md").write_text(body + footer, encoding="utf-8")
+          PY
+
+      - name: Sync Docker Hub repository overview
+        if: steps.creds.outputs.push == 'true'
+        continue-on-error: true
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME || secrets.DOCKER_USER_LOGIN }}
+          password: ${{ secrets.DOCKERHUB_TOKEN || secrets.DOCKER_USER_PASSWORD }}
+          repository: jmrenouard/multi-db-docker-env
+          short-description: Multi-DB Docker Environment MariaDB 11.8 + SSH/Supervisor lab image (Galera & Replication)
+          readme-filepath: /tmp/dockerhub_readme.md
+          enable-url-completion: true
