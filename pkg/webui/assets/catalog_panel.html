@@ -1,0 +1,153 @@
+{{define "catalog_panel"}}
+<!-- All-Database Solutions Control Center (32 catalog environments) -->
+<div id="cat-root" class="cat-root">
+  <!-- Live async lifecycle and dataset job drawer -->
+  <div id="cat-job" class="card cat-job" hidden>
+    <div class="cat-job-hd">
+      <div class="cat-row">
+        <span id="cat-job-badge" class="badge cyan">RUNNING</span>
+        <strong id="cat-job-title" class="cat-mono"></strong>
+        <span id="cat-job-meta" class="cat-mut cat-num"></span>
+      </div>
+      <button type="button" id="cat-job-close" class="btn sm" data-ct="close" data-tip="Close job log drawer">Close</button>
+    </div>
+    <pre id="cat-job-log" class="cat-log" aria-live="polite"></pre>
+  </div>
+
+  <!-- Catalog overview and filterable solutions matrix -->
+  <div id="cat-browser">
+    <p class="help-desc" data-ct="helpCatalog">Manage all 32 database environments across 7 engines: start, stop (keep volumes), restart, delete (wipe volumes), test, or open per-node admin.</p>
+
+    <div class="cat-kpis" aria-label="Catalog metrics">
+      <div class="card cat-kpi"><span class="cat-kicker" data-ct="kpiTotal">Total Solutions</span><strong id="cat-kpi-total" class="cat-val cat-num">--</strong></div>
+      <div class="card cat-kpi cat-kpi-live"><span class="cat-kicker" data-ct="kpiRunning">Running</span><strong id="cat-kpi-running" class="cat-val cat-num">--</strong></div>
+      <div class="card cat-kpi"><span class="cat-kicker" data-ct="kpiContainers">Active Containers</span><strong id="cat-kpi-ctrs" class="cat-val cat-num">--</strong></div>
+      <div class="card cat-kpi"><span class="cat-kicker" data-ct="kpiEngines">Engines</span><strong id="cat-kpi-engines" class="cat-val cat-num">--</strong></div>
+    </div>
+
+    <div class="card cat-bar">
+      <div id="cat-eng-pills" class="cat-pills" role="group" aria-label="Engine filter"></div>
+      <div class="cat-bar-sub">
+        <div id="cat-cat-pills" class="cat-pills" role="group" aria-label="Category filter">
+          <button type="button" class="cat-pill on" data-cat="all" data-ct="all">All</button>
+          <button type="button" class="cat-pill" data-cat="standalone" data-ct="standalone">Standalone</button>
+          <button type="button" class="cat-pill" data-cat="cluster" data-ct="cluster">Cluster</button>
+        </div>
+        <div id="cat-st-pills" class="cat-pills" role="group" aria-label="Status filter">
+          <button type="button" class="cat-pill on" data-st="all" data-ct="all">All</button>
+          <button type="button" class="cat-pill" data-st="running" data-ct="runningOnly">Running Only</button>
+        </div>
+        <div class="cat-search-wrap">
+          <input type="search" id="cat-search" class="inp cat-search" placeholder="Search ID, engine, port..." autocomplete="off" data-tip="Search by ID, engine, version, or port">
+          <button type="button" id="cat-refresh" class="btn sm" data-ct="refresh" data-tip="Reload container status">Refresh</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="cat-err" class="banner err" hidden></div>
+    <div id="cat-grid" class="cat-grid"></div>
+    <div id="cat-empty" class="card cat-empty" hidden data-ct="empty">No solutions match the active filters.</div>
+  </div>
+
+  <!-- Universal multi-engine solution workspace -->
+  <div id="cat-ws" hidden>
+    <div class="card cat-ws-hd">
+      <div class="cat-row">
+        <button type="button" id="cat-ws-back" class="btn sm" data-ct="back" data-tip="Return to catalog">&larr; Catalog</button>
+        <h2 id="cat-ws-id" class="cat-ws-title cat-mono"></h2>
+        <span id="cat-ws-eng" class="badge cyan"></span>
+        <span id="cat-ws-cat" class="badge mut"></span>
+        <span id="cat-ws-state" class="badge grn"></span>
+      </div>
+      <div class="cat-row">
+        <span id="cat-ws-sw-box"></span>
+        <button type="button" id="cat-ws-gr" class="btn sm pri" hidden data-ct="grAdmin" data-tip="Open MySQL GR Admin tab">GR Admin</button>
+        <button type="button" id="cat-ws-refresh" class="btn sm" data-ct="refresh" data-tip="Reload telemetry">Refresh</button>
+      </div>
+    </div>
+
+    <div class="cat-tabs" role="tablist">
+      <button type="button" class="cat-tab on" role="tab" data-wtab="nodes" data-ct="tabNodes" data-tip="Container telemetry, bounce, and switchover">Nodes &amp; Telemetry</button>
+      <button type="button" class="cat-tab" role="tab" data-wtab="console" data-ct="tabConsole" data-tip="Per-node query console">Query Console</button>
+      <button type="button" class="cat-tab" role="tab" data-wtab="admin" data-ct="tabAdmin" data-tip="Sessions, kill, DBs, and roles">Sessions &amp; Admin</button>
+      <button type="button" class="cat-tab" role="tab" data-wtab="datasets" data-ct="tabDatasets" data-tip="Inject test_db datasets into this solution">Test DBs</button>
+      <button type="button" class="cat-tab" role="tab" data-wtab="logs" data-ct="tabLogs" data-tip="Recent container logs">Live Logs</button>
+    </div>
+
+    <div id="cat-ws-err" class="banner err" hidden></div>
+
+    <div id="cat-pane-nodes" class="cat-pane">
+      <p class="help-desc" data-ct="helpNodes">Per-container state, version, role, and ports. Start, stop, or restart pods, or run HA switchover when supported.</p>
+      <div id="cat-nodes-grid" class="cat-nodes"></div>
+    </div>
+
+    <div id="cat-pane-console" class="cat-pane" hidden>
+      <p class="help-desc" data-ct="helpConsole">Pick a container tab to run SQL or mongosh queries via stdin (15s timeout). Press Ctrl+Enter to execute.</p>
+      <div class="card cat-qbox">
+        <div id="cat-q-tabs" class="cat-ntabs" role="tablist" aria-label="Node tabs"></div>
+        <div class="cat-qbar">
+          <div class="cat-row">
+            <label for="cat-q-db" class="cat-kicker" data-ct="db">Database</label>
+            <input type="text" id="cat-q-db" class="inp cat-dbinp" list="cat-q-dblist" placeholder="default" data-tip="Optional target database">
+            <datalist id="cat-q-dblist"></datalist>
+          </div>
+          <div id="cat-q-presets" class="cat-pills"></div>
+          <button type="button" id="cat-q-run" class="btn sm pri" data-tip="Run query (Ctrl+Enter)"><span data-ct="run">Run</span> <kbd class="cat-kbd">Ctrl+Enter</kbd></button>
+        </div>
+        <textarea id="cat-q-sql" class="inp cat-sql" rows="4" spellcheck="false"></textarea>
+        <div id="cat-q-err" class="banner err" hidden></div>
+        <div id="cat-q-meta" class="cat-qmeta cat-num"></div>
+        <div id="cat-q-out" class="tbox cat-qout"></div>
+      </div>
+    </div>
+
+    <div id="cat-pane-admin" class="cat-pane" hidden>
+      <p class="help-desc" data-ct="helpAdmin">Inspect live sessions, cancel or kill backends (MySQL, MariaDB, Percona, PostgreSQL), and browse databases and roles.</p>
+      <div class="card cat-toolbar">
+        <div class="cat-row">
+          <label for="cat-adm-ctr" class="cat-kicker" data-ct="node">Container</label>
+          <select id="cat-adm-ctr" class="sel" data-tip="Target container"></select>
+        </div>
+        <button type="button" id="cat-adm-refresh" class="btn sm" data-ct="refresh" data-tip="Reload admin data">Refresh</button>
+      </div>
+      <div id="cat-adm-repl" class="card cat-repl" hidden></div>
+      <div class="card"><h3 class="cat-h3" data-ct="sessions">Active Sessions</h3><div id="cat-adm-sess" class="tbox"></div></div>
+      <div class="cat-split">
+        <div class="card"><h3 class="cat-h3" data-ct="databases">Databases &amp; Sizes</h3><div id="cat-adm-dbs" class="tbox"></div></div>
+        <div class="card"><h3 class="cat-h3" data-ct="users">Users &amp; Roles</h3><div id="cat-adm-users" class="tbox"></div></div>
+      </div>
+    </div>
+
+    <div id="cat-pane-datasets" class="cat-pane" hidden>
+      <p class="help-desc" data-ct="helpDatasets">Discover and inject test_db datasets (Sakila, Employees, Sirene) into MySQL, MariaDB, Percona, or PostgreSQL solutions.</p>
+      <div class="card cat-toolbar">
+        <div class="cat-row">
+          <label for="cat-ds-ctr" class="cat-kicker" data-ct="node">Container</label>
+          <select id="cat-ds-ctr" class="sel" data-tip="Target container for injection"></select>
+        </div>
+        <button type="button" id="cat-ds-refresh" class="btn sm" data-ct="refresh" data-tip="Reload dataset status">Refresh</button>
+      </div>
+      <div id="cat-ds-grid" class="cat-nodes"></div>
+      <div id="cat-ds-empty" class="card cat-empty" hidden></div>
+    </div>
+
+    <div id="cat-pane-logs" class="cat-pane" hidden>
+      <p class="help-desc" data-ct="helpLogs">Inspect redacted container stdout/stderr logs with a bounded tail count.</p>
+      <div class="card cat-toolbar">
+        <div class="cat-row">
+          <label for="cat-log-ctr" class="cat-kicker" data-ct="node">Container</label>
+          <select id="cat-log-ctr" class="sel" data-tip="Target container"></select>
+          <label for="cat-log-tail" class="cat-kicker" data-ct="tail">Lines</label>
+          <select id="cat-log-tail" class="sel" data-tip="Trailing lines">
+            <option value="50">50</option>
+            <option value="100" selected>100</option>
+            <option value="200">200</option>
+          </select>
+        </div>
+        <button type="button" id="cat-log-refresh" class="btn sm" data-ct="refresh" data-tip="Reload logs">Refresh</button>
+      </div>
+      <pre id="cat-log-out" class="cat-log cat-log-lg"></pre>
+    </div>
+  </div>
+</div>
+{{end}}
