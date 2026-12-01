@@ -1,0 +1,89 @@
+# ADR-003: Embedded Go Web UI and Layer-7 GR Health Checks
+
+| Attribute | Value |
+| :--- | :--- |
+| **Status** | Accepted |
+| **Deciders** | Multi-DB Engineering |
+
+## Context
+
+Operating 32 database stacks across 7 engines through raw shell scripts creates
+friction during live demos, failover drills, and multi-node diagnostics.
+Operators need one local browser workspace for HAProxy routing, multi-tab SQL,
+`test_db` loading, Group Replication controls, and logical backups.
+
+Two operational defects shaped this architecture. First, Windows WSL2 mirrored
+loopback networking intermittently blocks direct browser requests to published
+ports such as `127.0.0.1:8407`. Second, Layer-4 HAProxy TCP checks on port
+`3306` keep a MySQL node marked `UP` (`L4OK`) even when Group Replication is
+`OFFLINE` and `super_read_only=ON`.
+
+## Constraints
+
+- Zero external build toolchains (`node`, `npm`, or webpack) and zero extra
+  Docker image pulls beyond the 31 pinned laboratory images.
+- Localhost-only exposure (`127.0.0.1`) with strict `Origin` checks, password
+  redaction, and non-root sidecar execution (`user: mysql`).
+- Full support for Single-Primary switchover, Multi-Primary routing, and
+  immediate exclusion of `OFFLINE` or read-only members on both MySQL 8.4
+  (`innodb`) and MySQL 9.7 (`innodb97`).
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    Browser["Local Browser :8090"] -->|HTTP JSON & HTML| UI["mdb ui Go Server (127.0.0.1)"]
+    UI -->|"/haproxy-stats (HTTP or socat)"| HAP["HAProxy (6446/6447 or 6946/6947)"]
+    UI -->|"docker exec CLI"| Nodes["MySQL GR Nodes (8.4 or 9.7)"]
+    HAP -->|"GET /rw/node & /ro/node"| Sidecar["gr_healthcheck_innodb* (:9200)"]
+    Sidecar -->|"TLS VERIFY_CA SQL probe"| Nodes
+    HAP -->|"RW & RO TCP traffic"| Nodes
+```
+
+## Options and Trade-Offs
+
+| Option | Operational Complexity | Accuracy & Cross-Platform Safety | Verdict |
+| :--- | :--- | :--- | :--- |
+| Embedded Go `html/template` + vanilla JS + `socat` bridge | Low (single binary) | High (works on WSL2, zero npm drift) | **Selected** |
+| Separate SPA (`React`/`Vite`) + direct browser CORS calls | High (dual builds) | Low (breaks on WSL2 loopback ports) | Rejected |
+| Non-root `mysql` sidecar (`gr_healthcheck.py` on `:9200`) | Low (zero new images) | High (`L7OK` 200 vs `L7STS` 503) | **Selected** |
+| HAProxy Layer-4 `option tcp-check` on `:3306` | Lowest | Broken (`OFFLINE` + SRO stays `UP`) | Replaced |
+| MySQL Router replacing HAProxy | Medium | Medium (loses unified HAProxy stats) | Rejected |
+
+## Decision
+
+1. **Embedded Go Web UI (`pkg/webui/`)**: Serve all 6 views (`Overview`,
+   `SQL Workbench`, `Test DBs`, `GR Admin`, `Solutions`, `Ops & Proxies`) from
+   the `./mdb` binary using Go `embed.FS`, `html/template`, and vanilla
+   JavaScript. Fetch HAProxy stats over direct HTTP first, then fall back to
+   `docker exec -i <proxy> socat` behind `/haproxy-stats`.
+2. **Layer-7 GR HAProxy Health Checks**: Run `gr_healthcheck_innodb`
+   (`10.9.0.21:9200`, `mysql:8.4`) and `gr_healthcheck_innodb97`
+   (`10.12.0.21:9200`, `mysql:9.7`) as bridge-internal non-root sidecars using
+   `scripts/innodb/gr_healthcheck.py` with TLS `VERIFY_CA` and a 1-second
+   cache. Route HAProxy `mysql_primary` and `mysql_secondaries` across all 3
+   nodes with `option httpchk` against `/rw/%[srv_name]` and `/ro/%[srv_name]`.
+3. **Three-Layer Reachability Telemetry**: Enrich `GET /api/status` with
+   `proxy_rw_status`, `proxy_ro_status`, and `proxy_routable`, and compute
+   `haproxy_primary_match` from live HAProxy `UP` servers instead of assuming
+   static `mysql_node1`.
+
+## Consequences
+
+- **Positive**: Stopping Group Replication on a member turns its HAProxy write
+  and read backends `DOWN` (`L7STS`) within seconds and terminates stale
+  sessions (`on-marked-down shutdown-sessions`).
+- **Positive**: Operators see server liveness (`MYSQL UP`), Group Replication
+  membership (`GR OFFLINE`), and frontend routing (`NOT ROUTABLE`) side by
+  side, with hideable inline help and floating tooltips.
+- **Negative**: Each InnoDB Cluster Compose stack runs one additional
+  lightweight sidecar container on the internal bridge network.
+
+## Related Reference and Procedures
+
+- Reference:
+  [Web UI API and Admin Reference](../../03-reference/cli-and-scripts/webui-api-and-admin-reference.md)
+- Reference:
+  [Topology and Port Matrix](../../03-reference/architecture-specs/topology-and-port-matrix.md)
+- Procedure:
+  [Administer Clusters with the Web UI](../../02-how-to-guides/operations/administer-clusters-with-webui.md)

@@ -109,5 +109,5 @@ Stop completed successfully
   [Administer Clusters with the Web UI](../02-how-to-guides/operations/administer-clusters-with-webui.md)
 - Look up REST APIs, flags, and `test_db` datasets:
   [Web UI API and Admin Reference](../03-reference/cli-and-scripts/webui-api-and-admin-reference.md)
-- Read routing and architectural design notes:
-  [Explanation](../04-explanation/index.md)
+- Read the Web UI and Layer-7 GR health check design:
+  [ADR-003: Go Web UI and L7 GR Health Checks](../04-explanation/design-decisions/adr-003-go-webui-and-gr-healthchecks.md)
