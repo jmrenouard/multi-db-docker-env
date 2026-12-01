@@ -427,11 +427,15 @@ func (s *Server) handleSolutionDispatch(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	handlers := map[string]func(http.ResponseWriter, *http.Request, catalog.Environment){
-		"status":     s.handleSolutionStatus,
-		"query":      s.handleSolutionQuery,
-		"admin":      s.handleSolutionAdmin,
-		"admin/kill": s.handleSolutionKill,
-		"logs":       s.handleSolutionLogs,
+		"status":          s.handleSolutionStatus,
+		"query":           s.handleSolutionQuery,
+		"admin":           s.handleSolutionAdmin,
+		"admin/kill":      s.handleSolutionKill,
+		"logs":            s.handleSolutionLogs,
+		"node-action":     s.handleSolutionNodeAction,
+		"switchover":      s.handleSolutionSwitchover,
+		"datasets":        s.handleSolutionDatasets,
+		"datasets/inject": s.handleSolutionDatasetInject,
 	}
 	if h, ok := handlers[sub]; ok {
 		h(w, r, env)
@@ -638,4 +642,173 @@ func (s *Server) handleSolutionLogs(w http.ResponseWriter, r *http.Request, env 
 		lines = lines[len(lines)-tail:]
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"env": env.ID, "container": target.Name, "tail": tail, "lines": lines})
+}
+
+func (s *Server) handleSolutionNodeAction(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Container string `json:"container"`
+		Action    string `json:"action"`
+		Confirm   bool   `json:"confirm"`
+	}
+	if !decodeCatJSON(w, r, 4<<10, &req) {
+		return
+	}
+	act := strings.ToLower(strings.TrimSpace(req.Action))
+	if act != "start" && act != "stop" && act != "restart" {
+		writeCatErr(w, http.StatusBadRequest, "action must be start, stop, or restart")
+		return
+	}
+	if (act == "stop" || act == "restart") && !req.Confirm {
+		writeCatErr(w, http.StatusBadRequest, "confirmation required for "+act)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return
+	}
+	ctr, ok := findEnvContainer(ctrs, req.Container)
+	if !ok {
+		writeCatErr(w, http.StatusBadRequest, "container does not belong to "+env.ID)
+		return
+	}
+	out, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", act, ctr.Name)
+	if err != nil || code != 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "env": env.ID, "container": ctr.Name, "action": act, "output": "", "error": s.redact(errMsg(se, err))})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "env": env.ID, "container": ctr.Name, "action": act, "output": strings.TrimSpace(s.redact(string(out))), "error": ""})
+}
+
+func (s *Server) handleSolutionSwitchover(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Target  string `json:"target"`
+		Confirm bool   `json:"confirm"`
+	}
+	if !decodeCatJSON(w, r, 4<<10, &req) {
+		return
+	}
+	if !envSupportsSwitchover(env.ID) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "supported": false, "env": env.ID, "target": "", "message": fmt.Sprintf("switchover not supported for %s (%s)", env.ID, env.Engine), "error": ""})
+		return
+	}
+	if !req.Confirm {
+		writeCatErr(w, http.StatusBadRequest, "confirmation required for switchover")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return
+	}
+	target := strings.TrimSpace(req.Target)
+	if target != "" {
+		if c, ok := findEnvContainer(ctrs, target); !ok || c.State != "running" || c.Kind != "node" {
+			writeCatErr(w, http.StatusBadRequest, "target is not a running node of "+env.ID)
+			return
+		}
+	}
+	supported, chosen, msg, err := s.execSolutionSwitchover(ctx, env, ctrs, target)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "supported": supported, "env": env.ID, "target": chosen, "message": "", "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "supported": supported, "env": env.ID, "target": chosen, "message": msg, "error": ""})
+}
+
+func (s *Server) handleSolutionDatasets(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
+	defer cancel()
+	all, _ := s.listDockerContainers(ctx)
+	supported, list := s.listSolutionDatasets(ctx, env, matchEnvContainers(env, all))
+	writeJSON(w, http.StatusOK, map[string]any{"env": env.ID, "engine": env.Engine, "supported": supported, "datasets": list})
+}
+
+func (s *Server) handleSolutionDatasetInject(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Dataset   string `json:"dataset"`
+		Container string `json:"container"`
+	}
+	if !decodeCatJSON(w, r, 4<<10, &req) {
+		return
+	}
+	fam := engineFamily(env.Engine)
+	var spec solDatasetSpec
+	found := false
+	for _, sp := range solDatasets {
+		if sp.id == strings.ToLower(strings.TrimSpace(req.Dataset)) && sp.family == fam {
+			spec, found = sp, true
+			break
+		}
+	}
+	if !found {
+		writeCatErr(w, http.StatusBadRequest, "dataset not compatible with "+env.Engine)
+		return
+	}
+	if !s.solDatasetAvailable(spec) {
+		writeCatErr(w, http.StatusBadRequest, "dataset files not found under test_db")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
+	defer cancel()
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return
+	}
+	target := strings.TrimSpace(req.Container)
+	if target != "" {
+		if c, ok := findEnvContainer(ctrs, target); !ok || c.State != "running" || c.Kind != "node" {
+			writeCatErr(w, http.StatusBadRequest, "container is not a running node of "+env.ID)
+			return
+		}
+	} else {
+		for _, c := range ctrs {
+			if c.State != "running" || c.Kind != "node" {
+				continue
+			}
+			if target == "" {
+				target = c.Name
+			}
+			if n := s.probeSolutionNode(ctx, env, c); n.Reachable && !n.ReadOnly {
+				target = c.Name
+				break
+			}
+		}
+		if target == "" {
+			writeCatErr(w, http.StatusConflict, "no running node available for "+env.ID)
+			return
+		}
+	}
+	st := s.catStore()
+	job, snap, err := st.start(env.ID, "inject:"+spec.id, fmt.Sprintf("Queued dataset %s on %s (%s)", spec.id, target, env.ID))
+	if err != nil {
+		writeCatErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	go func() {
+		jCtx, jCancel := context.WithTimeout(s.cfg.BaseCtx, catJobTimeout)
+		defer jCancel()
+		if err := s.injectSolutionDataset(jCtx, env, target, spec, func(l string) { st.appendLog(s, job, l) }); err != nil {
+			st.appendLog(s, job, err.Error())
+			st.finish(s, job, "failed", 1, err.Error())
+			return
+		}
+		st.appendLog(s, job, fmt.Sprintf("Dataset %s injected successfully on %s", spec.id, target))
+		st.finish(s, job, "succeeded", 0, "")
+	}()
+	writeJSON(w, http.StatusAccepted, snap)
 }
