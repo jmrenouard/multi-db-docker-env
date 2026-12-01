@@ -1111,6 +1111,16 @@
 - **Applied Change / Fix**: Updated `README.md` (`L107`, `L227`) and `README_fr.md` (`L106`, `L226`) to use the verified `HTTP 200` Percona and Traefik SVG URLs, and added `test_readme_percona_and_traefik_logos_valid_urls` in `tests/test_docs_hygiene.py`.
 - **Result & Non-Regression Test**: `python -m unittest discover -s tests -v` (`106` OK, `6` skipped) and `go test -count=1 ./...` (`12/12` PASS).
 
+### RCA-151 -- Package-Baked SSH Host Keys in Root `Dockerfile` & Unpinned Inline Docker Hub Publish Job (`#721`, `#723`, `#725`)
+- **Date / Linked Action**: `2026-12-01` (`ACT-196` / Issues `#721`, `#723`, `#725`)
+- **Observed Symptom**: Installing `openssh-server` in root `Dockerfile` left shared `/etc/ssh/ssh_host_*_key*` private keys baked into the published image layer; `.github/workflows/release.yml` contained an inline unpinned `publish-docker-hub` job without multi-arch manifest checks, dual secret fallback, or prerelease `:latest` protection; and repository Docker Hub secrets (`DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` or legacy `DOCKER_USER_LOGIN`/`DOCKER_USER_PASSWORD`) are not yet configured in GitHub Actions settings.
+- **Root Cause Analysis (5 Whys)**:
+  1. *Why were SSH host keys shared across all containers built from the image?* `apt-get install openssh-server` runs its Debian/Ubuntu postinst hook, generating `/etc/ssh/ssh_host_*_key*` inside the build layer before `start_mariadb.sh` can generate per-container keys at startup.
+  2. *Why was Docker Hub publishing brittle and risky?* Publishing lived inline in `release.yml` using unpinned mutable tags (`@v3`/`@v6`), lacked `workflow_run` / `workflow_dispatch` dry-run testing, had no fallback for legacy secret names, and lacked a `HEALTHCHECK` or tight `.dockerignore` build context.
+  3. *Why can automated pushes fail until secrets are provisioned?* GitHub repository secrets are intentionally never stored in Git; maintainers must configure a Read & Write Docker Hub PAT as `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN` (or `DOCKER_USER_LOGIN` + `DOCKER_USER_PASSWORD`).
+- **Applied Change / Fix**: Extracted `.github/workflows/docker_publish.yml` with 6 SHA-pinned Actions, dual secret fallback (warning + dry-run fallback on missing secrets for tag/release events, fail-fast on manual publish), prerelease `:latest` guard, GHA cache, OCI labels, `imagetools inspect`, and fence-safe overview sync (PR `#722`); removed baked `/etc/ssh/ssh_host_*_key*` inside the same `RUN apt-get` layer in `Dockerfile`, added `COPY --chmod=0755`, OCI `LABEL`s, and `HEALTHCHECK`, expanded `.dockerignore`, and added `tests/test_docker_publish_workflow.py` (PR `#724`).
+- **Result & Non-Regression Test**: `python -m unittest discover -s tests -v` (`111` OK, `6` skipped), `go test -count=1 ./...` (`12/12` PASS), live `docker buildx` multi-arch build (`linux/amd64,linux/arm64`) confirming 0 baked SSH host keys and fresh runtime keygen.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-196 -- Add SHA-Pinned Multi-Arch Docker Hub Publish Pipeline & Harden Dockerfile (`#721`, `#723`, `#725`)
+- **Timestamp / Issue / Branch**: `2026-12-01T21:34Z` | Issues `#721`, `#723`, `#725` | `ci/issue-721-docker-publish-workflow`, `fix/issue-723-dockerfile-hardening-publish-tests`, `docs/issue-725-docker-publish-governance`
+- **Request**: Implement a dedicated SHA-pinned multi-arch (`linux/amd64,linux/arm64`) Docker Hub publish workflow for `jmrenouard/multi-db-docker-env`, deduplicate `.github/workflows/release.yml`, harden root `Dockerfile` and `.dockerignore`, and add unit/bash test coverage.
+- **Changes**: Merged PR `#722` (`7ad5047`, `12,769` B) adding `.github/workflows/docker_publish.yml` (6 SHA-pinned Actions, `release`/`workflow_run`/`workflow_dispatch` triggers, dual secret fallback `DOCKERHUB_USERNAME`/`DOCKER_USER_LOGIN` & `DOCKERHUB_TOKEN`/`DOCKER_USER_PASSWORD`, prerelease `:latest` guard, GHA cache, OCI labels, `imagetools inspect`, fence-safe overview sync) and removing duplicate `publish-docker-hub` from `.github/workflows/release.yml` (`tests/test_release_workflow.py` updated); merged PR `#724` (`7b49b21`, `12,810` B) removing baked `/etc/ssh/ssh_host_*_key*` in `Dockerfile`, adding `COPY --chmod=0755`, OCI `LABEL`s, and `HEALTHCHECK`, expanding `.dockerignore`, and adding `tests/test_docker_publish_workflow.py`; recorded `RCA-151` in `docs/RCA_REGISTER.md` (Issue `#725`).
+- **Result**: `python -m unittest discover -s tests -v` (`111` OK, `6` skipped), `go test -count=1 ./...` (`12/12` PASS), `bash ./tests/test_config.sh` (`PASS`), live `docker buildx` multi-arch (`linux/amd64,linux/arm64`) & hardened container `HEALTHCHECK` (`RC=0`), `/ponytail-review` PASS (`@verifier-4`), all diffs `< 15,000` B.
+
 ### ACT-195 -- Replace Broken Percona Server and Traefik SVG Logo URLs in READMEs (`#718`)
 - **Timestamp / Issue / Branch**: `2026-12-01T21:51Z` | Issue `#718` | `fix/issue-718-readme-percona-traefik-logos`
 - **Request**: Verify and fix the Percona Server and Traefik logo images on the GitHub repository README pages.
