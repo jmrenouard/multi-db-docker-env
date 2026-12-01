@@ -26,6 +26,7 @@ var (
 	opsPortMapRe      = regexp.MustCompile(`(?:[0-9.]+|\[::\]):(\d+)->(\d+)/tcp`)
 	opsValidCtrRe     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 	opsScriptTagRe    = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script\s*>`)
+	opsInlineEventRe  = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')`)
 	opsHTTPGet        = defaultOpsHTTPGet
 	opsProxyRegistrar func(*Server, *http.ServeMux)
 )
@@ -764,6 +765,7 @@ func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		raw = opsScriptTagRe.ReplaceAllString(raw, "")
+		raw = opsInlineEventRe.ReplaceAllString(raw, "")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, raw)

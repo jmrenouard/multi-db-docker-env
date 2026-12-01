@@ -1094,6 +1094,13 @@
 - **Applied Change / Fix**: Scrubbed `opsPasswordHint`, wrapped `/haproxy-stats` in `guardAPI`, added `204` `GET/HEAD /favicon.ico` (`405` other methods) + inline SVG `<link rel="icon">`, allowlisted all 15 catalog/project proxies via `opsAllProxyContainers()` / `opsClassifyProxy()`, stripped `<script>` tags in `/raw` HTML, escaped `\-` in `#adm-u-name`, added `flex-direction: row` on `.adm-confirm`, filtered blank `replication` entries in `catalog.js`, and added `#adm-refresh` `disabled` / `aria-busy` tracking in `admin.js` (PR `#713`, `d5cbf28`).
 - **Result & Non-Regression Test**: `TestOpsHardeningProxyOwnershipScriptsAndNoRootpass` (`pkg/webui/ops_test.go`), `TestStatusHAProxySocatAndInnoDB97` (`pkg/webui/status_test.go`), `go test -count=1 ./...` (`12/12` PASS), `python -m unittest discover -s tests -v` (`105` OK, `6` skipped), Node `/v` pattern verification (`2/2` PASS).
 
+### RCA-149 -- HAProxy Stats Inline `onclick` Attributes Triggering Chrome Sandboxed-Iframe Console Errors (`#716`)
+- **Date / Linked Action**: `2026-12-01` (`ACT-194` / Issue `#716`)
+- **Observed Symptom**: After PR `#713` stripped `<script>` blocks from `/api/ops/proxies/{container}/raw`, live Chrome re-verification still logged 2 `Blocked script execution ... because the document's frame is sandboxed` console errors when opening `Preview Inline` for `haproxy_innodb`.
+- **Root Cause Analysis**: Live HAProxy 3.x stats HTML contained zero `<script>` tags and instead emitted 2 inline `onclick="for(c in document.getElementsByClassName(...))..."` attributes on backend checkbox header inputs, which Chromium attempts to compile at parse time inside `<iframe sandbox="">`.
+- **Applied Change / Fix**: Added `opsInlineEventRe` (`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')`) in `pkg/webui/ops_access_proxy.go` to strip quoted inline event attributes alongside `<script>` blocks in `handleOpsProxyRaw`, and extended `TestOpsHardeningProxyOwnershipScriptsAndNoRootpass` (`pkg/webui/ops_test.go`).
+- **Result & Non-Regression Test**: `go test -count=1 ./...` (`12/12` PASS), `unittest` (`105` OK), and live Chrome re-verification confirming `0` console errors across the entire Web UI including Ops Proxy `Preview Inline`.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
