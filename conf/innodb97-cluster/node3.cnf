@@ -1,0 +1,21 @@
+[mysqld]
+server-id=3
+log-bin=mysql-bin
+binlog-format=ROW
+gtid-mode=ON
+enforce-gtid-consistency=ON
+log-replica-updates=ON
+
+# Group Replication (MySQL 9.7)
+loose-group-replication-group-name=bbbbbbbb-9700-4000-8000-000000000097
+loose-group-replication-group-seeds=mysql97_node1:33061,mysql97_node2:33061,mysql97_node3:33061
+loose-group-replication-local-address=mysql97_node3:33061
+loose-group-replication-start-on-boot=OFF
+report-host=mysql97_node3
+loose-group-replication-recovery-get-public-key=ON
+
+# TLS / SSL Configuration
+ssl-ca=/etc/mysql/ssl/ca-cert.pem
+ssl-cert=/etc/mysql/ssl/server-cert.pem
+ssl-key=/etc/mysql/ssl/server-key.pem
+require_secure_transport=ON
