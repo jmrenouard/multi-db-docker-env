@@ -13,12 +13,24 @@ id_rsa*
 *.pem
 *.key
 *.crt
+*.kdbx
+*.keyx
+ssl/
+certs/
 
-# Test suites and reports
+# Test suites, local DB data, and reports
 tests/
+test_db/
 reports/
 documentation/
 docs/
+backups/
+backups_*/
+gbackups_*/
+datadir_*/
+site/
+site_dist/
+dist/
 
 # Python and temp caches
 __pycache__/
