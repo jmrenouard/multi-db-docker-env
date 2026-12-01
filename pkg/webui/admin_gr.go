@@ -1,0 +1,442 @@
+package webui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+var (
+	adminServerRouteRegistrar func(*Server, *http.ServeMux)
+	reAdminUUID               = regexp.MustCompile(`^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$`)
+)
+
+func init() {
+	adminRouteRegistrar = (*Server).registerAdminRoutes
+}
+
+// GRMember holds Group Replication telemetry and read-only state for one node.
+type GRMember struct {
+	ID                 string `json:"id"`
+	MemberID           string `json:"member_id"`
+	MemberHost         string `json:"member_host"`
+	MemberPort         int    `json:"member_port"`
+	MemberState        string `json:"member_state"`
+	MemberRole         string `json:"member_role"`
+	MemberVersion      string `json:"member_version"`
+	TxInQueue          int64  `json:"tx_in_queue"`
+	TxChecked          int64  `json:"tx_checked"`
+	ConflictsDetected  int64  `json:"conflicts_detected"`
+	TxRowsValidating   int64  `json:"tx_rows_validating"`
+	RemoteApplierQueue int64  `json:"remote_applier_queue"`
+	ReadOnly           bool   `json:"read_only"`
+	SuperReadOnly      bool   `json:"super_read_only"`
+}
+
+// GRDetailsResponse is returned by GET /api/admin/gr/details.
+type GRDetailsResponse struct {
+	Env                 string     `json:"env"`
+	EngineVersion       string     `json:"engine_version"`
+	GroupName           string     `json:"group_name"`
+	SinglePrimaryMode   bool       `json:"single_primary_mode"`
+	FlowControlMode     string     `json:"flow_control_mode"`
+	Consistency         string     `json:"consistency"`
+	PrimaryHost         string     `json:"primary_host"`
+	HAProxyPrimary      string     `json:"haproxy_primary"`
+	HAProxyPrimaryMatch bool       `json:"haproxy_primary_match"`
+	Warning             string     `json:"warning"`
+	OnlineMembers       int        `json:"online_members"`
+	Members             []GRMember `json:"members"`
+}
+
+type nodeProbe struct {
+	uuid, version           string
+	readOnly, superReadOnly bool
+	ok                      bool
+}
+
+// registerAdminRoutes mounts /api/admin/* handlers onto mux.
+func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/gr/details", s.guardAPI(s.handleAdminGRDetails))
+	mux.HandleFunc("/api/admin/gr/action", s.guardAPI(s.handleAdminGRAction))
+	if adminServerRouteRegistrar != nil {
+		adminServerRouteRegistrar(s, mux)
+	}
+}
+
+func writeAdminErr(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
+}
+
+func badReq(w http.ResponseWriter, msg string) { writeAdminErr(w, http.StatusBadRequest, msg) }
+func serverErr(w http.ResponseWriter, msg string) {
+	writeAdminErr(w, http.StatusInternalServerError, msg)
+}
+
+func decodeAdminJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(dst) != nil {
+		badReq(w, "invalid JSON body")
+		return false
+	}
+	return true
+}
+
+func colAt(row []string, idx int) string {
+	if idx >= 0 && idx < len(row) {
+		return row[idx]
+	}
+	return ""
+}
+
+func parseBoolVal(raw string) bool {
+	v := strings.ToUpper(strings.TrimSpace(raw))
+	return v == "1" || v == "ON" || v == "TRUE" || v == "Y"
+}
+
+func parseInt64Val(raw string) int64 {
+	n, _ := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	return n
+}
+
+func (s *Server) resolveAdminNode(w http.ResponseWriter, target string, required bool) (NodeSpec, bool) {
+	t := strings.TrimSpace(target)
+	if t == "" {
+		if !required && len(s.profile.Nodes) > 0 {
+			return s.profile.Nodes[0], true
+		}
+		badReq(w, "target node is required")
+		return NodeSpec{}, false
+	}
+	node, ok := s.lookupNode(t)
+	if !ok {
+		badReq(w, fmt.Sprintf("invalid target node %q", t))
+	}
+	return node, ok
+}
+
+func (s *Server) grCandidateNodes(ctx context.Context) []string {
+	if len(s.profile.Nodes) == 0 {
+		return nil
+	}
+	cands := make([]string, 0, len(s.profile.Nodes))
+	if p := s.findPrimaryNode(ctx); p != "" {
+		if i := slices.IndexFunc(s.profile.Nodes, func(n NodeSpec) bool { return n.ID == p || n.Container == p }); i >= 0 {
+			cands = append(cands, s.profile.Nodes[i].ID)
+		}
+	}
+	for _, n := range s.profile.Nodes {
+		if !slices.Contains(cands, n.ID) {
+			cands = append(cands, n.ID)
+		}
+	}
+	return cands
+}
+
+// runAdminSQL pipes SQL via stdin and parses MySQL batch TSV rows.
+func (s *Server) runAdminSQL(ctx context.Context, target, sql string) ([][]string, error) {
+	out, stderr, code, err := s.execMySQL(ctx, target, "", sql)
+	if err != nil || code != 0 {
+		return nil, errors.New(s.redact(errMsg(stderr, err)))
+	}
+	lines := splitNonEmptyLines(string(out))
+	if len(lines) <= 1 {
+		return nil, nil
+	}
+	rows := make([][]string, 0, len(lines)-1)
+	for _, line := range lines[1:] {
+		rows = append(rows, splitBatchRow(line))
+	}
+	return rows, nil
+}
+
+func (s *Server) queryAdminTarget(w http.ResponseWriter, r *http.Request, sql string) (string, [][]string, bool) {
+	node, ok := s.resolveAdminNode(w, r.URL.Query().Get("target"), false)
+	if !ok {
+		return "", nil, false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	rows, err := s.runAdminSQL(ctx, node.ID, sql)
+	if err != nil {
+		serverErr(w, err.Error())
+		return "", nil, false
+	}
+	return node.ID, rows, true
+}
+
+func (s *Server) execAdminMutation(w http.ResponseWriter, ctx context.Context, target, sql, secret string, payload map[string]any) {
+	if _, err := s.runAdminSQL(ctx, target, sql); err != nil {
+		msg := err.Error()
+		if secret != "" {
+			esc := strings.ReplaceAll(strings.ReplaceAll(secret, `\`, `\\`), `'`, `''`)
+			msg = strings.ReplaceAll(strings.ReplaceAll(msg, secret, "***"), esc, "***")
+		}
+		serverErr(w, msg)
+		return
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) execOnControlNode(w http.ResponseWriter, r *http.Request, timeout time.Duration, sql, secret string, payload func(string) map[string]any) {
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
+	cands := s.grCandidateNodes(ctx)
+	if len(cands) == 0 {
+		serverErr(w, "no cluster nodes configured")
+		return
+	}
+	s.execAdminMutation(w, ctx, cands[0], sql, secret, payload(cands[0]))
+}
+
+func (s *Server) probeNodes(ctx context.Context) map[string]nodeProbe {
+	res := make(map[string]nodeProbe, len(s.profile.Nodes))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	const q = "SELECT IFNULL(@@server_uuid,''),IFNULL(@@version,''),IFNULL(@@read_only,0),IFNULL(@@super_read_only,0);"
+	for _, n := range s.profile.Nodes {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			var p nodeProbe
+			if rows, err := s.runAdminSQL(ctx, id, q); err == nil && len(rows) > 0 {
+				r := rows[0]
+				p = nodeProbe{colAt(r, 0), colAt(r, 1), parseBoolVal(colAt(r, 2)), parseBoolVal(colAt(r, 3)), true}
+			}
+			mu.Lock()
+			res[id] = p
+			mu.Unlock()
+		}(n.ID)
+	}
+	wg.Wait()
+	return res
+}
+
+func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	resp := GRDetailsResponse{Env: s.profile.Env, EngineVersion: s.profile.EngineVersion, Members: make([]GRMember, 0, len(s.profile.Nodes))}
+	if len(s.profile.Nodes) > 0 {
+		resp.HAProxyPrimary = s.profile.Nodes[0].ID
+	}
+	probes := s.probeNodes(ctx)
+	const qGlobals = "SELECT IFNULL(@@group_replication_group_name,''),IFNULL(@@group_replication_single_primary_mode,0),IFNULL(@@group_replication_flow_control_mode,''),IFNULL(@@group_replication_consistency,'');"
+	const qMembers = "SELECT m.MEMBER_ID,m.MEMBER_HOST,IFNULL(m.MEMBER_PORT,3306),m.MEMBER_STATE,m.MEMBER_ROLE,m.MEMBER_VERSION,IFNULL(s.COUNT_TRANSACTIONS_IN_QUEUE,0),IFNULL(s.COUNT_TRANSACTIONS_CHECKED,0),IFNULL(s.COUNT_CONFLICTS_DETECTED,0),IFNULL(s.COUNT_TRANSACTIONS_ROWS_VALIDATING,0),IFNULL(s.COUNT_TRANSACTIONS_REMOTE_IN_APPLIER_QUEUE,0) FROM performance_schema.replication_group_members m LEFT JOIN performance_schema.replication_group_member_stats s ON m.MEMBER_ID=s.MEMBER_ID AND s.CHANNEL_NAME='group_replication_applier' ORDER BY m.MEMBER_HOST;"
+
+	var memberRows [][]string
+	var lastErr error
+	gotGlobals := false
+	for _, cid := range s.grCandidateNodes(ctx) {
+		gRows, err := s.runAdminSQL(ctx, cid, qGlobals)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		mRows, err := s.runAdminSQL(ctx, cid, qMembers)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		online := slices.ContainsFunc(mRows, func(r []string) bool { return colAt(r, 3) == "ONLINE" })
+		if !gotGlobals || online || len(mRows) > len(memberRows) {
+			if len(gRows) > 0 {
+				g := gRows[0]
+				resp.GroupName, resp.SinglePrimaryMode, resp.FlowControlMode, resp.Consistency = colAt(g, 0), parseBoolVal(colAt(g, 1)), colAt(g, 2), colAt(g, 3)
+				gotGlobals = true
+			}
+			memberRows = mRows
+		}
+		if online {
+			break
+		}
+	}
+	if !gotGlobals && len(memberRows) == 0 && lastErr != nil {
+		serverErr(w, lastErr.Error())
+		return
+	}
+	s.mergeGRMembers(&resp, memberRows, probes)
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) mergeGRMembers(resp *GRDetailsResponse, memberRows [][]string, probes map[string]nodeProbe) {
+	byHost := make(map[string]GRMember, len(memberRows))
+	order := make([]string, 0, len(memberRows))
+	for _, r := range memberRows {
+		if len(r) < 6 {
+			continue
+		}
+		port := max(int(parseInt64Val(colAt(r, 2))), 0)
+		if port == 0 {
+			port = 3306
+		}
+		h := colAt(r, 1)
+		order = append(order, h)
+		byHost[h] = GRMember{
+			h, colAt(r, 0), h, port, colAt(r, 3), colAt(r, 4), colAt(r, 5),
+			parseInt64Val(colAt(r, 6)), parseInt64Val(colAt(r, 7)), parseInt64Val(colAt(r, 8)),
+			parseInt64Val(colAt(r, 9)), parseInt64Val(colAt(r, 10)), false, false,
+		}
+	}
+	seen := make(map[string]bool, len(s.profile.Nodes))
+	for _, n := range s.profile.Nodes {
+		p := probes[n.ID]
+		m, ok := byHost[n.ID]
+		if !ok {
+			m, ok = byHost[n.Container]
+		}
+		if ok {
+			m.ID, seen[m.MemberHost] = n.ID, true
+		} else {
+			st := "OFFLINE"
+			if !p.ok {
+				st = "UNREACHABLE"
+			}
+			m = GRMember{ID: n.ID, MemberID: p.uuid, MemberHost: n.ID, MemberPort: 3306, MemberState: st, MemberVersion: p.version}
+		}
+		if p.ok {
+			m.ReadOnly, m.SuperReadOnly = p.readOnly, p.superReadOnly
+		}
+		resp.Members = append(resp.Members, m)
+	}
+	for _, h := range order {
+		if !seen[h] {
+			resp.Members = append(resp.Members, byHost[h])
+		}
+	}
+	hpOnline := false
+	for _, m := range resp.Members {
+		if m.MemberState == "ONLINE" {
+			resp.OnlineMembers++
+			if m.MemberRole == "PRIMARY" {
+				if resp.PrimaryHost == "" {
+					resp.PrimaryHost = m.MemberHost
+				}
+				hpOnline = hpOnline || m.MemberHost == resp.HAProxyPrimary || m.ID == resp.HAProxyPrimary
+			}
+		}
+	}
+	if resp.HAProxyPrimary == "" {
+		return
+	}
+	if !resp.SinglePrimaryMode {
+		resp.HAProxyPrimaryMatch = hpOnline
+		if !hpOnline {
+			resp.Warning = fmt.Sprintf("HAProxy mysql_primary (%s) is not ONLINE PRIMARY.", resp.HAProxyPrimary)
+		}
+		return
+	}
+	resp.HAProxyPrimaryMatch = resp.PrimaryHost != "" && resp.PrimaryHost == resp.HAProxyPrimary
+	if !resp.HAProxyPrimaryMatch {
+		resp.Warning = "No ONLINE PRIMARY member in Group Replication."
+		if resp.PrimaryHost != "" {
+			resp.Warning = fmt.Sprintf("GR primary %s != HAProxy mysql_primary (%s); RW writes may fail.", resp.PrimaryHost, resp.HAProxyPrimary)
+		}
+	}
+}
+
+func (s *Server) countOnlineGRMembers(ctx context.Context) (int, error) {
+	const q = "SELECT COUNT(*) FROM performance_schema.replication_group_members WHERE MEMBER_STATE='ONLINE';"
+	var lastErr error
+	for _, c := range s.grCandidateNodes(ctx) {
+		rows, err := s.runAdminSQL(ctx, c, q)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if len(rows) > 0 {
+			return int(parseInt64Val(colAt(rows[0], 0))), nil
+		}
+		return 0, nil
+	}
+	return 0, lastErr
+}
+
+func grControlSQL(action, uuid string) (string, string, string) {
+	switch action {
+	case "switch_primary":
+		if !reAdminUUID.MatchString(uuid) {
+			return "", "", "invalid member_uuid"
+		}
+		return fmt.Sprintf("SELECT group_replication_set_as_primary('%s');", uuid), "primary switched to " + uuid, ""
+	case "mode_multi_primary":
+		return "SELECT group_replication_switch_to_multi_primary_mode();", "switched to multi-primary mode", ""
+	case "mode_single_primary":
+		if uuid != "" && !reAdminUUID.MatchString(uuid) {
+			return "", "", "invalid member_uuid"
+		}
+		arg := ""
+		if uuid != "" {
+			arg = "'" + uuid + "'"
+		}
+		return fmt.Sprintf("SELECT group_replication_switch_to_single_primary_mode(%s);", arg), "switched to single-primary mode", ""
+	}
+	return "", "", "unsupported action"
+}
+
+func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Action     string `json:"action"`
+		Target     string `json:"target"`
+		MemberUUID string `json:"member_uuid"`
+		Confirm    bool   `json:"confirm"`
+		Force      bool   `json:"force"`
+	}
+	if !decodeAdminJSON(w, r, &req) {
+		return
+	}
+	if !req.Confirm {
+		badReq(w, "confirmation required")
+		return
+	}
+	if req.Action == "start_gr" || req.Action == "stop_gr" {
+		node, ok := s.resolveAdminNode(w, req.Target, true)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		sql, msg := "START GROUP_REPLICATION;", "GR started on "+node.ID
+		if req.Action == "stop_gr" {
+			if !req.Force {
+				online, err := s.countOnlineGRMembers(ctx)
+				if err != nil {
+					serverErr(w, err.Error())
+					return
+				}
+				if online <= 2 {
+					writeJSON(w, http.StatusConflict, map[string]any{
+						"ok": false, "quorum_warning": true, "online_members": online,
+						"error": fmt.Sprintf("stopping GR with %d online member(s) risks quorum; resend with force=true", online),
+					})
+					return
+				}
+			}
+			sql, msg = "STOP GROUP_REPLICATION;", "GR stopped on "+node.ID
+		}
+		s.execAdminMutation(w, ctx, node.ID, sql, "", map[string]any{"ok": true, "action": req.Action, "target": node.ID, "message": msg})
+		return
+	}
+	sql, msg, errText := grControlSQL(req.Action, req.MemberUUID)
+	if errText != "" {
+		badReq(w, errText)
+		return
+	}
+	s.execOnControlNode(w, r, 25*time.Second, sql, "", func(t string) map[string]any {
+		return map[string]any{"ok": true, "action": req.Action, "target": t, "message": msg}
+	})
+}
