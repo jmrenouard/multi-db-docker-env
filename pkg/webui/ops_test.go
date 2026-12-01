@@ -326,3 +326,58 @@ func TestOpsTopologySpecsAndPortParser(t *testing.T) {
 		}
 	}
 }
+
+func TestOpsClientAccessProxyAndPods(t *testing.T) {
+	psOut := "mysql_node1\tmysql:8.4\tUp\t0.0.0.0:4411->3306/tcp\tmysql_node1\tdocker-compose-innodb-cluster.yml\n" +
+		"haproxy_innodb\thaproxy:lts\tUp\t0.0.0.0:6446->6446/tcp, 0.0.0.0:6447->6447/tcp, 0.0.0.0:8407->8407/tcp\thaproxy_innodb\tdocker-compose-innodb-cluster.yml\n" +
+		"traefik-db-proxy\ttraefik:v3\tUp\t0.0.0.0:3307->3306/tcp, 0.0.0.0:8089->8080/tcp\ttraefik\tdocker-compose.yml\n" +
+		"mysql-8.4\tmysql:8.4\tUp\t3306/tcp\tmysql84\tdocker-compose.yml"
+	h := newOpsTestServer(t, opsPSRunner(psOut)).Handler()
+
+	if rec := opsDoReq(t, h, http.MethodGet, "/api/ops/access?env=mysql57", nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for EOL env, got %d", rec.Code)
+	}
+
+	// Verify active innodb proxy + pod endpoints and zero password leakage.
+	rec := opsDoReq(t, h, http.MethodGet, "/api/ops/access", nil)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "secret-lab-password") {
+		t.Fatalf("access failed or leaked password: code=%d", rec.Code)
+	}
+	var resp struct {
+		Env           string             `json:"env"`
+		Running       bool               `json:"running"`
+		WSLHint       string             `json:"wsl_hint"`
+		Proxy         []OpsProxyEndpoint `json:"proxy_endpoints"`
+		Pods          []OpsPodEndpoint   `json:"pod_endpoints"`
+		Environments  []OpsEnvAccess     `json:"environments"`
+		AvailableEnvs []OpsAvailEnv      `json:"available_envs"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Env != "innodb" || !resp.Running || len(resp.Proxy) != 3 || len(resp.Pods) != 3 || len(resp.Environments) != 2 || len(resp.AvailableEnvs) < 32 || resp.WSLHint == "" {
+		t.Fatalf("unexpected innodb access response: %+v", resp)
+	}
+	if !strings.Contains(resp.Proxy[0].CLICmd, "$DB_ROOT_PASSWORD") || !strings.Contains(resp.Proxy[0].CLICmd, "--ssl-ca=ssl/innodb/ca-cert.pem") {
+		t.Fatalf("expected $DB_ROOT_PASSWORD and CA cert in CLI: %q", resp.Proxy[0].CLICmd)
+	}
+
+	// Verify live port override on Traefik standalone mysql84.
+	rec = opsDoReq(t, h, http.MethodGet, "/api/ops/access?env=mysql84", nil)
+	_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+	if resp.Proxy[0].HostPort != 3307 || resp.Proxy[1].HostPort != 8089 || resp.Pods[0].HostPort != 0 || resp.Pods[0].DockerExecCmd == "" {
+		t.Fatalf("expected live Traefik ports and docker exec fallback: %+v", resp)
+	}
+
+	// Verify stopped catalog defaults across all engine families.
+	for _, tc := range []struct {
+		env      string
+		wantPort int
+	}{{"innodb97", 6946}, {"pgpool", 9999}, {"mongo", 27100}, {"cockroach", 15480}, {"yugabyte", 15470}} {
+		rec = opsDoReq(t, h, http.MethodGet, "/api/ops/access?env="+tc.env, nil)
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		if rec.Code != 200 || resp.Running || len(resp.Proxy) == 0 || resp.Proxy[0].HostPort != tc.wantPort {
+			t.Fatalf("env %s: want default port %d, got %+v", tc.env, tc.wantPort, resp)
+		}
+	}
+}
