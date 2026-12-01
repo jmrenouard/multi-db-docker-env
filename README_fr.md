@@ -103,7 +103,7 @@ Pour démarrer une version spécifique, utilisez `make <version_db>`. Le Makefil
 | `make mariadb114`  | 🐧   | Démarre MariaDB 11.4 LTS  |
 | `make mariadb1011` | 🐧   | Démarre MariaDB 10.11 LTS |
 
-### <img src="https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/percona.svg" alt="Percona" width="25" height="25"> Percona Server
+### <img src="https://static.cdnlogo.com/logos/p/6/percona.svg" alt="Percona" width="25" height="25"> Percona Server
 
 | Command          | Icon | Description                 |
 | :--------------- | :--- | :-------------------------- |
@@ -223,7 +223,7 @@ Les 13 piles PostgreSQL Compose (`pg17-baseline`, `pg-streaming`, `pg-logical`, 
 Traefik agit comme proxy inverse sur les ports hôtes `3306` et `5432`. Il redirige le trafic vers l'instance active.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/traefik/traefik-original.svg" alt="Traefik" width="100">
+  <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/traefikproxy/traefikproxy-original.svg" alt="Traefik" width="100">
 </p>
 
 ```mermaid

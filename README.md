@@ -104,7 +104,7 @@ Run `make <database_version>` to start a database instance. The Makefile stops a
 | `make mariadb114`  | 🐧   | Starts MariaDB 11.4 LTS    |
 | `make mariadb1011` | 🐧   | Starts MariaDB 10.11 LTS   |
 
-### <img src="https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/percona.svg" alt="Percona" width="25" height="25"> Percona Server
+### <img src="https://static.cdnlogo.com/logos/p/6/percona.svg" alt="Percona" width="25" height="25"> Percona Server
 
 | Command          | Icon | Description                   |
 | :--------------- | :--- | :---------------------------- |
@@ -224,7 +224,7 @@ All 13 PostgreSQL Compose topologies (`pg17-baseline`, `pg-streaming`, `pg-logic
 Traefik acts as a reverse proxy on host ports `3306` and `5432`. It forwards traffic to the active database instance.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/traefik/traefik-original.svg" alt="Traefik" width="100">
+  <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/traefikproxy/traefikproxy-original.svg" alt="Traefik" width="100">
 </p>
 
 ```mermaid

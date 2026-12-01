@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-195 -- Replace Broken Percona Server and Traefik SVG Logo URLs in READMEs (`#718`)
+- **Timestamp / Issue / Branch**: `2026-12-01T21:51Z` | Issue `#718` | `fix/issue-718-readme-percona-traefik-logos`
+- **Request**: Verify and fix the Percona Server and Traefik logo images on the GitHub repository README pages.
+- **Changes**: Replaced broken `HTTP 404` Percona (`simple-icons/develop/icons/percona.svg`) and Traefik (`devicons/devicon/master/icons/traefik/traefik-original.svg`) URLs in `README.md` and `README_fr.md` with verified `HTTP 200` SVG URLs (`static.cdnlogo.com/logos/p/6/percona.svg` and `devicons/devicon/master/icons/traefikproxy/traefikproxy-original.svg`), added `test_readme_percona_and_traefik_logos_valid_urls` (`tests/test_docs_hygiene.py`), and logged `RCA-150` (`docs/RCA_REGISTER.md`).
+- **Result**: Verified via `python -m unittest discover -s tests -v` (`106` OK, `6` skipped) and `go test -count=1 ./...` (`12/12` PASS); diff `< 15,000` chars.
+
 ### ACT-194 -- Strip Inline HTML Event Attributes from `/api/ops/proxies/*/raw` for Zero Sandboxed Console Errors (`#716`)
 - **Timestamp / Issue / Branch**: `2026-12-01T17:04Z` | Issue `#716` | `fix/issue-716-strip-proxy-inline-events`
 - **Request**: Eliminate the 2 remaining Chrome `Blocked script execution` console errors logged inside `<iframe id="ops-raw-frame" sandbox="">` during live E2E re-verification of HAProxy stats HTML.
