@@ -37,7 +37,8 @@
   const $ = (id) => document.getElementById(id);
   const t = (k) => (DYN[k] ? DYN[k][st.lang === 'fr' ? 1 : 0] : (st.lang === 'fr' && FR_STATIC[k]) || k);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const bdg = (c, s) => `<span class="badge ${c}">${esc(s)}</span>`;
+  const tipAttr = (txt) => (txt ? ` data-tip="${esc(txt)}"` : '');
+  const bdg = (c, s, tip) => `<span class="badge ${c}"${tipAttr(tip)}>${esc(s)}</span>`;
   const safeUrl = (u) => typeof u === 'string' && (/^https?:\/\//i.test(u) || /^\/[^/]/.test(u)) ? u : '#';
   const fmtB = (n) => { const v = +n || 0; return v < 1024 ? `${v}B` : v < 1048576 ? `${(v / 1024).toFixed(1)}K` : `${(v / 1048576).toFixed(1)}M`; };
   const fmtUp = (s) => {
@@ -49,6 +50,52 @@
     const c = String(g).replace(/\s+/g, '');
     return c.length > 22 ? `${c.slice(0, 8)}…${c.slice(-10)}` : c;
   };
+
+  // Viewport-clamped floating tooltip portal (#mdb-tooltip) immune to overflow clipping.
+  let tipEl = null, tipTarget = null;
+  function hideTip() {
+    tipTarget = null;
+    if (tipEl) tipEl.hidden = true;
+  }
+  function showTip(el) {
+    if (!st.help || document.body.classList.contains('hide-help')) return hideTip();
+    const text = (st.lang === 'fr' && el.dataset.tipFr) || el.dataset.tip;
+    if (!text) return hideTip();
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.id = 'mdb-tooltip';
+      tipEl.className = 'mdb-tip';
+      tipEl.setAttribute('role', 'tooltip');
+      document.body.appendChild(tipEl);
+    }
+    tipTarget = el;
+    tipEl.textContent = text;
+    tipEl.hidden = false;
+    const r = el.getBoundingClientRect();
+    const tw = tipEl.offsetWidth || 0, th = tipEl.offsetHeight || 0;
+    const vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
+    const pad = 8, gap = 8;
+    let top = r.top - th - gap;
+    if (top < pad) top = r.bottom + gap;
+    top = Math.max(pad, Math.min(vh - th - pad, top));
+    let left = r.left + (r.width - tw) / 2;
+    left = Math.max(pad, Math.min(vw - tw - pad, left));
+    tipEl.style.top = `${Math.round(top)}px`;
+    tipEl.style.left = `${Math.round(left)}px`;
+  }
+  const closestTip = (n) => (n && typeof n.closest === 'function' ? n.closest('[data-tip]:not([data-tip=""])') : null);
+  document.addEventListener('mouseover', (e) => {
+    const el = closestTip(e.target);
+    if (!el) hideTip();
+    else if (el !== tipTarget) showTip(el);
+  });
+  document.addEventListener('mouseout', (e) => { if (tipTarget && !closestTip(e.relatedTarget)) hideTip(); });
+  document.addEventListener('focusin', (e) => { const el = closestTip(e.target); if (el) showTip(el); else hideTip(); });
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+  window.addEventListener('scroll', hideTip, true);
+  window.addEventListener('resize', hideTip);
+  window.addEventListener('blur', hideTip);
 
   function banner(id, msg) {
     const el = $(id);
@@ -85,6 +132,7 @@
   }
 
   function showView(name) {
+    hideTip();
     st.view = name;
     document.querySelectorAll('.view-section').forEach((s) => { s.hidden = s.id !== `view-${name}`; });
     document.querySelectorAll('.nav-btn').forEach((b) => {
@@ -103,6 +151,7 @@
 
   function applyHelp() {
     document.body.classList.toggle('hide-help', !st.help);
+    if (!st.help) hideTip();
     const b = $('btn-help-toggle');
     b.classList.toggle('on', st.help);
     b.setAttribute('aria-pressed', String(st.help));
@@ -234,7 +283,7 @@
 
   // Expose shared runtime hook for additive admin.js, catalog.js, and ops.js modules.
   window.MDB = {
-    api, t, esc, toast, showView, openSolution, refreshStatus,
+    api, t, esc, toast, showView, openSolution, refreshStatus, hideTip,
     openSqlTab: (id) => openSqlTab(id),
     get lang() { return st.lang; },
     get status() { return st.status; },
