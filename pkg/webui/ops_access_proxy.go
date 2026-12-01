@@ -14,16 +14,18 @@ import (
 	"time"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
 )
 
 const (
-	opsPasswordHint = "Commands use $DB_ROOT_PASSWORD from .env (default: rootpass in local lab). Never hardcode production secrets."
+	opsPasswordHint = "Commands reference $DB_ROOT_PASSWORD from .env. Configure strong credentials before production use."
 	opsWSLHint      = "On Windows WSL2 mirrored networking, if direct 127.0.0.1 TCP times out, use the docker exec command or apply the WSL2 loopback0 iptables fix."
 )
 
 var (
 	opsPortMapRe      = regexp.MustCompile(`(?:[0-9.]+|\[::\]):(\d+)->(\d+)/tcp`)
 	opsValidCtrRe     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	opsScriptTagRe    = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script\s*>`)
 	opsHTTPGet        = defaultOpsHTTPGet
 	opsProxyRegistrar func(*Server, *http.ServeMux)
 )
@@ -482,18 +484,31 @@ func opsStripHTTPHeaders(raw string) string {
 	return raw
 }
 
-func opsClassifyProxy(c opsLiveCtr) string {
-	low := strings.ToLower(c.Name + " " + c.Service)
-	switch {
-	case strings.Contains(low, "haproxy"):
-		return "haproxy"
-	case strings.Contains(low, "traefik"):
-		return "traefik"
-	case strings.Contains(low, "pgpool"):
-		return "pgpool"
-	default:
-		return ""
+// opsAllProxyContainers returns the allowlist of known catalog proxy containers mapped to proxy type.
+func opsAllProxyContainers() map[string]string {
+	out := map[string]string{"traefik-db-proxy": "traefik"}
+	for _, sp := range opsClusterSpecs {
+		for _, px := range sp.proxies {
+			if px.ctr != "" && px.pType != "" {
+				out[px.ctr] = px.pType
+			}
+		}
 	}
+	return out
+}
+
+func opsClassifyProxy(c opsLiveCtr) string {
+	known := opsAllProxyContainers()
+	if pType, ok := known[c.Name]; ok {
+		return pType
+	}
+	proj := docker.ProjectName()
+	for ctr, pType := range known {
+		if c.Name == proj+"-"+ctr+"-1" || c.Name == "multi-db-docker-env-"+ctr+"-1" {
+			return pType
+		}
+	}
+	return ""
 }
 
 func opsResolveHAProxyMeta(c opsLiveCtr) (envID string, hostPort, intPort int, uri string, isTLS bool) {
@@ -748,6 +763,7 @@ func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
 			opsErr(w, http.StatusBadGateway, s.redact(err.Error()))
 			return
 		}
+		raw = opsScriptTagRe.ReplaceAllString(raw, "")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, raw)

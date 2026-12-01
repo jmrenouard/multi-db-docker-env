@@ -686,7 +686,7 @@
     const ctr = res.container || $('cat-adm-ctr').value;
     const replBox = $('cat-adm-repl');
     clear(replBox);
-    const replEntries = res.replication ? Object.entries(res.replication) : [];
+    const replEntries = res.replication ? Object.entries(res.replication).filter(([, v]) => v != null && String(v).trim() !== '') : [];
     replBox.hidden = !replEntries.length;
     if (replEntries.length) {
       const row = el('div', { cls: 'cat-row' }, el('span', { cls: 'cat-kicker', text: 'Replication' }));
