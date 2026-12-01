@@ -156,6 +156,8 @@ func main() {
 		runOrExit(runBenchCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:]))
 	case "images":
 		runOrExit(runImagesCmd(ctx, docker.NewClient(), os.Args[2:], os.Stdout))
+	case "ui":
+		runOrExit(runUICmd(ctx, resolveVersion(), os.Args[2:], os.Stdout, os.Stderr))
 	case "report":
 		fs := flag.NewFlagSet("report", flag.ExitOnError)
 		jsonOut := fs.String("json", "", "Path to export JSON telemetry report")
