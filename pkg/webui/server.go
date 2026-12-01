@@ -222,6 +222,8 @@ func (s *Server) directStatsURL() string {
 // Handler builds the HTTP router for the Web UI and API.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/status", s.guardAPI(s.handleStatus))
+	mux.HandleFunc("/haproxy-stats", s.handleHAProxyHTML)
 	for _, reg := range []func(*Server, *http.ServeMux){adminRouteRegistrar, catalogRouteRegistrar, opsRouteRegistrar} {
 		if reg != nil {
 			reg(s, mux)
