@@ -86,6 +86,18 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-192 -- Add 3-Layer Web UI Reachability Clarity, Viewport-Clamped Tooltip Portal & Comprehensive Tooltips (`#692`-`#710`)
+- **Timestamp / Issue / Branch**: `2026-12-01T16:07Z` | Issues `#692`-`#710` (even) | `feat/issue-710-webui-ops-dynamic-tooltips-logbook`
+- **Request**: Show 3-layer server/GR/HAProxy routing clarity on Overview cards (highlighting `MYSQL UP` + `GR OFFLINE` + `NOT ROUTABLE`), fix Multi-Primary grid balance and HAProxy table clipping, and add hideable viewport-clamped explanatory tooltips across every Web UI view.
+- **Changes**: Replaced clipped CSS `[data-tip]::after` rules with a floating `#mdb-tooltip` portal (`textContent`-only, respects `body.hide-help`, dismisses on `Escape`/scroll/resize/DOM refresh); added 3-layer badges + EN/FR `.node-diag` strip (`proxy.backends` fallback), `.tbl-compact` and `.nodes.uniform`, and comprehensive `data-tip` coverage across `pkg/webui/assets/{index.html,styles.css,app.js,admin.css,admin_panel.html,admin.js,catalog_panel.html,catalog.js,ops.css,ops_panel.html,ops.js}` (PRs `#693`, `#695`, `#697`, `#699`, `#701`, `#703`, `#705`, `#707`, `#709`, Issue `#710`).
+- **Result**: `go test -count=1 ./...` `12/12 OK`, `python -m unittest discover -s tests -v` `105 OK` (`6` skipped), `node --check` `0` errors, `/ponytail-review` PASS (`@verifier-2`, swarm `#116`) across all 10 PRs (each `< 15,000` bytes).
+
+### ACT-191 -- Add English Documentation for Web UI, MySQL 9.7 GR, ADR-003, and L7 GR Healthchecks (`#678`-`#690`)
+- **Timestamp / Issue / Branch**: `2026-12-01T16:00Z` | Issues `#678`-`#690` (even) | `docs/issue-690-en-innodb-guide-supported-products`
+- **Request**: Author complete English documentation, 4 verified Web UI screenshots, ADR-003, `innodb97` and Layer-7 GR healthcheck matrices, and MkDocs/portal navigation compliant with ASD-STE100.
+- **Changes**: Added `docs/03-reference/cli-and-scripts/webui-api-and-admin-reference.md`, `docs/assets/screenshots/webui-{overview,workbench,gr-admin,solutions}.png`, `docs/02-how-to-guides/operations/administer-clusters-with-webui.md`, `docs/01-tutorials/04-webui-and-mysql97-gr-lab.md`, and `docs/04-explanation/design-decisions/adr-003-go-webui-and-gr-healthchecks.md`; updated reference matrices, `docs/index.md`, `mkdocs.yml`, `documentation/innodb_cluster.md`, and `documentation/supported_products.md` (PRs `#679`, `#681`, `#683`, `#685`, `#687`, `#689`, `#691`).
+- **Result**: `python -m unittest discover -s tests -v` `105 OK` (`6` skipped), `ste_check.py --mode procedural` `0` errors, `mkdocs build --strict` exit `0`, `/ponytail-review` PASS (`@verifier-2`, swarm `#112`) across all 7 PRs (each `< 15,000` bytes).
+
 ### ACT-190 -- Switch InnoDB 8.4/9.7 HAProxy to Layer-7 GR Healthchecks & Enrich Web UI Backend (`#666`-`#674`)
 - **Timestamp / Issue / Branch**: `2026-12-01T15:50Z` | Issues `#666`, `#668`, `#670`, `#672`, `#674` | `fix/issue-674-webui-gr-admin-haproxy-match`
 - **Request**: Replace HAProxy L4 TCP checks on `innodb` (8.4) and `innodb97` (9.7) with Group Replication Layer-7 HTTP healthchecks, expose per-node HAProxy routing state in `GET /api/status`, and match `GET /api/admin/gr/details` against live HAProxy `mysql_primary` `UP` servers.
