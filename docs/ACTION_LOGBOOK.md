@@ -86,6 +86,18 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-185 -- Add MySQL Group Replication Admin Frontend Panel (`#590`-`#598`)
+- **Timestamp / Issue / Branch**: `2026-12-01T14:16Z` | Issues `#590`, `#592`, `#594`, `#596`, `#598` | `feat/issue-598-gr-admin-css-polish`
+- **Request**: Implement the 5-tab MySQL Group Replication Complete Administration frontend (`admin_panel.html`, `admin.css`, `admin.js`) supporting `innodb` (8.4) and `innodb97` (9.7) with quorum-loss guard, zero `innerHTML`, and Cyber-Bento styling.
+- **Changes**: Added `pkg/webui/assets/admin_panel.html` (PR `#591`), `pkg/webui/assets/admin.js` across 3 atomic PRs covering core/confirm guard, GR Cluster/Processlist/Schemas, Users/Variables/Live Tuning/FR i18n (PRs `#593`, `#595`, `#597`), and `pkg/webui/assets/admin.css` + Live Tune select polish (Issue `#598`).
+- **Result**: `go test -count=1 ./...` `12/12 OK`, `unittest` `98 OK` (`6` skipped), `/ponytail-review` PASS (swarm `#56`) across all 5 PRs (each `< 15,000` bytes).
+
+### ACT-184 -- Add Core Localhost Web UI Backend (`mdb ui`) & Cyber-Bento Frontend (`#572`-`#588`)
+- **Timestamp / Issue / Branch**: `2026-12-01T14:14Z` | Issues `#572`, `#574`, `#576`, `#578`, `#580`, `#582`, `#584`, `#586`, `#588` | `feat/issue-588-webui-sql-datasets-ui`
+- **Request**: Implement localhost (`127.0.0.1`) Go `html/template` Web UI (`mdb ui`) with HAProxy/GR telemetry, per-node SQL workbench, async `test_db` injector, and Archetype #5 Cyber-Bento UI shell.
+- **Changes**: Added `pkg/webui/{embed.go,server.go,status.go,query.go,datasets.go}` + `cmd/mdb/commands_ui.go` + unit tests (PRs `#573`, `#575`, `#577`, `#579`, `#581`); added `pkg/webui/assets/{index.html,styles.css,app.js}` with Help toggle, EN/FR switch, `window.MDB`, SQL workbench, and dataset injector (PRs `#583`, `#585`, `#587`, `#589`).
+- **Result**: `go test -count=1 ./...` `12/12 OK`, `go test -race` `0` races, `/ponytail-review` PASS (swarm `#56`, `#58`) across all 9 PRs (each `< 15,000` bytes).
+
 ### ACT-183 -- Add MySQL 9.7 Group Replication (`innodb97`) Topology, CLI & Test Support (`#564`, `#566`, `#568`, `#570`)
 - **Timestamp / Issue / Branch**: `2026-12-01T14:02Z` | Issues `#564`, `#566`, `#568`, `#570` | `feat/issue-570-innodb97-makefile-tls-tests`
 - **Request**: Add full MySQL 9.7 Group Replication (`innodb97`) high-availability support across Compose, HAProxy, Go catalog/PKI/dbclient/topology/CLI, Makefile wrappers, TLS generation, and automated tests across 4 atomic sub-15K PRs.
