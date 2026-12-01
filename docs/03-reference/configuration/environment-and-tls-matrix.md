@@ -22,7 +22,8 @@ Configuration keys loaded by [config.go](../../../pkg/config/config.go) and cert
 | Topology | Directory | CA & Leaf Files (`0644` certs / `0600` keys) |
 |---|---|---|
 | `galera`, `repli` | `ssl/` | `ca-cert.pem`, `server-cert.pem`, `server-key.pem`, `client-cert.pem`, `client-key.pem` |
-| `innodb` | `ssl/innodb/` | `ca-cert.pem`, `server-cert.pem`, `server-key.pem` |
+| `innodb` | `ssl/innodb/` | `ca-cert.pem`, `server-cert.pem`, `server-key.pem` (`mysql_node1`–`3`, `haproxy_innodb`) |
+| `innodb97` | `ssl/innodb97/` | `ca-cert.pem`, `server-cert.pem`, `server-key.pem` (`mysql97_node1`–`3`, `haproxy_innodb97`) |
 | `pgpool` | `ssl/pgpool/` | `ca-cert.pem`, `server.crt`, `server.key` |
 | `patroni` | `certs_patroni/` | `ca.crt`, `etcd-*.{crt,key}`, `patroni-api.{crt,key}`, `postgresql-*.{crt,key}`, `haproxy.pem` |
 | `mongo` / `mongo8` | `ssl/mongo/` / `ssl/certs/mongo8/` | `ca.pem`, `server.crt`, `server.key`, combined `mongodb.pem` |

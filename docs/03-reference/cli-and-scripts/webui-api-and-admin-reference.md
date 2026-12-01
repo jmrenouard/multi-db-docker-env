@@ -32,14 +32,14 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 
 | View / Control | Selector | Capabilities |
 | :--- | :--- | :--- |
-| `Overview` | `view-overview` | HAProxy frontends/backends, `/haproxy-stats` link, node cards (role, RO/SRO, TLS cipher, GTID). |
+| `Overview` | `view-overview` | HAProxy frontends/backends, `/haproxy-stats` link, 3-layer node badges (`MYSQL UP`/`DOWN`, GR state, `FRONTEND`/`NOT ROUTABLE`), TLS cipher, GTID. |
 | `SQL Workbench` | `view-workbench` | Independent per-node and proxy tabs, database picker, presets, `Ctrl+Enter` run, tab history. |
 | `Test DBs` | `view-datasets` | `test_db` dataset availability, primary injection, replication check across cluster nodes. |
 | `GR Admin` | `view-admin` | 5 sub-tabs: `GR Cluster`, `Processlist`, `Schemas`, `Users`, `Variables`. |
 | `Solutions` | `view-catalog` | 32 active solutions across 7 engines, KPI bar, filters, lifecycle jobs, universal workspace. |
 | `Ops & Proxies` | `view-ops` | 3 sub-tabs: `Backup & Restore`, `Client Access`, `Proxies Inspector`. |
 | `Auto 5s` / `Refresh` | `#btn-auto`, `#btn-ref` | Toggle 5-second polling or trigger immediate refresh. |
-| `Help: ON` / `OFF` | `#btn-help-toggle` | Show or hide inline `.help-desc` descriptions and tooltips. |
+| `Help: ON` / `OFF` | `#btn-help-toggle` | Show or hide inline `.help-desc` text and floating `#mdb-tooltip` overlays. |
 | `EN` / `FR` | `.seg-b` | Switch UI labels between English (default) and French. |
 
 ## REST API Endpoints
@@ -48,7 +48,7 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 
 | Method | Path | Request / Query | Response / Codes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/status` | None | Proxy stats, node telemetry, SQL targets (`200`). |
+| `GET` | `/api/status` | None | Proxy stats, node telemetry (`proxy_rw_status`, `proxy_ro_status`, `proxy_routable`), SQL targets (`200`). |
 | `POST` | `/api/query` | `{"target","database","sql"}` | Columns, rows, routed host, `read_only`, `elapsed_ms` (`200`, `400`). |
 | `GET` | `/api/datasets` | None | `test_db` status, per-node schemas, recent jobs (`200`). |
 | `POST` | `/api/datasets/inject` | `{"dataset"}` | Starts async MySQL GR load (`202`, `400`, `409`). |
@@ -140,6 +140,23 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 | `mongo` / `mongo8` | `haproxy_mongo` / `haproxy_mongo8` | `27100` / `27200` | — | `8408` / `8409` (`/`) | `27411`–`27413` / `27511`–`27513` |
 | `pg-birep` / `pg18-birep` | `haproxy_pg_birep` / `haproxy_pg18_birep` | `15440` / `15540` | — | `15449` / `15549` (`/stats`) | `15441`–`15442` / `15541`–`15542` |
 | `pgedge` / `cockroach` / `yugabyte` | `haproxy_pgedge` / `haproxy_cockroach` / `haproxy_yugabyte` | `15450` / `15480` / `15470` | — | `15459` / `15489` / `15479` (`/stats`) | `15451`–`15453` / `15481`–`15483` / `15471`–`15473` |
+
+## Group Replication Layer-7 HAProxy Health Checks
+
+Sidecar containers `gr_healthcheck_innodb` (`10.9.0.21:9200`, `mysql:8.4`) and
+`gr_healthcheck_innodb97` (`10.12.0.21:9200`, `mysql:9.7`) run non-root
+(`user: mysql`) with `scripts/innodb/gr_healthcheck.py` on the internal Docker
+bridge (`inter 2s`, `rise 2`, `fall 2`, `timeout check 4s`, 1-second cache TTL).
+
+| Endpoint | HTTP `200 OK` (`L7OK` -> `UP`) | HTTP `503` (`L7STS` -> `DOWN`) | HTTP `404` |
+| :--- | :--- | :--- | :--- |
+| `GET /health` | Sidecar process is alive. | — | — |
+| `GET /rw/<node>` | `MEMBER_STATE='ONLINE'`, `MEMBER_ROLE='PRIMARY'`, `@@read_only=0`, `@@super_read_only=0`. | `OFFLINE`, `RECOVERING`, `ERROR`, `SECONDARY`, or read-only. | Node not in `GR_NODES`. |
+| `GET /ro/<node>` | `MEMBER_STATE='ONLINE'` and (`SECONDARY` or `single_primary_mode=OFF`). | `OFFLINE`, `RECOVERING`, `ERROR`, or Single-Primary writer. | Node not in `GR_NODES`. |
+
+`GET /api/admin/gr/details` compares live HAProxy `mysql_primary` `UP` servers
+against `ONLINE` writable `PRIMARY` GR members to compute
+`haproxy_primary_match`.
 
 See [Topology and Port Matrix](../architecture-specs/topology-and-port-matrix.md)
 and [MDB CLI and Makefile Reference](mdb-cli-and-makefile-reference.md).
