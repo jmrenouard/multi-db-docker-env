@@ -87,7 +87,40 @@
 
   function badge(text, tone, tip) { return el('span', { class: 'badge ' + (tone || 'mut'), text, 'data-tip': tip }); }
   function btn(text, cls, tip, onClick) { return el('button', { type: 'button', class: 'btn sm' + (cls ? ' ' + cls : ''), text, 'data-tip': tip, onClick }); }
-  function td(val, cls) { return typeof val === 'object' && val !== null ? el('td', cls ? { class: cls } : null, val) : el('td', { class: cls, text: val }); }
+  function td(val, cls, tip) { return typeof val === 'object' && val !== null ? el('td', { class: cls, 'data-tip': tip }, val) : el('td', { class: cls, 'data-tip': tip, text: val }); }
+
+  function proxyTypeTip(pt) {
+    const s = String(pt || '').toLowerCase();
+    if (s === 'haproxy') return 'HAProxy TCP/HTTP load balancer routing RW/RO database traffic with health checks';
+    if (s === 'traefik') return 'Traefik reverse proxy exposing standalone database containers on shared single ports';
+    if (s === 'pgpool') return 'PgPool-II PostgreSQL connection pooler and read/write query splitter';
+    return 'Database network proxy container';
+  }
+  function roleTip(role) {
+    const s = String(role || '').toUpperCase();
+    if (s === 'RW' || s === 'PRIMARY') return 'Read-Write endpoint routing transactions to writable PRIMARY node(s)';
+    if (s === 'RO' || s === 'SECONDARY' || s === 'STANDBY') return 'Read-Only endpoint balancing read queries across healthy secondary/standby nodes';
+    if (s === 'STATS' || s === 'DASHBOARD') return 'Administrative HTTP statistics or routing dashboard listener';
+    return 'Endpoint routing role: ' + role;
+  }
+  function hapStateTip(status) {
+    if (typeof mdb().hapStateTip === 'function') return mdb().hapStateTip(status);
+    const s = String(status || '').toUpperCase();
+    if (s === 'OPEN') return 'OPEN: frontend listener is accepting incoming client connections';
+    if (s.startsWith('UP')) return 'UP: backend server passed health checks and receives frontend traffic';
+    if (s.startsWith('DOWN')) return 'DOWN: backend server failed health checks and is excluded from traffic';
+    return 'Current HAProxy operational state';
+  }
+  function hapCheckTip(code) {
+    if (typeof mdb().hapCheckTip === 'function') return mdb().hapCheckTip(code);
+    const c = String(code || '').toUpperCase();
+    if (c === 'L7OK') return 'L7OK: Layer-7 HTTP health check returned HTTP 200 (ONLINE & eligible)';
+    if (c === 'L7STS') return 'L7STS: Layer-7 HTTP health check returned HTTP 503 (excluded: GR OFFLINE, RO, or wrong role)';
+    if (c === 'L4OK') return 'L4OK: Layer-4 TCP port check succeeded';
+    if (c === 'L4CON') return 'L4CON: TCP connection refused by health check endpoint or backend';
+    if (c === 'L4TOUT' || c === 'L7TOUT') return c + ': health check timed out';
+    return 'Last HAProxy health check status code';
+  }
 
   function updateSummary(proxyCount) {
     const pill = $('ops-summary-pill');
@@ -150,7 +183,7 @@
         btn('Delete', 'ops-danger', 'Delete archive from ./backups/', () => openConfirm('delete', b))
       );
       tbody.appendChild(el('tr', null,
-        td(b.filename, 'ops-mono'), td(badge(b.env || 'unknown', 'cyan')), td(badge(b.engine || '-', 'mut')),
+        td(b.filename, 'ops-mono'), td(badge(b.env || 'unknown', 'cyan', 'Source environment of this backup')), td(badge(b.engine || '-', 'mut', 'Database dump engine format')),
         td(fmtBytes(b.size_bytes), 'ops-ar ops-num'), td(fmtTime(b.modified_at), 'ops-mono'), td(acts, 'ops-ar')
       ));
     });
@@ -165,7 +198,7 @@
     state.jobs.slice(0, 12).forEach((j) => {
       tbody.appendChild(el('tr', null,
         td(j.id, 'ops-mono'), td(j.kind || '-'), td(j.env || '-'), td(j.filename || '-', 'ops-mono'),
-        td(badge(String(j.status || '').toUpperCase(), badgeTone(j.status))),
+        td(badge(String(j.status || '').toUpperCase(), badgeTone(j.status), 'Asynchronous backup/restore job state')),
         td(j.status === 'running' ? '...' : String(j.exit_code), 'ops-ar ops-num'),
         td(btn('Inspect', '', 'Show job command logs', () => showJobBanner(j)), 'ops-ar')
       ));
@@ -350,10 +383,10 @@
 
   function renderEndpointCard(ep, env, isPod) {
     const tags = [];
-    if (!isPod && ep.proxy_type) tags.push(badge(String(ep.proxy_type).toUpperCase(), badgeTone(ep.proxy_type)));
-    if (ep.role) tags.push(badge(ep.role, badgeTone(ep.role)));
+    if (!isPod && ep.proxy_type) tags.push(badge(String(ep.proxy_type).toUpperCase(), badgeTone(ep.proxy_type), proxyTypeTip(ep.proxy_type)));
+    if (ep.role) tags.push(badge(ep.role, badgeTone(ep.role), roleTip(ep.role)));
     if (ep.tls_required || ep.ca_cert) {
-      tags.push(badge('TLS', 'amb', ep.ca_cert ? 'CA cert: ' + ep.ca_cert : 'TLS enabled'));
+      tags.push(badge('TLS', 'amb', ep.ca_cert ? 'TLS enabled — CA cert: ' + ep.ca_cert : 'TLS encryption enabled'));
     }
     if (isPod && ep.container) {
       tags.push(btn('Open SQL Tab', 'pri', 'Open ' + ep.container + ' in the SQL query console', () => openNodeSQLTab(env, ep.container)));
@@ -371,12 +404,12 @@
     return el('article', { class: 'ops-ep-card' },
       el('div', { class: 'ops-between' },
         el('div', { class: 'ops-group' },
-          el('span', { class: 'ops-dot ' + (ep.running ? 'up' : 'down') }),
+          el('span', { class: 'ops-dot ' + (ep.running ? 'up' : 'down'), 'data-tip': ep.running ? 'Container is running and reachable on mapped port' : 'Container is stopped (displaying default catalog port)' }),
           el('span', { class: 'ops-ep-name', text: isPod ? (ep.container || ep.service || 'Node') : (ep.name || ep.container || 'Proxy') })
         ),
         el('div', { class: 'ops-group' }, tags)
       ),
-      el('div', { class: 'ops-mono', text: subParts.join(' · ') }),
+      el('div', { class: 'ops-mono', 'data-tip': 'Host loopback address and port mapped to container internal port', text: subParts.join(' · ') }),
       buildCmdRow(isPod ? 'Direct Client CLI' : 'Standard Client CLI', ep.cli_cmd, 'Copy standard client CLI command'),
       buildCmdRow('DSN / URI', ep.dsn_uri, 'Copy connection DSN or URI'),
       buildCmdRow('docker exec (WSL2 Fallback)', ep.docker_exec_cmd, 'Copy docker exec fallback command')
@@ -446,17 +479,25 @@
     if (!rows.length) return el('div', { class: 'ops-empty', text: 'No HAProxy stat rows available.' });
 
     const headers = [
-      ['Type', ''], ['Pool', ''], ['Server', ''], ['Status', ''], ['Check', ''],
-      ['Cur', 'ops-ar'], ['Max', 'ops-ar'], ['Total', 'ops-ar'],
-      ['In', 'ops-ar'], ['Out', 'ops-ar'], ['Downtime', 'ops-ar'],
+      ['Type', '', 'FE = client-facing frontend listener; BE = backend target server'],
+      ['Pool', '', 'HAProxy frontend or backend pool name (e.g. mysql_rw, mysql_primary, mysql_secondaries)'],
+      ['Server', '', 'FRONTEND listener or target backend server name'],
+      ['Status', '', 'HAProxy state: OPEN (listener active), UP (routing traffic), DOWN (excluded by health check)'],
+      ['Check', '', 'Last health check code: L7OK (HTTP 200 OK), L7STS (HTTP 503 excluded), L4OK (TCP open)'],
+      ['Cur', 'ops-ar', 'Current active concurrent sessions'],
+      ['Max', 'ops-ar', 'Peak concurrent sessions recorded since HAProxy start'],
+      ['Total', 'ops-ar', 'Total cumulative sessions handled'],
+      ['In', 'ops-ar', 'Cumulative bytes received'],
+      ['Out', 'ops-ar', 'Cumulative bytes transmitted'],
+      ['Downtime', 'ops-ar', 'Cumulative seconds this backend server spent marked DOWN'],
     ];
-    const thead = el('thead', null, el('tr', null, headers.map(([h, c]) => el('th', { class: c, text: h }))));
+    const thead = el('thead', null, el('tr', null, headers.map(([h, c, tip]) => el('th', { class: c, 'data-tip': tip, text: h }))));
     const tbody = el('tbody', null, rows.map((r) => el('tr', null,
-      td(badge(r._g, r._g === 'FE' ? 'cyan' : 'mut')),
+      td(badge(r._g, r._g === 'FE' ? 'cyan' : 'mut', r._g === 'FE' ? 'Frontend listener accepting client connections' : 'Backend server receiving routed traffic')),
       td(r.pxname || '-', 'ops-mono'),
       td(r.svname || '-', 'ops-mono'),
-      td(badge(r.status || '-', badgeTone(r.status))),
-      td(r.check_status || '-', 'ops-mono'),
+      td(badge(r.status || '-', badgeTone(r.status), hapStateTip(r.status))),
+      td(r.check_status || '-', 'ops-mono', r.check_status ? hapCheckTip(r.check_status) : 'No active health check probe for frontend listeners'),
       td(String(r.scur ?? 0), 'ops-ar'),
       td(String(r.smax ?? 0), 'ops-ar'),
       td(String(r.stot ?? 0), 'ops-ar'),
@@ -492,7 +533,7 @@
       const rTot = sec.routers && typeof sec.routers.total === 'number' ? sec.routers.total : null;
       const sTot = sec.services && typeof sec.services.total === 'number' ? sec.services.total : null;
       if (rTot !== null || sTot !== null) {
-        pills.appendChild(badge(proto.toUpperCase() + ': ' + (rTot ?? 0) + ' routers · ' + (sTot ?? 0) + ' services', 'cyan'));
+        pills.appendChild(badge(proto.toUpperCase() + ': ' + (rTot ?? 0) + ' routers · ' + (sTot ?? 0) + ' services', 'cyan', 'Active Traefik ' + proto.toUpperCase() + ' routers and backend services'));
       }
     });
     if (pills.childNodes.length) wrap.appendChild(pills);
@@ -571,11 +612,11 @@
       const isUp = /up/i.test(p.status || '');
       const header = el('div', { class: 'ops-between' },
         el('div', { class: 'ops-group' },
-          el('span', { class: 'ops-dot ' + (isUp ? 'up' : 'down') }),
+          el('span', { class: 'ops-dot ' + (isUp ? 'up' : 'down'), 'data-tip': isUp ? 'Proxy container is running' : 'Proxy container is not running' }),
           el('span', { class: 'ops-ep-name', text: p.container }),
-          badge(String(p.proxy_type || 'proxy').toUpperCase(), badgeTone(p.proxy_type)),
-          p.env ? badge(p.env, 'mut') : null,
-          p.source ? badge('via ' + p.source, 'mut', 'Backend telemetry transport') : null
+          badge(String(p.proxy_type || 'proxy').toUpperCase(), badgeTone(p.proxy_type), proxyTypeTip(p.proxy_type)),
+          p.env ? badge(p.env, 'mut', 'Associated catalog database environment') : null,
+          p.source ? badge('via ' + p.source, 'mut', 'Backend telemetry transport used to fetch proxy stats') : null
         ),
         el('div', { class: 'ops-group' }, actions)
       );
