@@ -76,11 +76,14 @@ nav:
     - 01-tutoriels/01-bac-a-sable-local.md
     - 01-tutoriels/02-premier-lab-bascule-ha.md
     - 01-tutoriels/03-lab-postgres-multimaster.md
+    - 01-tutoriels/04-lab-webui-et-mysql97-gr.md
     - Index: [documentation/INDEX_fr.md]
   - Guides pratiques:
     - 02-guides-pratiques/index.md
     - Déploiement: [02-guides-pratiques/deploiement/deployer-standalone-et-clusters.md]
-    - Exploitation: [02-guides-pratiques/exploitation/sauvegarder-restaurer-et-changer-moteur.md]
+    - Exploitation:
+      - 02-guides-pratiques/exploitation/administrer-clusters-avec-webui.md
+      - 02-guides-pratiques/exploitation/sauvegarder-restaurer-et-changer-moteur.md
     - Incidents: [02-guides-pratiques/gestion-incidents/remedier-bascule-et-quorum.md]
     - Sécurité: [02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md]
     - Guides:
@@ -95,4 +98,6 @@ nav:
     - documentation/tde_encryption_fr.md
   - Présentation:
     - Aperçu du projet: overview-fr.md
-    - Explications: 04-explications/index.md
+    - Explications:
+      - 04-explications/index.md
+      - 04-explications/architecture-webui-et-healthchecks-gr.md
