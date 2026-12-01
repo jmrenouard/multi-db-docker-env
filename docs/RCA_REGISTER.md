@@ -1101,6 +1101,16 @@
 - **Applied Change / Fix**: Added `opsInlineEventRe` (`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')`) in `pkg/webui/ops_access_proxy.go` to strip quoted inline event attributes alongside `<script>` blocks in `handleOpsProxyRaw`, and extended `TestOpsHardeningProxyOwnershipScriptsAndNoRootpass` (`pkg/webui/ops_test.go`).
 - **Result & Non-Regression Test**: `go test -count=1 ./...` (`12/12` PASS), `unittest` (`105` OK), and live Chrome re-verification confirming `0` console errors across the entire Web UI including Ops Proxy `Preview Inline`.
 
+### RCA-150 -- Broken Percona Server and Traefik SVG Logo URLs in `README.md` and `README_fr.md` (`#718`)
+- **Date / Linked Action**: `2026-12-01` (`ACT-195` / Issue `#718`)
+- **Observed Symptom**: On the GitHub repository home page (`https://github.com/jmrenouard/multi-db-docker-env`), the Percona Server section icon and the Architecture Traefik diagram icon failed to render (`HTTP 404`), while the top header table icons rendered cleanly.
+- **Root Cause Analysis (5 Whys)**:
+  1. *Why did the Percona Server section icon fail?* `README.md:107` and `README_fr.md:106` pointed to `https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/percona.svg`, which returns `HTTP 404 Not Found` after `simple-icons` removed the icon upstream.
+  2. *Why did the Traefik architecture icon fail?* `README.md:227` and `README_fr.md:226` pointed to `.../icons/traefik/traefik-original.svg`, which returns `HTTP 404 Not Found` because `devicon` stores Traefik under `traefikproxy/traefikproxy-original.svg`.
+  3. *Why did the top header icons still work?* Line 5 of both READMEs already used `https://static.cdnlogo.com/logos/p/6/percona.svg` (`HTTP 200`, `928` B SVG) and `https://raw.githubusercontent.com/devicons/devicon/master/icons/traefikproxy/traefikproxy-original.svg` (`HTTP 200`, `1,407` B SVG).
+- **Applied Change / Fix**: Updated `README.md` (`L107`, `L227`) and `README_fr.md` (`L106`, `L226`) to use the verified `HTTP 200` Percona and Traefik SVG URLs, and added `test_readme_percona_and_traefik_logos_valid_urls` in `tests/test_docs_hygiene.py`.
+- **Result & Non-Regression Test**: `python -m unittest discover -s tests -v` (`106` OK, `6` skipped) and `go test -count=1 ./...` (`12/12` PASS).
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

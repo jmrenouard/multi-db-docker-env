@@ -249,6 +249,21 @@ class TestDocsHygiene(unittest.TestCase):
                     n_words = _count_ste_words(sent)
                     self.assertLessEqual(n_words, max_words, f"Sentence > {max_words}w ({n_words}) in {rel}: {sent}")
 
+    def test_readme_percona_and_traefik_logos_valid_urls(self):
+        """Prevent regression to removed upstream Percona and Traefik SVG URLs."""
+        dead_urls = (
+            "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/percona.svg",
+            "https://raw.githubusercontent.com/devicons/devicon/master/icons/traefik/traefik-original.svg",
+        )
+        valid_percona = "https://static.cdnlogo.com/logos/p/6/percona.svg"
+        valid_traefik = "https://raw.githubusercontent.com/devicons/devicon/master/icons/traefikproxy/traefikproxy-original.svg"
+        for rel in ("README.md", "README_fr.md"):
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            for url in dead_urls:
+                self.assertNotIn(url, text, f"Broken 404 icon URL {url} found in {rel}")
+            self.assertEqual(text.count(valid_percona), 2, f"Expected 2 Percona logo refs in {rel}")
+            self.assertEqual(text.count(valid_traefik), 2, f"Expected 2 Traefik logo refs in {rel}")
+
 
 if __name__ == "__main__":
     unittest.main()
