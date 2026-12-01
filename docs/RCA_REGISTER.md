@@ -1072,6 +1072,16 @@
 - **Applied Change / Fix**: Hardened `conf/haproxy-innodb.cfg` with `stats socket /tmp/haproxy.sock mode 660 level user` and explicit HTTP timeouts (`10s`), and added a `socat` CSV stats `healthcheck` in `docker-compose-innodb-cluster.yml` so callers can also read HAProxy HTML/CSV via stdin `docker exec -i haproxy_innodb socat - TCP:127.0.0.1:8407` (avoiding `docker.cmd` `;` splitting). Documented host remediation for WSL2 mirrored mode (`sudo iptables -t nat -I PREROUTING 1 -i loopback0 -d 127.0.0.0/8 -j RETURN` to route mirrored Windows loopback to `docker-proxy`, or switch `.wslconfig` to NAT mode).
 - **Result & Non-Regression Test**: `haproxy -c -f` exit `0`, `docker compose config -q` exit `0`, live `socat` HTML/CSV `200 OK` via `docker.cmd`, `go test ./...` `11/11 OK`, `python -m unittest discover -s tests -v` `98 OK` (`6` skipped).
 
+### RCA-147 -- HAProxy L4 TCP Healthchecks Routing Traffic to Group Replication `OFFLINE`/`super_read_only` Nodes (`#666`-`#674`)
+- **Date / Linked Action**: `2026-12-01` (`ACT-190` / Issues `#666`-`#674`)
+- **Observed Symptom**: When `mysql_node1` left Group Replication (`MEMBER_STATE=OFFLINE`, `super_read_only=ON`) while `mysqld` kept listening on TCP `:3306`, HAProxy `mysql_primary` (`:6446`) kept reporting `UP (L4OK)` and routing writes to the read-only offline node, and `GET /api/admin/gr/details` relied on a static `Nodes[0]` check.
+- **Root Cause Analysis (5 Whys)**:
+  1. *Why did HAProxy keep the offline node `UP`?* `conf/haproxy-innodb.cfg` and `conf/haproxy-innodb97.cfg` used bare L4 TCP `check` probes against `:3306`, which succeed whenever `mysqld` accepts TCP sockets.
+  2. *Why could `mysql_primary` not fail over to `node2`/`node3`?* `mysql_primary` only listed `node1` statically instead of probing all 3 GR members for writable `ONLINE` `PRIMARY` role.
+  3. *Why did `GET /api/admin/gr/details` miss the drift?* `haproxy_primary_match` checked a static `Nodes[0]` heuristic rather than live HAProxy `mysql_primary` `UP` servers.
+- **Applied Change / Fix**: Added a non-root Python 3 stdlib L7 HTTP healthcheck sidecar (`scripts/innodb/gr_healthcheck.py` on bridge-internal `:9200` using existing `mysql:8.4`/`9.7` images) returning `HTTP 200` (`L7OK`) only for `ONLINE` eligible `/rw/<node>` or `/ro/<node>` members and `HTTP 503` (`L7STS`) for `OFFLINE`/`RECOVERING`/`ERROR`/`SRO` nodes; listed all 3 nodes in both HAProxy backends with `on-marked-down shutdown-sessions`; exposed `proxy_rw_status`/`proxy_ro_status`/`proxy_routable` in `GET /api/status` and live HAProxy matching in `GET /api/admin/gr/details`.
+- **Result & Non-Regression Test**: `tests/test_gr_healthcheck.py`, `tests/test_repo_static.py`, `pkg/webui/{status_test.go,admin_test.go}` (`go test -count=1 ./...` `12/12 OK`, `unittest` `105 OK`, live sidecar probe confirmed `503` on `OFFLINE` `mysql_node1` and `200` on `ONLINE` `mysql_node2`/`node3`).
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
