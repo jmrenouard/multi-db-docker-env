@@ -111,6 +111,7 @@ type Config struct {
 	QueryTimeout                                time.Duration
 	BaseCtx                                     context.Context
 	Assets                                      fs.FS
+	Datasets                                    []DatasetSpec
 }
 
 type limitedBuffer struct {
@@ -149,11 +150,16 @@ func (r *realRunner) Run(ctx context.Context, stdin []byte, name string, args ..
 
 // Server serves the Web UI and JSON API endpoints.
 type Server struct {
-	cfg     Config
-	profile ClusterProfile
-	routes  map[string]targetRoute
-	nodes   map[string]NodeSpec
-	mu      sync.Mutex
+	cfg      Config
+	profile  ClusterProfile
+	routes   map[string]targetRoute
+	nodes    map[string]NodeSpec
+	datasets []DatasetSpec
+	dsMap    map[string]DatasetSpec
+	mu       sync.Mutex
+	jobSeq   int
+	jobs     []*Job
+	jobMap   map[string]*Job
 }
 
 // DetectEnv returns "innodb97" if MySQL 9.7 is running and 8.4 is not, else "innodb".
@@ -212,7 +218,15 @@ func NewServer(cfg Config) *Server {
 	for _, n := range prof.Nodes {
 		nodeMap[n.ID] = n
 	}
-	return &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodeMap}
+	specs := cfg.Datasets
+	if len(specs) == 0 {
+		specs = defaultDatasets()
+	}
+	dsMap := make(map[string]DatasetSpec, len(specs))
+	for _, d := range specs {
+		dsMap[d.ID] = d
+	}
+	return &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodeMap, datasets: specs, dsMap: dsMap, jobMap: make(map[string]*Job)}
 }
 
 func (s *Server) directStatsURL() string {
@@ -224,6 +238,10 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/status", s.guardAPI(s.handleStatus))
 	mux.HandleFunc("/api/query", s.guardAPI(s.handleQuery))
+	mux.HandleFunc("/api/datasets", s.guardAPI(s.handleDatasets))
+	mux.HandleFunc("/api/datasets/inject", s.guardAPI(s.handleInject))
+	mux.HandleFunc("/api/jobs", s.guardAPI(s.handleJobs))
+	mux.HandleFunc("/api/jobs/", s.guardAPI(s.handleJobByID))
 	mux.HandleFunc("/haproxy-stats", s.handleHAProxyHTML)
 	for _, reg := range []func(*Server, *http.ServeMux){adminRouteRegistrar, catalogRouteRegistrar, opsRouteRegistrar} {
 		if reg != nil {
