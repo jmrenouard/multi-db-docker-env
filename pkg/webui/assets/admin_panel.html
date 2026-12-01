@@ -4,7 +4,7 @@
   <header class="adm-head">
     <div class="adm-row">
       <h2 class="adm-title" data-ai18n="title">Group Replication Administration</h2>
-      <span class="badge cyan adm-mono" id="adm-env-badge">{{.Env}}</span>
+      <span class="badge cyan adm-mono" id="adm-env-badge" data-tip="Active MySQL InnoDB Cluster environment profile and server release">{{.Env}}</span>
     </div>
     <div class="adm-row">
       <nav class="adm-tabs" role="tablist" aria-label="GR Admin">
@@ -53,15 +53,21 @@
     <div class="card">
       <div class="adm-chead">
         <h3 class="adm-sub" data-ai18n="gr_members">Group Replication Members</h3>
-        <span class="badge mut adm-num" id="adm-gr-cnt">0</span>
+        <span class="badge mut adm-num" id="adm-gr-cnt" data-tip="Total Group Replication members reported by this cluster">0</span>
       </div>
       <div class="tbox">
         <table class="tbl">
           <thead><tr>
-            <th data-ai18n="c_node">Node</th><th>UUID</th><th data-ai18n="c_role">Role</th>
-            <th data-ai18n="c_state">State</th><th>RO</th><th class="num">Cert. Q</th>
-            <th class="num">Checked</th><th class="num" data-ai18n="c_conf">Conflicts</th>
-            <th class="num">Applier Q</th><th>Actions</th>
+            <th data-ai18n="c_node" data-tip="MySQL cluster member hostname and container ID">Node</th>
+            <th data-tip="MySQL server_uuid uniquely identifying this member in Group Replication">UUID</th>
+            <th data-ai18n="c_role" data-tip="Member role: PRIMARY accepts writes; SECONDARY applies replicated transactions">Role</th>
+            <th data-ai18n="c_state" data-tip="Group Replication state: ONLINE, RECOVERING, OFFLINE, ERROR, or UNREACHABLE">State</th>
+            <th data-tip="Write protection mode: RW (writable), RO (read_only), SRO (super_read_only blocks all writes)">RO</th>
+            <th class="num" data-tip="tx_in_queue: local transactions waiting for GR conflict certification">Cert. Q</th>
+            <th class="num" data-tip="tx_checked: cumulative transactions evaluated by the GR certification engine">Checked</th>
+            <th class="num" data-ai18n="c_conf" data-tip="conflicts_detected: write-set conflicts rejected during certification (key in Multi-Primary)">Conflicts</th>
+            <th class="num" data-tip="remote_applier_queue: certified remote transactions queued to apply locally">Applier Q</th>
+            <th data-tip="Member lifecycle controls: promote secondary, stop GR (with quorum guard), or start GR">Actions</th>
           </tr></thead>
           <tbody id="adm-gr-body"></tbody>
         </table>
@@ -80,9 +86,15 @@
       <div class="tbox">
         <table class="tbl">
           <thead><tr>
-            <th class="num">ID</th><th data-ai18n="c_user">User</th><th data-ai18n="c_host">Host</th>
-            <th>DB</th><th>Cmd</th><th class="num" data-ai18n="c_time">Time</th>
-            <th data-ai18n="c_state">State</th><th>Info</th><th>Actions</th>
+            <th class="num" data-tip="MySQL session thread ID (used for KILL QUERY / KILL CONNECTION)">ID</th>
+            <th data-ai18n="c_user" data-tip="Authenticated MySQL user owning this connection">User</th>
+            <th data-ai18n="c_host" data-tip="Client IP or container host and ephemeral source port">Host</th>
+            <th data-tip="Default database schema currently selected by this session">DB</th>
+            <th data-tip="Current MySQL thread command (Query, Sleep, Binlog Dump, Daemon)">Cmd</th>
+            <th class="num" data-ai18n="c_time" data-tip="Seconds the thread has stayed in its current command state">Time</th>
+            <th data-ai18n="c_state" data-tip="Internal MySQL execution phase for this thread">State</th>
+            <th data-tip="SQL statement currently executing on this thread">Info</th>
+            <th data-tip="Cancel the active statement (Kill Query) or disconnect the session (Kill Conn)">Actions</th>
           </tr></thead>
           <tbody id="adm-proc-body"></tbody>
         </table>
@@ -108,8 +120,11 @@
         <div class="tbox">
           <table class="tbl">
             <thead><tr>
-              <th data-ai18n="c_sch">Schema</th><th class="num">Tables</th>
-              <th class="num">Data MB</th><th class="num">Idx MB</th><th>Actions</th>
+              <th data-ai18n="c_sch" data-tip="Database schema name (click row to inspect its tables)">Schema</th>
+              <th class="num" data-tip="Number of base tables inside this schema">Tables</th>
+              <th class="num" data-tip="Allocated InnoDB/storage table data size in megabytes">Data MB</th>
+              <th class="num" data-tip="Allocated secondary index size in megabytes">Idx MB</th>
+              <th data-tip="Drop user schema on the primary (system schemas are locked)">Actions</th>
             </tr></thead>
             <tbody id="adm-sch-body"></tbody>
           </table>
@@ -120,8 +135,11 @@
         <div class="tbox">
           <table class="tbl">
             <thead><tr>
-              <th>Table</th><th data-ai18n="c_eng">Engine</th><th class="num" data-ai18n="c_rows">Rows</th>
-              <th class="num">Data MB</th><th class="num">Idx MB</th>
+              <th data-tip="Table name inside the selected database schema">Table</th>
+              <th data-ai18n="c_eng" data-tip="MySQL storage engine (InnoDB is required for Group Replication)">Engine</th>
+              <th class="num" data-ai18n="c_rows" data-tip="Estimated row count from information_schema.TABLES">Rows</th>
+              <th class="num" data-tip="Table data size in megabytes">Data MB</th>
+              <th class="num" data-tip="Table index size in megabytes">Idx MB</th>
             </tr></thead>
             <tbody id="adm-tbl-body"></tbody>
           </table>
@@ -142,7 +160,11 @@
         <div class="tbox">
           <table class="tbl">
             <thead><tr>
-              <th data-ai18n="c_acct">Account</th><th>Plugin</th><th data-ai18n="c_state">State</th><th>TLS</th><th>Actions</th>
+              <th data-ai18n="c_acct" data-tip="MySQL user@host account identifier">Account</th>
+              <th data-tip="Authentication plugin (e.g. caching_sha2_password)">Plugin</th>
+              <th data-ai18n="c_state" data-tip="Account login state: ACTIVE or LOCKED">State</th>
+              <th data-tip="Required TLS transport policy for this account (ANY means optional)">TLS</th>
+              <th data-tip="Lock/unlock or drop non-system MySQL accounts on the primary">Actions</th>
             </tr></thead>
             <tbody id="adm-usr-body"></tbody>
           </table>
@@ -151,13 +173,13 @@
       <div class="card">
         <div class="adm-kicker" data-ai18n="create_usr">Create User</div>
         <form class="adm-stack" id="adm-usr-form">
-          <label class="adm-fld"><span data-ai18n="c_user">User</span><input class="inp" id="adm-u-name" required pattern="[A-Za-z0-9_.-]{1,32}" autocomplete="off"></label>
-          <label class="adm-fld"><span data-ai18n="c_host">Host</span><input class="inp" id="adm-u-host" value="%" required></label>
-          <label class="adm-fld"><span data-ai18n="pass">Password</span><input class="inp" id="adm-u-pass" type="password" required minlength="4" autocomplete="new-password"></label>
+          <label class="adm-fld"><span data-ai18n="c_user">User</span><input class="inp" id="adm-u-name" required pattern="[A-Za-z0-9_.-]{1,32}" autocomplete="off" data-tip="MySQL username (1-32 alphanumeric, underscore, dot, or hyphen chars)"></label>
+          <label class="adm-fld"><span data-ai18n="c_host">Host</span><input class="inp" id="adm-u-host" value="%" required data-tip="Allowed client host pattern (% matches any host)"></label>
+          <label class="adm-fld"><span data-ai18n="pass">Password</span><input class="inp" id="adm-u-pass" type="password" required minlength="4" autocomplete="new-password" data-tip="Account password (minimum 4 characters)"></label>
           <label class="adm-fld"><span data-ai18n="c_role">Role</span>
-            <select class="sel" id="adm-u-role"><option value="readonly">readonly</option><option value="readwrite">readwrite</option><option value="admin">admin</option></select>
+            <select class="sel" id="adm-u-role" data-tip="Privilege template: readonly (SELECT), readwrite (DML), or admin (full schema privileges)"><option value="readonly">readonly</option><option value="readwrite">readwrite</option><option value="admin">admin</option></select>
           </label>
-          <label class="adm-fld"><span data-ai18n="c_sch">Schema</span><input class="inp" id="adm-u-sch" value="*" list="adm-sch-dl" required></label>
+          <label class="adm-fld"><span data-ai18n="c_sch">Schema</span><input class="inp" id="adm-u-sch" value="*" list="adm-sch-dl" required data-tip="Target database schema (* grants across all schemas)"></label>
           <datalist id="adm-sch-dl"></datalist>
           <button type="submit" class="btn pri" data-ai18n="create_usr" data-tip="Create account and grant role on primary">Create User</button>
         </form>
@@ -177,12 +199,16 @@
             <option value="gtid">gtid</option><option value="max_">max_</option><option value="read_only">read_only</option>
             <option value="all">all</option>
           </select>
-          <input class="inp adm-search" id="adm-var-q" type="search" placeholder="Filter variable..." data-ai18n-ph="ph_flt">
-          <span class="badge mut adm-num" id="adm-var-cnt">0</span>
+          <input class="inp adm-search" id="adm-var-q" type="search" placeholder="Filter variable..." data-ai18n-ph="ph_flt" data-tip="Filter displayed MySQL global variables by name or value">
+          <span class="badge mut adm-num" id="adm-var-cnt" data-tip="Number of matching global variables">0</span>
         </div>
         <div class="tbox">
           <table class="tbl">
-            <thead><tr><th>Variable</th><th data-ai18n="c_val">Value</th><th>Actions</th></tr></thead>
+            <thead><tr>
+              <th data-tip="MySQL system variable name from SHOW GLOBAL VARIABLES">Variable</th>
+              <th data-ai18n="c_val" data-tip="Current runtime value on the selected MySQL node">Value</th>
+              <th data-tip="Load allowlisted variable into the Live Tuning form">Actions</th>
+            </tr></thead>
             <tbody id="adm-var-body"></tbody>
           </table>
         </div>
@@ -190,7 +216,7 @@
       <div class="card">
         <div class="adm-kicker" data-ai18n="live_tune">Live Tuning (SET GLOBAL)</div>
         <form class="adm-stack" id="adm-tune-form">
-          <label class="adm-fld"><span>Variable</span><select class="sel" id="adm-tune-name"></select></label>
+          <label class="adm-fld"><span>Variable</span><select class="sel" id="adm-tune-name" data-tip="Choose an allowlisted dynamic MySQL parameter to tune live"></select></label>
           <label class="adm-fld"><span data-ai18n="c_val">Value</span><div id="adm-tune-wrap"></div></label>
           <div class="adm-hint" id="adm-tune-hint"></div>
           <button type="submit" class="btn pri" data-ai18n="apply" data-tip="Apply allowlisted SET GLOBAL on selected node">Apply SET GLOBAL</button>
