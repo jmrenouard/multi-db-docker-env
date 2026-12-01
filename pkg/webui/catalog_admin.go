@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -236,6 +237,7 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/catalog/lifecycle", s.guardAPI(s.handleCatalogLifecycle))
 	mux.HandleFunc("/api/catalog/jobs", s.guardAPI(s.handleCatalogJobs))
 	mux.HandleFunc("/api/catalog/jobs/", s.guardAPI(s.handleCatalogJobByID))
+	mux.HandleFunc("/api/solution/", s.guardAPI(s.handleSolutionDispatch))
 }
 
 func (s *Server) handleCatalogSolutions(w http.ResponseWriter, r *http.Request) {
@@ -411,4 +413,229 @@ func (s *Server) handleCatalogJobByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeCatErr(w, http.StatusNotFound, "job not found")
+}
+
+func (s *Server) handleSolutionDispatch(w http.ResponseWriter, r *http.Request) {
+	envID, sub, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/solution/"), "/")
+	if !ok || envID == "" || sub == "" {
+		writeCatErr(w, http.StatusNotFound, "invalid solution route")
+		return
+	}
+	env, found := catalog.DefaultCatalog().Lookup(envID)
+	if !found || env.Status != catalog.StatusActive {
+		writeCatErr(w, http.StatusNotFound, "unknown or EOL environment")
+		return
+	}
+	handlers := map[string]func(http.ResponseWriter, *http.Request, catalog.Environment){
+		"status":     s.handleSolutionStatus,
+		"query":      s.handleSolutionQuery,
+		"admin":      s.handleSolutionAdmin,
+		"admin/kill": s.handleSolutionKill,
+		"logs":       s.handleSolutionLogs,
+	}
+	if h, ok := handlers[sub]; ok {
+		h(w, r, env)
+		return
+	}
+	writeCatErr(w, http.StatusNotFound, "unknown solution endpoint")
+}
+
+func (s *Server) handleSolutionStatus(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
+	defer cancel()
+	all, _ := s.listDockerContainers(ctx)
+	ctrs := matchEnvContainers(env, all)
+	nodes := make([]SolutionNode, len(ctrs))
+	var wg sync.WaitGroup
+	for i, c := range ctrs {
+		idx, ctr := i, c
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			nodes[idx] = s.probeSolutionNode(ctx, env, ctr)
+		}()
+	}
+	wg.Wait()
+	running, targets := false, []SolutionTarget{}
+	for i, n := range nodes {
+		if n.State == "running" {
+			running = true
+			if isQueryableContainer(ctrs[i]) {
+				lbl := n.Container
+				if n.Role != "" {
+					lbl += " (" + n.Role + ")"
+				}
+				targets = append(targets, SolutionTarget{n.Container, lbl, n.Container, n.Kind})
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, SolutionStatusResp{
+		Env: env.ID, Engine: env.Engine, Version: env.Version, Category: env.Category,
+		Description: env.Description, DefaultDB: env.DefaultDB, Running: running,
+		SupportsGRAdmin: envSupportsGRAdmin(env.ID), SupportsKill: engineSupportsKill(env.Engine),
+		SupportsSwitchover: envSupportsSwitchover(env.ID), Nodes: nodes, Targets: targets,
+	})
+}
+
+func (s *Server) handleSolutionQuery(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Container string `json:"container"`
+		Database  string `json:"database"`
+		Query     string `json:"query"`
+	}
+	if !decodeCatJSON(w, r, 128<<10, &req) {
+		return
+	}
+	q := strings.TrimSpace(req.Query)
+	if q == "" || len(q) > catMaxQueryBytes {
+		writeCatErr(w, http.StatusBadRequest, "query must be non-empty and <= 64KB")
+		return
+	}
+	db := strings.TrimSpace(req.Database)
+	if db != "" && !validSolDBName.MatchString(db) {
+		writeCatErr(w, http.StatusBadRequest, "invalid database name")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.QueryTimeout)
+	defer cancel()
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return
+	}
+	ctr, ok := findEnvContainer(ctrs, req.Container)
+	if !ok || ctr.State != "running" || !isQueryableContainer(ctr) {
+		writeCatErr(w, http.StatusBadRequest, "container is not a running queryable node of "+env.ID)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.execSolutionQuery(ctx, env, ctr.Name, db, q))
+}
+
+func (s *Server) handleSolutionAdmin(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
+	defer cancel()
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return
+	}
+	var target catContainer
+	if reqCtr := strings.TrimSpace(r.URL.Query().Get("container")); reqCtr != "" {
+		c, ok := findEnvContainer(ctrs, reqCtr)
+		if !ok || c.State != "running" || !isQueryableContainer(c) {
+			writeCatErr(w, http.StatusBadRequest, "container is not a running node of "+env.ID)
+			return
+		}
+		target = c
+	} else {
+		for _, c := range ctrs {
+			if c.State == "running" && isQueryableContainer(c) {
+				target = c
+				break
+			}
+		}
+		if target.Name == "" {
+			writeCatErr(w, http.StatusConflict, "no running database node for "+env.ID)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, s.fetchSolutionAdmin(ctx, env, target.Name))
+}
+
+func (s *Server) handleSolutionKill(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Container string `json:"container"`
+		PID       int64  `json:"pid"`
+		Mode      string `json:"mode"`
+	}
+	if !decodeCatJSON(w, r, 4<<10, &req) {
+		return
+	}
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode == "" {
+		mode = "query"
+	}
+	if req.PID <= 0 || (mode != "query" && mode != "connection") {
+		writeCatErr(w, http.StatusBadRequest, "positive integer pid and mode (query|connection) required")
+		return
+	}
+	if !engineSupportsKill(env.Engine) {
+		writeCatErr(w, http.StatusBadRequest, "kill not supported for engine "+env.Engine)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
+	defer cancel()
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return
+	}
+	ctr, ok := findEnvContainer(ctrs, req.Container)
+	if !ok || ctr.State != "running" || !isQueryableContainer(ctr) {
+		writeCatErr(w, http.StatusBadRequest, "container is not a running node of "+env.ID)
+		return
+	}
+	msg, err := s.execSolutionKill(ctx, env, ctr.Name, req.PID, mode)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "container": ctr.Name, "pid": req.PID, "mode": mode, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "container": ctr.Name, "pid": req.PID, "mode": mode, "message": msg, "error": ""})
+}
+
+func (s *Server) handleSolutionLogs(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	tail := 80
+	if raw := strings.TrimSpace(r.URL.Query().Get("tail")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			writeCatErr(w, http.StatusBadRequest, "invalid tail parameter")
+			return
+		}
+		tail = min(max(n, 1), 300)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
+	defer cancel()
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return
+	}
+	var target catContainer
+	if reqCtr := strings.TrimSpace(r.URL.Query().Get("container")); reqCtr != "" {
+		c, ok := findEnvContainer(ctrs, reqCtr)
+		if !ok {
+			writeCatErr(w, http.StatusBadRequest, "container does not belong to "+env.ID)
+			return
+		}
+		target = c
+	} else if len(ctrs) > 0 {
+		target = ctrs[0]
+	} else {
+		writeCatErr(w, http.StatusNotFound, "no containers found for "+env.ID)
+		return
+	}
+	out, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", "logs", "--tail", strconv.Itoa(tail), target.Name)
+	if err != nil || code != 0 {
+		writeCatErr(w, http.StatusBadGateway, s.redact(errMsg(se, err)))
+		return
+	}
+	lines := []string{}
+	for _, l := range splitNonEmptyLines(string(out) + "\n" + string(se)) {
+		lines = append(lines, s.redact(l))
+	}
+	if len(lines) > tail {
+		lines = lines[len(lines)-tail:]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"env": env.ID, "container": target.Name, "tail": tail, "lines": lines})
 }
