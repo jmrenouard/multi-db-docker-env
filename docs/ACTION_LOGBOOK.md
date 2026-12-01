@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-182 -- Harden HAProxy InnoDB Stats Socket/Healthcheck & Update `test_db` Submodule (`#562`)
+- **Timestamp / Issue / Branch**: `2026-12-01T13:45Z` | Issue `#562` | `fix/issue-562-haproxy-stats-test-db`
+- **Request**: Diagnose Windows `http://127.0.0.1:8407/` timeout on `haproxy_innodb`, harden HAProxy InnoDB stats/healthcheck, update `test_db` submodule to `origin/master` (`86b3a0f`), and record `RCA-146`.
+- **Changes**: Added `stats socket /tmp/haproxy.sock mode 660 level user` and HTTP timeouts (`timeout http-request 10s`, `timeout http-keep-alive 10s`) in `conf/haproxy-innodb.cfg`; added `socat` CSV stats `healthcheck` to `haproxy_innodb` in `docker-compose-innodb-cluster.yml`; updated `test_db` submodule `6b2a9143` -> `86b3a0f`; excluded external `test_db` submodule from `ROOT.rglob("*.md")` scan in `tests/test_diataxis_documentation.py`; logged `RCA-146`.
+- **Result**: `haproxy -c -f` exit `0`, `docker compose config -q` exit `0`, `socat` HTML/CSV `200 OK` via Windows `docker.cmd`, `go test ./...` `11/11 OK`, `unittest` `98 OK` (`6` skipped), `/ponytail-review` PASS, diff `< 7,000` chars (`< 15,000`).
+
 ### ACT-181 -- Add Executable Tutorial, How-To, Mermaid & STF Doc Tests (`#560`)
 - **Timestamp / Issue / Branch**: `2026-11-24T02:02Z` | Issue `#560` | `test/issue-560-docs-executable-suite`
 - **Request**: Add executable doc validation for EN/FR tutorials, STF100/STE100 guides, Mermaid/ASCII hygiene, and FR/EN MkDocs isolation inside `tests/test_diataxis_documentation.py`.

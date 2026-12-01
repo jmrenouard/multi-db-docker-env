@@ -288,7 +288,7 @@ class TestDocsExecutableAndI18n(unittest.TestCase):
 
     def test_zero_ascii_diagrams_and_valid_mermaid(self):
         """Verify zero ASCII box diagrams and valid column-0 Mermaid blocks across docs."""
-        skip = {".git", "_site", "site", "node_modules", ".venv"}
+        skip = {".git", "_site", "site", "node_modules", ".venv", "test_db"}
         errs = []
         for md in sorted(ROOT.rglob("*.md")):
             if any(p in skip or p.startswith("_site") for p in md.relative_to(ROOT).parts):

@@ -1060,6 +1060,18 @@
 - **Applied Change / Fix**: Excluded FR pages and added `extra.alternate` in `mkdocs.yml`; made `scripts/mkdocs_hooks.py` language-aware (`_lang`, `on_config`, `on_files`, `_resolve`).
 - **Result & Non-Regression Test**: `audit_helpers.py` `language_mix=0`, `unittest` `95 OK`, `mkdocs build --strict` exit `0`.
 
+### RCA-146 -- Windows `127.0.0.1:8407` Timeout Under WSL2 Mirrored Networking + Docker Bridge DNAT (`#562`)
+- **Date / Linked Action**: `2026-12-01` (`ACT-182` / Issue `#562`)
+- **Observed Symptom**: `curl.exe http://127.0.0.1:8407/` (and Windows TCP to bridge-published ports `6446`, `6447`, `4411-4413`) times out (`curl: (28)`), while `curl http://127.0.0.1:8407/;csv` inside WSL2 returns `HTTP 200` (`1ms`). Windows excluded port range is only `50000-50059`.
+- **Root Cause Analysis (5 Whys)**:
+  1. *Why does Windows time out while WSL2 succeeds?* Windows delegates `docker` via `docker.cmd` to snap Docker `29.10.0` inside WSL2 (`Ubuntu-24.04`) with `%USERPROFILE%\.wslconfig` set to `networkingMode=mirrored`.
+  2. *Why does mirrored localhost differ from WSL2-local traffic?* Windows `127.0.0.1` packets enter WSL2 on virtual NIC `loopback0` (`route_localnet=1`) and hit `nat/PREROUTING`, whereas WSL2-local traffic hits `nat/OUTPUT`.
+  3. *Why does Docker intercept `loopback0` traffic?* Unlike `nat/OUTPUT` (`ip daddr != 127.0.0.0/8`), Docker's `nat/PREROUTING` unconditionally jumps `fib daddr type local -> DOCKER`, DNATing `(src=127.0.0.1, dst=127.0.0.1:8407)` to `10.9.0.20:8407` and bypassing `docker-proxy` (even for `-p 127.0.0.1:...`).
+  4. *Why is the source address not translated?* `nat/POSTROUTING` only masquerades container subnets (`10.9.0.0/24`), leaving `src=127.0.0.1` intact onto `br-10edd6c93b10`.
+  5. *Why is there no SYN-ACK?* Inside `haproxy_innodb`, `eth0` (`route_localnet=0`) silently drops `src=127.0.0.1` as a martian packet (`/proc/net/nf_conntrack`: `SYN_SENT src=127.0.0.1 dst=127.0.0.1 sport=61827 dport=8407 [UNREPLIED] src=10.9.0.20 dst=127.0.0.1 sport=8407 dport=61827`).
+- **Applied Change / Fix**: Hardened `conf/haproxy-innodb.cfg` with `stats socket /tmp/haproxy.sock mode 660 level user` and explicit HTTP timeouts (`10s`), and added a `socat` CSV stats `healthcheck` in `docker-compose-innodb-cluster.yml` so callers can also read HAProxy HTML/CSV via stdin `docker exec -i haproxy_innodb socat - TCP:127.0.0.1:8407` (avoiding `docker.cmd` `;` splitting). Documented host remediation for WSL2 mirrored mode (`sudo iptables -t nat -I PREROUTING 1 -i loopback0 -d 127.0.0.0/8 -j RETURN` to route mirrored Windows loopback to `docker-proxy`, or switch `.wslconfig` to NAT mode).
+- **Result & Non-Regression Test**: `haproxy -c -f` exit `0`, `docker compose config -q` exit `0`, live `socat` HTML/CSV `200 OK` via `docker.cmd`, `go test ./...` `11/11 OK`, `python -m unittest discover -s tests -v` `98 OK` (`6` skipped).
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
