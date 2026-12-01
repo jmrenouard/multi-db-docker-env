@@ -86,6 +86,24 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-188 -- Add Ops & Proxies Panel Frontend & Go Backend (`#632`-`#654`)
+- **Timestamp / Issue / Branch**: `2026-12-01T14:34Z` | Issues `#632`-`#654` (even) | `test/issue-654-ops-be-proxies-tests-logbook`
+- **Request**: Implement Backup & Restore across all 7 engines, Standard Client Access for all 32 catalog solutions (Proxy & Per-Pod), and All-Proxies Inspector (HAProxy, Traefik, PgPool-II) with native stats preview.
+- **Changes**: Added `pkg/webui/assets/{ops_panel.html,ops.css,ops.js}` (`ops-fe`, PRs `#633`, `#635`, `#637`, `#639`, `#641`); added `pkg/webui/{ops_backup.go,ops_access_proxy.go,ops_test.go}` with atomic streaming backups, gzip restore, strict path/symlink validation, 32-env client access, and proxy inspector (`ops-be`, PRs `#643`, `#645`, `#647`, `#649`, `#651`, `#653`, Issue `#654`).
+- **Result**: `go test -count=1 ./...` `12/12 OK`, `go test -race` `0` races, `unittest` `98 OK` (`6` skipped), `/ponytail-review` PASS (swarm `#75`, `#80`) across all 12 PRs (each `< 15,000` bytes).
+
+### ACT-187 -- Add MySQL Group Replication Admin Go Backend (`#626`-`#630`)
+- **Timestamp / Issue / Branch**: `2026-12-01T14:27Z` | Issues `#626`, `#628`, `#630` | `test/issue-630-gr-admin-be-unit-tests`
+- **Request**: Implement all 10 `/api/admin/*` endpoints for MySQL Group Replication telemetry/failover/mode-switch/start/stop (HTTP `409` quorum guard), processlist/kill, schemas, users, and allowlisted `SET GLOBAL` tuning across `innodb` (8.4) and `innodb97` (9.7).
+- **Changes**: Added `pkg/webui/{admin_gr.go,admin_server.go,admin_test.go}` via `adminRouteRegistrar` with strict regex validation, `403` system schema/account locks, password scrubbing, and unit tests (PRs `#627`, `#629`, `#631`).
+- **Result**: `go test -count=1 ./...` `12/12 OK`, `go test -race` `0` races, `/ponytail-review` PASS (swarm `#72`) across all 3 PRs (each `< 15,000` bytes).
+
+### ACT-186 -- Add All-Database Solutions (32 Envs, 7 Engines) Backend & Control Center Frontend (`#600`-`#624`)
+- **Timestamp / Issue / Branch**: `2026-12-01T14:25Z` | Issues `#600`-`#624` (even) | `feat/issue-624-multidb-catalog-js-part3`
+- **Request**: Implement 32-solution multi-engine catalog discovery, async lifecycle jobs (`up|stop|restart|down|delete|test`), 7-engine telemetry/query/admin/kill/logs/node-action/switchover APIs, multi-engine `test_db` dataset injection, and the Cyber-Bento Control Center UI.
+- **Changes**: Added `pkg/webui/{engine_exec.go,catalog_admin.go,catalog_admin_test.go}` (`multidb-be`, PRs `#601`, `#603`, `#605`, `#607`, `#609`, `#611`, `#613`, `#615`); added `pkg/webui/assets/{catalog_panel.html,catalog.css,catalog.js}` (`multidb-fe`, PRs `#617`, `#619`, `#621`, `#623`, `#625`).
+- **Result**: `go test -count=1 ./...` `12/12 OK`, `go test -race` `0` races, `/ponytail-review` PASS (swarm `#66`, `#70`) across all 13 PRs (each `< 15,000` bytes).
+
 ### ACT-185 -- Add MySQL Group Replication Admin Frontend Panel (`#590`-`#598`)
 - **Timestamp / Issue / Branch**: `2026-12-01T14:16Z` | Issues `#590`, `#592`, `#594`, `#596`, `#598` | `feat/issue-598-gr-admin-css-polish`
 - **Request**: Implement the 5-tab MySQL Group Replication Complete Administration frontend (`admin_panel.html`, `admin.css`, `admin.js`) supporting `innodb` (8.4) and `innodb97` (9.7) with quorum-loss guard, zero `innerHTML`, and Cyber-Bento styling.
