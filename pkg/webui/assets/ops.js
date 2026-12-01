@@ -7,6 +7,7 @@
 
   const $ = (id) => document.getElementById(id);
   const mdb = () => window.MDB || {};
+  const RAW_URL_RE = /^\/api\/ops\/proxies\/[a-zA-Z0-9._-]+\/raw$/;
 
   const state = {
     viewActive: false,
@@ -18,7 +19,10 @@
     accessSeq: 0,
     activeJobId: '',
     jobTimer: null,
+    proxyTimer: null,
+    proxyBusy: false,
     confirm: null,
+    rawPreview: null,
   };
 
   // Build DOM nodes strictly via textContent (zero raw HTML parsing).
@@ -218,8 +222,8 @@
     try {
       const job = await api('/api/ops/backups/create', { method: 'POST', body: { env, database: $('ops-bk-db').value.trim() } });
       showJobBanner(job);
-      toast('Backup started for ' + env, 'info');
-      startJobPoll(job.id);
+      if (job.status === 'running') { toast('Backup started for ' + env, 'info'); startJobPoll(job.id); }
+      else { toast('Backup ' + job.status + ': ' + (job.filename || env), job.status === 'succeeded' ? 'ok' : 'err'); loadBackups(); }
     } catch (err) { setError('Backup failed: ' + err.message); toast(err.message, 'err'); }
     finally { trigger.disabled = false; }
   }
@@ -259,8 +263,8 @@
         const job = await api('/api/ops/backups/restore', { method: 'POST', body });
         closeConfirm();
         showJobBanner(job);
-        toast('Restore started on ' + env, 'info');
-        startJobPoll(job.id);
+        if (job.status === 'running') { toast('Restore started on ' + env, 'info'); startJobPoll(job.id); }
+        else { toast('Restore ' + job.status + ' on ' + env, job.status === 'succeeded' ? 'ok' : 'err'); loadBackups(); }
       } else {
         await api('/api/ops/backups/delete', { method: 'POST', body: { filename: backup.filename, confirm: true } });
         closeConfirm();
@@ -421,9 +425,201 @@
     }
   }
 
-  // Sub-tab 3 (Proxies Inspector) hooks (implemented in next commit).
-  async function loadProxies() {}
-  function syncProxyAutoRefresh() {}
+  // --- Sub-tab 3: All-Proxies Live Inspector ---
+
+  function fmtDur(sec) {
+    const s = Number(sec);
+    if (!Number.isFinite(s) || s <= 0) return '0s';
+    if (s < 60) return s + 's';
+    if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+    return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+  }
+
+  function isSafeRawURL(url) {
+    return typeof url === 'string' && RAW_URL_RE.test(url);
+  }
+
+  function renderHAProxyTable(frontends, backends) {
+    const rows = []
+      .concat((frontends || []).map((r) => Object.assign({ _g: 'FE' }, r)))
+      .concat((backends || []).map((r) => Object.assign({ _g: 'BE' }, r)));
+    if (!rows.length) return el('div', { class: 'ops-empty', text: 'No HAProxy stat rows available.' });
+
+    const headers = [
+      ['Type', ''], ['Pool', ''], ['Server', ''], ['Status', ''], ['Check', ''],
+      ['Cur', 'ops-ar'], ['Max', 'ops-ar'], ['Total', 'ops-ar'],
+      ['In', 'ops-ar'], ['Out', 'ops-ar'], ['Downtime', 'ops-ar'],
+    ];
+    const thead = el('thead', null, el('tr', null, headers.map(([h, c]) => el('th', { class: c, text: h }))));
+    const tbody = el('tbody', null, rows.map((r) => el('tr', null,
+      td(badge(r._g, r._g === 'FE' ? 'cyan' : 'mut')),
+      td(r.pxname || '-', 'ops-mono'),
+      td(r.svname || '-', 'ops-mono'),
+      td(badge(r.status || '-', badgeTone(r.status))),
+      td(r.check_status || '-', 'ops-mono'),
+      td(String(r.scur ?? 0), 'ops-ar'),
+      td(String(r.smax ?? 0), 'ops-ar'),
+      td(String(r.stot ?? 0), 'ops-ar'),
+      td(fmtBytes(r.bin), 'ops-ar'),
+      td(fmtBytes(r.bout), 'ops-ar'),
+      td(fmtDur(r.downtime), 'ops-ar')
+    )));
+    return el('div', { class: 'tbox' }, el('table', { class: 'tbl ops-tbl' }, thead, tbody));
+  }
+
+  function renderObjTable(items, emptyText) {
+    if (!Array.isArray(items) || !items.length) return el('div', { class: 'ops-empty', text: emptyText });
+    const first = items[0];
+    if (typeof first !== 'object' || first === null) {
+      return el('pre', { class: 'ops-console', text: items.map(String).join('\n') });
+    }
+    const cols = Object.keys(first);
+    const thead = el('thead', null, el('tr', null, cols.map((c) => el('th', { text: c }))));
+    const tbody = el('tbody', null, items.map((row) => el('tr', null, cols.map((c) => {
+      const val = row[c] == null ? '-' : String(row[c]);
+      return (c === 'status' || c === 'role') ? td(badge(val, badgeTone(val))) : td(val, 'ops-mono');
+    }))));
+    return el('div', { class: 'tbox' }, el('table', { class: 'tbl ops-tbl' }, thead, tbody));
+  }
+
+  function renderTraefikBody(tk) {
+    if (!tk || typeof tk !== 'object') return el('div', { class: 'ops-empty', text: 'No Traefik overview telemetry returned.' });
+    const wrap = el('div', { class: 'ops-pane' });
+    const pills = el('div', { class: 'ops-metrics' });
+    ['http', 'tcp', 'udp'].forEach((proto) => {
+      const sec = tk[proto] || (tk.overview && tk.overview[proto]);
+      if (!sec || typeof sec !== 'object') return;
+      const rTot = sec.routers && typeof sec.routers.total === 'number' ? sec.routers.total : null;
+      const sTot = sec.services && typeof sec.services.total === 'number' ? sec.services.total : null;
+      if (rTot !== null || sTot !== null) {
+        pills.appendChild(badge(proto.toUpperCase() + ': ' + (rTot ?? 0) + ' routers · ' + (sTot ?? 0) + ' services', 'cyan'));
+      }
+    });
+    if (pills.childNodes.length) wrap.appendChild(pills);
+    if (Array.isArray(tk.routers) && tk.routers.length) wrap.appendChild(renderObjTable(tk.routers, 'No Traefik routers.'));
+    else if (Array.isArray(tk.tcp_routers) && tk.tcp_routers.length) wrap.appendChild(renderObjTable(tk.tcp_routers, 'No TCP routers.'));
+    else if (!pills.childNodes.length) wrap.appendChild(el('pre', { class: 'ops-console', text: JSON.stringify(tk, null, 2) }));
+    return wrap;
+  }
+
+  function renderPgPoolBody(pg) {
+    if (!pg || typeof pg !== 'object') return el('div', { class: 'ops-empty', text: 'No PgPool-II telemetry returned.' });
+    const wrap = el('div', { class: 'ops-pane' });
+    wrap.appendChild(renderObjTable(pg.nodes, 'No PgPool-II pool_nodes rows returned.'));
+    if (Array.isArray(pg.status) && pg.status.length) {
+      const strip = el('div', { class: 'ops-metrics' });
+      pg.status.slice(0, 8).forEach((s) => {
+        const text = typeof s === 'object' && s ? (s.item || s.name || '') + '=' + (s.value ?? '') : String(s);
+        strip.appendChild(badge(text, 'mut'));
+      });
+      wrap.appendChild(strip);
+    }
+    return wrap;
+  }
+
+  async function openRawPreview(proxy) {
+    if (!isSafeRawURL(proxy.raw_stats_url)) return;
+    state.rawPreview = proxy;
+    const drawer = $('ops-raw-drawer');
+    const frame = $('ops-raw-frame');
+    const pre = $('ops-raw-pre');
+
+    $('ops-raw-title').textContent = proxy.container + ' (' + String(proxy.proxy_type || '').toUpperCase() + ')';
+    $('ops-raw-ext').setAttribute('href', proxy.raw_stats_url);
+    drawer.hidden = false;
+
+    if (proxy.proxy_type === 'haproxy') {
+      pre.hidden = true;
+      frame.hidden = false;
+      frame.setAttribute('src', proxy.raw_stats_url + '?t=' + Date.now());
+    } else {
+      frame.hidden = true;
+      frame.removeAttribute('src');
+      pre.hidden = false;
+      pre.textContent = 'Loading raw proxy telemetry...';
+      try {
+        const res = await fetch(proxy.raw_stats_url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = await res.text();
+        try { pre.textContent = JSON.stringify(JSON.parse(text), null, 2); }
+        catch (_) { pre.textContent = text; }
+      } catch (err) {
+        pre.textContent = 'Failed to load raw telemetry: ' + err.message;
+      }
+    }
+    drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function closeRawPreview() {
+    state.rawPreview = null;
+    $('ops-raw-drawer').hidden = true;
+    $('ops-raw-frame').removeAttribute('src');
+  }
+
+  function renderProxiesList(proxies) {
+    const list = $('ops-prx-list');
+    clear(list);
+    proxies.forEach((p) => {
+      const actions = [];
+      if (isSafeRawURL(p.raw_stats_url)) {
+        actions.push(el('a', {
+          class: 'btn sm', href: p.raw_stats_url, target: '_blank', rel: 'noopener', text: 'Native Stats',
+          'data-tip': 'Open native proxy stats in a new tab via backend bridge',
+        }));
+        actions.push(btn('Preview Inline', 'pri', 'Preview native proxy stats inside inspector drawer', () => openRawPreview(p)));
+      }
+      const isUp = /up/i.test(p.status || '');
+      const header = el('div', { class: 'ops-between' },
+        el('div', { class: 'ops-group' },
+          el('span', { class: 'ops-dot ' + (isUp ? 'up' : 'down') }),
+          el('span', { class: 'ops-ep-name', text: p.container }),
+          badge(String(p.proxy_type || 'proxy').toUpperCase(), badgeTone(p.proxy_type)),
+          p.env ? badge(p.env, 'mut') : null,
+          p.source ? badge('via ' + p.source, 'mut', 'Backend telemetry transport') : null
+        ),
+        el('div', { class: 'ops-group' }, actions)
+      );
+
+      let body = null;
+      if (p.proxy_type === 'traefik') body = (p.error && !p.traefik) ? null : renderTraefikBody(p.traefik);
+      else if (p.proxy_type === 'pgpool') body = (p.error && !p.pgpool) ? null : renderPgPoolBody(p.pgpool);
+      else body = (p.error && !(p.frontends && p.frontends.length) && !(p.backends && p.backends.length)) ? null : renderHAProxyTable(p.frontends, p.backends);
+
+      list.appendChild(el('article', { class: 'card' },
+        header,
+        el('div', { class: 'ops-mono', text: [p.status, p.image, p.ports].filter(Boolean).join(' · ') }),
+        p.error ? el('div', { class: 'banner err', text: p.error }) : null,
+        body
+      ));
+    });
+  }
+
+  async function loadProxies() {
+    if (state.proxyBusy) return;
+    state.proxyBusy = true;
+    setError('');
+    try {
+      const data = await api('/api/ops/proxies');
+      const proxies = Array.isArray(data.proxies) ? data.proxies : [];
+      $('ops-prx-count').textContent = String(typeof data.count === 'number' ? data.count : proxies.length);
+      $('ops-prx-updated').textContent = new Date().toTimeString().slice(0, 8);
+      $('ops-prx-empty').hidden = proxies.length > 0;
+      updateSummary(proxies.length);
+      renderProxiesList(proxies);
+    } catch (err) {
+      setError('Failed to inspect proxies: ' + err.message);
+    } finally {
+      state.proxyBusy = false;
+    }
+  }
+
+  function syncProxyAutoRefresh() {
+    if (state.proxyTimer) { clearInterval(state.proxyTimer); state.proxyTimer = null; }
+    const auto = $('ops-prx-auto');
+    if (state.viewActive && state.subTab === 'proxies' && auto && auto.checked) {
+      state.proxyTimer = setInterval(loadProxies, 5000);
+    }
+  }
 
   // --- Sub-tab Switching & Lifecycle Wiring ---
 
@@ -453,6 +649,10 @@
   $('ops-confirm-ok').addEventListener('click', executeConfirm);
   $('ops-acc-env').addEventListener('change', (e) => { state.selectedEnv = e.target.value; loadAccess(state.selectedEnv); });
   $('ops-acc-reload').addEventListener('click', () => loadAccess(state.selectedEnv));
+  $('ops-prx-refresh').addEventListener('click', loadProxies);
+  $('ops-prx-auto').addEventListener('change', syncProxyAutoRefresh);
+  $('ops-raw-close').addEventListener('click', closeRawPreview);
+  $('ops-raw-reload').addEventListener('click', () => { if (state.rawPreview) openRawPreview(state.rawPreview); });
 
   function enterOps() { state.viewActive = true; syncProxyAutoRefresh(); refreshActive(); }
 
@@ -465,7 +665,14 @@
     if (env && !state.selectedEnv) state.selectedEnv = env;
     if (state.viewActive && state.subTab === 'backups') loadBackups();
   });
-  window.addEventListener('beforeunload', () => stopJobPoll());
+  window.addEventListener('mdb:solution', (e) => {
+    const env = e.detail && e.detail.env;
+    if (env) state.selectedEnv = env;
+  });
+  window.addEventListener('beforeunload', () => {
+    stopJobPoll();
+    if (state.proxyTimer) clearInterval(state.proxyTimer);
+  });
 
   const viewSection = document.getElementById('view-ops');
   if (viewSection && !viewSection.hidden) enterOps();
