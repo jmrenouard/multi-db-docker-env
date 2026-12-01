@@ -164,6 +164,7 @@
       box.appendChild(el('button', {
         type: 'button',
         cls: 'cat-pill' + (state.filters.engine === eng ? ' on' : ''),
+        tip: eng === 'all' ? 'Show solutions from all 7 database engines' : 'Filter catalog to ' + label + ' environments',
         text: label,
         on: { click: () => { state.filters.engine = eng; renderEnginePills(); renderCatalog(); } },
       }));
@@ -234,17 +235,17 @@
     return el('article', { cls: 'card cat-sol' + (s.running ? ' run' : '') },
       el('div', { cls: 'cat-sol-hd' },
         el('div', { cls: 'cat-row' },
-          el('span', { cls: 'cat-dot ' + (s.running ? 'on' : 'off') }),
+          el('span', { cls: 'cat-dot ' + (s.running ? 'on' : 'off'), tip: s.running ? 'Running environment' : 'Stopped environment' }),
           el('span', { cls: 'cat-sol-id', text: s.id }),
         ),
-        el('span', { cls: 'badge ' + (s.running ? 'grn' : 'mut'), text: s.running ? tr('running') : tr('stopped') }),
+        el('span', { cls: 'badge ' + (s.running ? 'grn' : 'mut'), tip: s.running ? 'At least one container is currently running' : 'No containers are running for this solution', text: s.running ? tr('running') : tr('stopped') }),
       ),
       el('p', { cls: 'cat-sol-desc', text: s.description || '' }),
       el('div', { cls: 'cat-sol-meta cat-num' },
-        el('span', { cls: 'badge cyan', text: (ENGINE_LABELS[s.engine] || s.engine) + ' ' + (s.version || '') }),
-        el('span', { cls: 'badge mut', text: s.category || '' }),
-        s.default_port ? el('span', { cls: 'cat-mono', text: ':' + s.default_port }) : null,
-        el('span', { text: ctrs + ' ctr' }),
+        el('span', { cls: 'badge cyan', tip: 'Database engine family and release version', text: (ENGINE_LABELS[s.engine] || s.engine) + ' ' + (s.version || '') }),
+        el('span', { cls: 'badge mut', tip: s.category === 'cluster' ? 'Multi-node HA, replication, or distributed topology' : 'Single-node standalone database instance', text: s.category || '' }),
+        s.default_port ? el('span', { cls: 'cat-mono', tip: 'Primary host port exposed by this solution', text: ':' + s.default_port }) : null,
+        el('span', { tip: 'Number of active Docker containers for this environment', text: ctrs + ' ctr' }),
       ),
       acts,
     );
@@ -444,11 +445,25 @@
       grid.appendChild(el('div', { cls: 'card cat-empty', text: tr('noNodes') }));
       return;
     }
+    const kindTips = {
+      node: 'Database server node container',
+      proxy: 'Load balancer or connection router (HAProxy, Traefik, PgPool-II)',
+      infra: 'Infrastructure helper container (e.g. etcd, healthcheck sidecar, orchestrator)',
+      monitor: 'Monitoring or metrics exporter container',
+    };
+    const kvTips = {
+      Service: 'Docker Compose service name',
+      Status: 'Docker container uptime and health status string',
+      Version: 'Database engine release detected inside this container',
+      'Read-Only': 'ON rejects write transactions; OFF allows read-write queries',
+      Ports: 'Host-to-container TCP port mappings',
+      Databases: 'User databases currently discovered on this node',
+    };
     nodes.forEach((n) => {
       const isUp = n.state === 'running';
       const roleCls = n.role === 'PRIMARY' ? 'grn' : n.role ? 'cyan' : 'mut';
       const kv = el('dl', { cls: 'cat-kv cat-num' });
-      const addKV = (k, v) => { if (v !== undefined && v !== null && v !== '') kv.append(el('dt', { text: k }), el('dd', { text: String(v) })); };
+      const addKV = (k, v) => { if (v !== undefined && v !== null && v !== '') kv.append(el('dt', { text: k, tip: kvTips[k] || ('Node telemetry field: ' + k) }), el('dd', { text: String(v) })); };
       addKV('Service', n.service);
       addKV('Status', n.status);
       addKV('Version', n.engine_version);
@@ -478,13 +493,13 @@
       grid.appendChild(el('article', { cls: 'card cat-node' },
         el('div', { cls: 'cat-sol-hd' },
           el('div', { cls: 'cat-row' },
-            el('span', { cls: 'cat-dot ' + (isUp ? 'on' : 'off') }),
+            el('span', { cls: 'cat-dot ' + (isUp ? 'on' : 'off'), tip: isUp ? 'Container running' : 'Container stopped' }),
             el('strong', { cls: 'cat-sol-id', text: n.container }),
           ),
           el('div', { cls: 'cat-row' },
-            n.kind ? el('span', { cls: 'badge mut', text: n.kind }) : null,
-            n.role ? el('span', { cls: 'badge ' + roleCls, text: n.role }) : null,
-            el('span', { cls: 'badge ' + (isUp ? 'grn' : 'red'), text: n.state || 'unknown' }),
+            n.kind ? el('span', { cls: 'badge mut', tip: kindTips[n.kind] || 'Container component role', text: n.kind }) : null,
+            n.role ? el('span', { cls: 'badge ' + roleCls, tip: n.role === 'PRIMARY' ? 'Primary/writable cluster role' : 'Secondary/replica cluster role', text: n.role }) : null,
+            el('span', { cls: 'badge ' + (isUp ? 'grn' : 'red'), tip: 'Docker container runtime state', text: n.state || 'unknown' }),
           ),
         ),
         kv,
@@ -564,9 +579,9 @@
     ],
   };
 
-  function mkTable(headers, rows, emptyMsg) {
+  function mkTable(headers, rows, emptyMsg, headerTips) {
     if (!rows || !rows.length) return el('div', { cls: 'cat-mut', text: emptyMsg || tr('noRows') });
-    const thead = el('thead', null, el('tr', null, ...headers.map((h) => el('th', { text: h }))));
+    const thead = el('thead', null, el('tr', null, ...headers.map((h) => el('th', { text: h, tip: headerTips && headerTips[h] }))));
     const tbody = el('tbody', null, ...rows.map((r) => el('tr', null, ...r.map((cell) => {
       if (cell === null) return el('td', null, el('span', { cls: 'cat-mut', text: 'NULL' }));
       return el('td', { cls: 'cat-num' }, cell === undefined ? '' : cell);
@@ -590,6 +605,7 @@
       tabs.appendChild(el('button', {
         type: 'button', role: 'tab',
         cls: 'cat-ntab' + (t.container === state.qTarget ? ' on' : ''),
+        tip: 'Switch query console target to container ' + t.container,
         text: t.label || t.container,
         on: {
           click: () => {
@@ -612,7 +628,7 @@
     clear(pbox);
     presets.forEach(([name, sql]) => {
       pbox.appendChild(el('button', {
-        type: 'button', cls: 'cat-pill', text: name,
+        type: 'button', cls: 'cat-pill', tip: 'Load preset: ' + sql, text: name,
         on: { click: () => { $('cat-q-sql').value = sql; state.qDrafts[state.qTarget] = sql; $('cat-q-sql').focus(); } },
       }));
     });
@@ -631,11 +647,11 @@
     if (!res) return;
     if (!res.ok || res.error) setErr('cat-q-err', res.error || 'Query error');
     meta.append(
-      el('span', { text: (res.container || '') + ' (' + (res.engine || '') + ')' }),
-      el('span', { text: (res.elapsed_ms ?? 0) + ' ms' }),
-      el('span', { text: (res.row_count ?? 0) + ' ' + tr('rows') }),
+      el('span', { tip: 'Target container and database engine that executed this query', text: (res.container || '') + ' (' + (res.engine || '') + ')' }),
+      el('span', { tip: 'Execution latency in milliseconds', text: (res.elapsed_ms ?? 0) + ' ms' }),
+      el('span', { tip: 'Number of rows returned by the query', text: (res.row_count ?? 0) + ' ' + tr('rows') }),
     );
-    if (res.truncated) meta.append(el('span', { cls: 'badge amb', text: tr('truncated') }));
+    if (res.truncated) meta.append(el('span', { cls: 'badge amb', tip: 'Output exceeded display limit and was truncated', text: tr('truncated') }));
     if (res.columns && res.columns.length) {
       out.appendChild(mkTable(res.columns, res.rows || []));
     } else if (res.raw_output) {
@@ -674,11 +690,22 @@
     replBox.hidden = !replEntries.length;
     if (replEntries.length) {
       const row = el('div', { cls: 'cat-row' }, el('span', { cls: 'cat-kicker', text: 'Replication' }));
-      replEntries.forEach(([k, v]) => row.appendChild(el('span', { cls: 'badge cyan cat-mono', text: k + '=' + v })));
+      replEntries.forEach(([k, v]) => row.appendChild(el('span', { cls: 'badge cyan cat-mono', tip: 'Live replication metric reported by this container', text: k + '=' + v })));
       replBox.appendChild(row);
     }
 
     const sessHeaders = ['PID', 'User', 'Host', 'DB', 'Cmd', 'Time(s)', 'State', 'Query'];
+    const sessTips = {
+      PID: 'Backend thread or process identifier',
+      User: 'Authenticated database user',
+      Host: 'Client network address or container',
+      DB: 'Selected database or schema',
+      Cmd: 'Current session command or activity type',
+      'Time(s)': 'Elapsed duration in seconds',
+      State: 'Execution state reported by the database engine',
+      Query: 'Currently executing query text',
+      Actions: 'Cancel active statement or terminate connection',
+    };
     if (res.supports_kill) sessHeaders.push('Actions');
     const sessRows = (res.sessions || []).map((s) => {
       const row = [s.id, s.user, s.host, s.db, s.command, s.time_sec, s.state, s.info];
@@ -696,13 +723,20 @@
       return row;
     });
     clear($('cat-adm-sess'));
-    $('cat-adm-sess').appendChild(mkTable(sessHeaders, sessRows));
+    $('cat-adm-sess').appendChild(mkTable(sessHeaders, sessRows, null, sessTips));
 
     clear($('cat-adm-dbs'));
-    $('cat-adm-dbs').appendChild(mkTable(['Database', 'Size (MB)', 'Tables'], (res.databases || []).map((d) => [d.name, d.size_mb, d.tables])));
+    $('cat-adm-dbs').appendChild(mkTable(['Database', 'Size (MB)', 'Tables'], (res.databases || []).map((d) => [d.name, d.size_mb, d.tables]), null, {
+      Database: 'Database or schema name',
+      'Size (MB)': 'Total estimated storage size in megabytes',
+      Tables: 'Number of tables or collections',
+    }));
 
     clear($('cat-adm-users'));
-    $('cat-adm-users').appendChild(mkTable(['User', 'Role'], (res.users || []).map((u) => [u.name, u.role])));
+    $('cat-adm-users').appendChild(mkTable(['User', 'Role'], (res.users || []).map((u) => [u.name, u.role]), null, {
+      User: 'Database user or login identifier',
+      Role: 'Assigned role, host scope, or superuser flags',
+    }));
   };
 
   loadAdmin = async function () {
@@ -758,12 +792,13 @@
           ? confirmBtn(tr('reinject'), 'cat-btn-warn', TIPS.inject, () => injectDataset(d.id))
           : mkBtn(tr('inject'), 'pri', TIPS.inject, () => injectDataset(d.id)));
       }
+      const stTip = d.installed ? 'Dataset schema is already installed on this solution' : d.available ? 'Dataset SQL files are ready to inject' : 'Dataset SQL files are missing locally';
       grid.appendChild(el('article', { cls: 'card cat-node' },
         el('div', { cls: 'cat-sol-hd' },
           el('strong', { cls: 'cat-sol-id', text: d.name || d.id }),
-          el('span', { cls: 'badge ' + stCls, text: stTxt }),
+          el('span', { cls: 'badge ' + stCls, tip: stTip, text: stTxt }),
         ),
-        el('div', { cls: 'cat-sol-meta' }, el('span', { cls: 'cat-mono', text: d.schema || d.id })),
+        el('div', { cls: 'cat-sol-meta' }, el('span', { cls: 'cat-mono', tip: 'Target schema name created by this dataset', text: d.schema || d.id })),
         el('p', { cls: 'cat-sol-desc', text: d.description || '' }),
         acts,
       ));
