@@ -1,12 +1,15 @@
 package webui
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -24,7 +27,9 @@ const (
 
 var (
 	opsBackupDir            = "backups"
+	opsStreamExec           = defaultOpsStreamExec
 	opsAccessProxyRegistrar func(*Server, *http.ServeMux)
+	opsEnvContainerMatcher  func(envID, name, svc string) bool
 	opsValidFileRe          = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.(sql|archive|gz)$`)
 	opsValidDBRe            = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$`)
 	opsEnvPrefixRe          = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9-]*?)_\d{8}_\d{6}`)
@@ -69,6 +74,10 @@ type opsJobStore struct {
 	jobs  map[string]*OpsJob
 }
 
+type opsLiveCtr struct {
+	Name, Image, Status, Ports, Service, ConfigFiles string
+}
+
 func opsErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
@@ -83,6 +92,7 @@ func opsDecode(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func (s *Server) registerOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/backups", s.guardAPI(s.handleOpsBackups))
+	mux.HandleFunc("/api/ops/backups/create", s.guardAPI(s.handleOpsBackupCreate))
 	mux.HandleFunc("/api/ops/backups/delete", s.guardAPI(s.handleOpsBackupDeletePost))
 	mux.HandleFunc("/api/ops/backups/", s.guardAPI(s.handleOpsBackupByName))
 	mux.HandleFunc("/api/ops/jobs", s.guardAPI(s.handleOpsJobs))
@@ -322,4 +332,244 @@ func (s *Server) handleOpsJobByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, job)
+}
+
+// defaultOpsStreamExec streams stdin/stdout directly to avoid buffering large dumps in RAM.
+func defaultOpsStreamExec(ctx context.Context, stdin io.Reader, stdout io.Writer, name string, args ...string) ([]byte, int, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin, cmd.Stdout = stdin, stdout
+	errBuf := &limitedBuffer{limit: 64 << 10}
+	cmd.Stderr = errBuf
+	err := cmd.Run()
+	code := 0
+	if cmd.ProcessState != nil {
+		code = cmd.ProcessState.ExitCode()
+	} else if err != nil {
+		code = 1
+	}
+	return errBuf.buf.Bytes(), code, err
+}
+
+func (s *Server) opsLiveContainers(ctx context.Context) []opsLiveCtr {
+	out, _, code, err := s.cfg.Runner.Run(ctx, nil, "docker", "ps", "--format",
+		"{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}\t{{.Label \"com.docker.compose.service\"}}\t{{.Label \"com.docker.compose.project.config_files\"}}")
+	if err != nil || code != 0 {
+		return nil
+	}
+	var res []opsLiveCtr
+	for _, line := range splitNonEmptyLines(string(out)) {
+		p := append(strings.Split(line, "\t"), "", "", "", "", "", "")
+		res = append(res, opsLiveCtr{p[0], p[1], p[2], p[3], p[4], p[5]})
+	}
+	return res
+}
+
+func opsIsNonDB(name, svc string) bool {
+	s := strings.ToLower(name + " " + svc)
+	return strings.Contains(s, "haproxy") || strings.Contains(s, "traefik") ||
+		strings.EqualFold(name, "pgpool") || strings.EqualFold(svc, "pgpool") ||
+		strings.HasPrefix(strings.ToLower(name), "etcd") || strings.Contains(s, "bucardo_daemon")
+}
+
+func opsMatchEnvLive(env catalog.Environment, live []opsLiveCtr) []opsLiveCtr {
+	var matched []opsLiveCtr
+	for _, c := range live {
+		if env.Category == catalog.CategoryStandalone {
+			if c.Name == env.Container || c.Service == env.ID {
+				matched = append(matched, c)
+			}
+			continue
+		}
+		byCompose := len(env.ComposeFiles) > 0 && strings.Contains(strings.ToLower(c.ConfigFiles), strings.ToLower(env.ComposeFiles[0]))
+		byExtra := opsEnvContainerMatcher != nil && opsEnvContainerMatcher(env.ID, c.Name, c.Service)
+		if byCompose || c.Name == env.Container || c.Service == env.Container || byExtra {
+			matched = append(matched, c)
+		}
+	}
+	return matched
+}
+
+func (s *Server) opsEnvPods(ctx context.Context, env catalog.Environment) []opsLiveCtr {
+	var pods []opsLiveCtr
+	for _, c := range opsMatchEnvLive(env, s.opsLiveContainers(ctx)) {
+		if !opsIsNonDB(c.Name, c.Service) {
+			pods = append(pods, c)
+		}
+	}
+	return pods
+}
+
+func (s *Server) opsPickTarget(ctx context.Context, env catalog.Environment) (string, error) {
+	pods := s.opsEnvPods(ctx, env)
+	if len(pods) == 0 {
+		return "", fmt.Errorf("environment %s is not running", env.ID)
+	}
+	want := env.Container
+	if env.ID == "pgpool" {
+		want = "pg_node1"
+	}
+	for _, p := range pods {
+		if p.Name == want || p.Service == want {
+			return p.Name, nil
+		}
+	}
+	return pods[0].Name, nil
+}
+
+func opsUniqueBackupName(envID, ext string) string {
+	ts := time.Now().UTC().Format("20060102_150405")
+	name := fmt.Sprintf("%s_%s.%s", envID, ts, ext)
+	for i := 1; i < 100; i++ {
+		if _, err := os.Lstat(filepath.Join(opsBackupDir, name)); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		name = fmt.Sprintf("%s_%s_%d.%s", envID, ts, i, ext)
+	}
+	return name
+}
+
+func opsNeedMariaFallback(engine string, code int, se []byte) bool {
+	return engine == "mariadb" && (code == 127 || strings.Contains(strings.ToLower(string(se)), "not found"))
+}
+
+func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Env      string `json:"env"`
+		Database string `json:"database"`
+	}
+	if !opsDecode(w, r, &req) {
+		return
+	}
+	env, ok := opsLookupEnv(req.Env)
+	if !ok {
+		opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
+		return
+	}
+	db := strings.TrimSpace(req.Database)
+	if db != "" && !opsValidDBRe.MatchString(db) {
+		opsErr(w, http.StatusBadRequest, "invalid database name")
+		return
+	}
+	ctr, err := s.opsPickTarget(r.Context(), env)
+	if err != nil {
+		opsErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	ext := "sql"
+	if env.Engine == "mongodb" {
+		ext = "archive"
+	}
+	filename := opsUniqueBackupName(env.ID, ext)
+	job := s.opsJobs().create("backup", env.ID, env.Engine, db, filename, ctr)
+	go s.runOpsBackupJob(job.ID, env, ctr, db, filename)
+	writeJSON(w, http.StatusAccepted, job)
+}
+
+func (s *Server) opsBuildBackupCmd(env catalog.Environment, ctr, db string, fallback bool) ([]string, []byte) {
+	switch env.Engine {
+	case "mysql", "percona", "mariadb":
+		bin := "mysqldump"
+		if env.Engine == "mariadb" && !fallback {
+			bin = "mariadb-dump"
+		}
+		a := []string{"exec", "-e", "MYSQL_PWD=" + s.cfg.Password, ctr, bin, "-uroot", "--single-transaction", "--routines", "--triggers"}
+		if env.Engine != "mariadb" {
+			a = append(a, "--set-gtid-purged=OFF")
+		}
+		if db != "" {
+			return append(a, "--databases", db), nil
+		}
+		return append(a, "--all-databases"), nil
+	case "postgres":
+		if db != "" {
+			return []string{"exec", "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "pg_dump", "-U", "postgres", "-d", db}, nil
+		}
+		return []string{"exec", "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "pg_dumpall", "-U", "postgres"}, nil
+	case "mongodb":
+		a := []string{"exec", ctr, "mongodump", "--tls", "--tlsAllowInvalidCertificates", "--tlsCertificateKeyFile", "/etc/ssl/mongo/mongodb.pem", "--archive"}
+		if db != "" {
+			a = append(a, "--db", db)
+		}
+		return a, nil
+	case "yugabytedb":
+		target := db
+		if target == "" {
+			target = "labdb"
+		}
+		return []string{"exec", ctr, "/home/yugabyte/bin/ysql_dump", "-h", strings.ReplaceAll(ctr, "_", "-"), "-p", "5433", "-U", "yugabyte", "-d", target}, nil
+	case "cockroachdb":
+		sql := "SHOW CREATE ALL TABLES;\n"
+		if db != "" {
+			sql = fmt.Sprintf("USE \"%s\";\nSHOW CREATE ALL TABLES;\n", db)
+		}
+		return []string{"exec", "-i", ctr, "/cockroach/cockroach", "sql", "--insecure", "--host=" + ctr + ":26257", "--format=raw"}, []byte(sql)
+	}
+	return nil, nil
+}
+
+func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db, filename string) {
+	store := s.opsJobs()
+	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, opsJobTimeout)
+	defer cancel()
+	finalPath, err := opsValidateFilename(filename)
+	if err == nil {
+		err = os.MkdirAll(opsBackupDir, 0755)
+	}
+	if err != nil {
+		store.finish(jobID, 1, 0, s.redact(err.Error()))
+		return
+	}
+	tmp, err := os.CreateTemp(opsBackupDir, ".tmp-backup-*")
+	if err != nil {
+		store.finish(jobID, 1, 0, s.redact(err.Error()))
+		return
+	}
+	tmpPath, cleanTmp := tmp.Name(), true
+	defer func() {
+		_ = tmp.Close()
+		if cleanTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	store.log(jobID, fmt.Sprintf("Starting %s backup for %s on %s -> %s", env.Engine, env.ID, ctr, filename))
+	if env.Engine == "cockroachdb" {
+		_, _ = tmp.WriteString("-- CockroachDB SQL schema export (full cluster dump requires BACKUP INTO 'nodelocal://1/...')\n")
+		store.log(jobID, "Note: exporting CockroachDB SQL schema; full dump requires nodelocal BACKUP")
+	}
+	args, stdinBytes := s.opsBuildBackupCmd(env, ctr, db, false)
+	var stdin io.Reader
+	if len(stdinBytes) > 0 {
+		stdin = bytes.NewReader(stdinBytes)
+	}
+	se, code, err := opsStreamExec(ctx, stdin, tmp, "docker", args...)
+	if (err != nil || code != 0) && opsNeedMariaFallback(env.Engine, code, se) {
+		store.log(jobID, "mariadb-dump unavailable; retrying with mysqldump")
+		_, _ = tmp.Seek(0, io.SeekStart)
+		_ = tmp.Truncate(0)
+		args, _ = s.opsBuildBackupCmd(env, ctr, db, true)
+		se, code, err = opsStreamExec(ctx, nil, tmp, "docker", args...)
+	}
+	if err != nil || code != 0 {
+		msg := s.redact(errMsg(se, err))
+		store.log(jobID, "Backup failed: "+msg)
+		store.finish(jobID, max(code, 1), 0, msg)
+		return
+	}
+	var sz int64
+	if fi, stErr := tmp.Stat(); stErr == nil {
+		sz = fi.Size()
+	}
+	if err = tmp.Close(); err == nil {
+		err = os.Rename(tmpPath, finalPath)
+	}
+	if err != nil {
+		store.finish(jobID, 1, 0, s.redact(err.Error()))
+		return
+	}
+	cleanTmp = false
+	store.log(jobID, fmt.Sprintf("Backup completed (%d bytes): %s", sz, filename))
+	store.finish(jobID, 0, sz, "")
 }

@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 type opsMockRunner struct {
@@ -112,5 +116,102 @@ func TestOpsBackupsListDeleteAndPathSecurity(t *testing.T) {
 	rec = opsDoReq(t, h, http.MethodGet, "/api/ops/jobs/ops-999", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for unknown job, got %d", rec.Code)
+	}
+}
+
+func opsWaitJob(t *testing.T, h http.Handler, id string) OpsJob {
+	t.Helper()
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		rec := opsDoReq(t, h, http.MethodGet, "/api/ops/jobs/"+id, nil)
+		var j OpsJob
+		if rec.Code == http.StatusOK && json.Unmarshal(rec.Body.Bytes(), &j) == nil && j.Status != "running" {
+			return j
+		}
+	}
+	t.Fatalf("job %s timed out", id)
+	return OpsJob{}
+}
+
+func opsPSRunner(psOut string) Runner {
+	return &opsMockRunner{fn: func(_ context.Context, _ []byte, name string, args ...string) ([]byte, []byte, int, error) {
+		if name == "docker" && len(args) > 0 && args[0] == "ps" {
+			return []byte(psOut), nil, 0, nil
+		}
+		return nil, nil, 0, nil
+	}}
+}
+
+func TestOpsBackupCreateAllEnginesAndRedaction(t *testing.T) {
+	psOut := "mysql_node1\tmysql:8.4\tUp\t\tmysql_node1\tdocker-compose-innodb-cluster.yml\n" +
+		"galera_01\tmariadb:11.8\tUp\t\tgalera_01\tdocker-compose-galera.yml\n" +
+		"node1\tpatroni\tUp\t\tnode1\tdocker-compose-patroni.yml\n" +
+		"mongo1\tmongo:7.0\tUp\t\tmongo1\tdocker-compose-mongo-rs.yml\n" +
+		"yb_node1\tyugabyte\tUp\t\tyb_node1\tdocker-compose-yugabyte.yml\n" +
+		"crdb_node1\tcockroach\tUp\t\tcrdb_node1\tdocker-compose-cockroach.yml"
+	srv := newOpsTestServer(t, opsPSRunner(psOut))
+	origStream := opsStreamExec
+	t.Cleanup(func() { opsStreamExec = origStream })
+
+	var lastCmd, crdbStdin string
+	opsStreamExec = func(_ context.Context, stdin io.Reader, stdout io.Writer, _ string, args ...string) ([]byte, int, error) {
+		for _, a := range args {
+			if strings.Contains(a, ";") {
+				t.Errorf("CLI arg must not contain semicolon: %q", a)
+			}
+		}
+		lastCmd = strings.Join(args, " ")
+		if strings.Contains(lastCmd, "mariadb-dump") {
+			return []byte("mariadb-dump: not found"), 127, errors.New("exit 127")
+		}
+		if strings.Contains(lastCmd, "cockroach") && stdin != nil {
+			b, _ := io.ReadAll(stdin)
+			crdbStdin = string(b)
+		}
+		_, _ = io.WriteString(stdout, "-- mock backup payload\n")
+		return nil, 0, nil
+	}
+	h := srv.Handler()
+
+	// Validate error cases: EOL env, unsafe db name, stopped env.
+	for _, tc := range []struct {
+		env, db string
+		code    int
+	}{{"mysql57", "", 400}, {"innodb", "bad;db", 400}, {"citus", "", 409}} {
+		if rec := opsDoReq(t, h, http.MethodPost, "/api/ops/backups/create", map[string]any{"env": tc.env, "database": tc.db}); rec.Code != tc.code {
+			t.Fatalf("env=%s db=%s: want %d got %d", tc.env, tc.db, tc.code, rec.Code)
+		}
+	}
+
+	for _, tc := range []struct{ env, db, wantArg, wantExt string }{
+		{"innodb", "sakila", "--set-gtid-purged=OFF", ".sql"},
+		{"galera", "", "mysqldump", ".sql"},
+		{"patroni", "appdb", "pg_dump", ".sql"},
+		{"mongo", "", "--archive", ".archive"},
+		{"yugabyte", "", "/home/yugabyte/bin/ysql_dump", ".sql"},
+		{"cockroach", "", "/cockroach/cockroach", ".sql"},
+	} {
+		rec := opsDoReq(t, h, http.MethodPost, "/api/ops/backups/create", map[string]any{"env": tc.env, "database": tc.db})
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("env %s: want 202 got %d: %s", tc.env, rec.Code, rec.Body.String())
+		}
+		var created OpsJob
+		_ = json.Unmarshal(rec.Body.Bytes(), &created)
+		done := opsWaitJob(t, h, created.ID)
+		if done.Status != "succeeded" || !strings.HasSuffix(done.Filename, tc.wantExt) || done.SizeBytes == 0 || !strings.Contains(lastCmd, tc.wantArg) {
+			t.Fatalf("env %s: job=%+v cmd=%q", tc.env, done, lastCmd)
+		}
+	}
+	if !strings.Contains(crdbStdin, "SHOW CREATE ALL TABLES;") {
+		t.Fatalf("expected CockroachDB SQL on stdin, got %q", crdbStdin)
+	}
+
+	// Verify password redaction on dump failure.
+	opsStreamExec = func(_ context.Context, _ io.Reader, _ io.Writer, _ string, _ ...string) ([]byte, int, error) {
+		return []byte("denied for secret-lab-password"), 1, errors.New("exit 1")
+	}
+	var fc OpsJob
+	_ = json.Unmarshal(opsDoReq(t, h, http.MethodPost, "/api/ops/backups/create", map[string]any{"env": "innodb"}).Body.Bytes(), &fc)
+	if f := opsWaitJob(t, h, fc.ID); f.Status != "failed" || strings.Contains(f.Error, "secret-lab-password") || !strings.Contains(f.Error, "[REDACTED]") {
+		t.Fatalf("expected redacted failure, got %+v", f)
 	}
 }
