@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-197 -- Add EN & FR Release Pipeline and Docker Publish Docs (`#720`, `#728`)
+- **Timestamp / Issue / Branch**: `2026-12-01T21:39Z` | `#720`, `#728` | `docs/issue-720-release-pipeline-en`, `docs/issue-728-release-pipeline-fr`
+- **Request**: Add separate EN Reference and FR Explanation pages for GitHub Actions release, Docker Hub publish, and docs deploy pipelines.
+- **Changes**: Merged PR `#727` (`4c40a50`, `14,128` B) adding `release-pipeline-reference.md` + EN indexes/`mkdocs.yml`/`README.md`; added `pipeline-release-github-actions.md` + FR indexes/`mkdocs.fr.yml`/`README_fr.md` (`#728`).
+- **Result**: `unittest` (`111` OK, `6` skipped), `go test` (`12/12` PASS), `mkdocs build --strict` EN/FR (`0`), `ste_check`/`stf_check` (`0`/`0`), `/ponytail-review` PASS (`@verifier-4`), diffs `< 15,000` B.
+
 ### ACT-196 -- Add SHA-Pinned Multi-Arch Docker Hub Publish Pipeline & Harden Dockerfile (`#721`, `#723`, `#725`)
 - **Timestamp / Issue / Branch**: `2026-12-01T21:34Z` | Issues `#721`, `#723`, `#725` | `ci/issue-721-docker-publish-workflow`, `fix/issue-723-dockerfile-hardening-publish-tests`, `docs/issue-725-docker-publish-governance`
 - **Request**: Implement a dedicated SHA-pinned multi-arch (`linux/amd64,linux/arm64`) Docker Hub publish workflow for `jmrenouard/multi-db-docker-env`, deduplicate `.github/workflows/release.yml`, harden root `Dockerfile` and `.dockerignore`, and add unit/bash test coverage.

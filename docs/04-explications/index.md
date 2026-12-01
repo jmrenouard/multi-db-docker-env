@@ -6,6 +6,7 @@ laboratoire `multi-db-docker-env`.
 ## Notes d'architecture
 
 - [Architecture de la console Web et des sondes GR](architecture-webui-et-healthchecks-gr.md) — Serveur Go `html/template`, JS natif, sondes HAProxy L7 Group Replication et pont `socat` WSL2.
+- [Pipeline de release et publication Docker Hub (GitHub Actions)](pipeline-release-github-actions.md) — Workflows `release.yml`, `docker_publish.yml`, `docs-publish.yml`, `release_notes.py` et matrice des secrets.
 
 ## Guides d'architecture français
 

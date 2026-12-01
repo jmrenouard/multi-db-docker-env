@@ -326,9 +326,7 @@ graph TD
 
 Les releases utilisent [`.github/workflows/release.yml`](.github/workflows/release.yml) sur push de tag `v*.*.*` ou `workflow_dispatch`. Le mode dry-run reste actif par défaut (`publish=true` pour publier).
 
-1. **Valider** : vérifie `VERSION` et `Changelog` avec [`scripts/release_notes.py`](scripts/release_notes.py), puis exécute les tests Python, Go et config.
-2. **Construire** : compile `cmd/mdb` (6 cibles) et génère `SHA256SUMS.txt`.
-3. **Publier** : crée la GitHub Release et pousse les images Docker Hub multi-arch si les secrets existent.
+Le workflow `.github/workflows/docker_publish.yml` publie les images Docker Hub multi-arch `linux/amd64` et `linux/arm64` après chaque release. Consultez [Pipeline de release GitHub Actions](docs/04-explications/pipeline-release-github-actions.md) pour les jobs, [`scripts/release_notes.py`](scripts/release_notes.py), les secrets et le déploiement documentaire.
 
 ## 🔧 Dépannage & Notes de Performance
 
