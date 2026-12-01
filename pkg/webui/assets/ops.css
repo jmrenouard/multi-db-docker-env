@@ -111,6 +111,7 @@ body.hide-help .ops-root [data-tip]::after {
 .ops-num, .ops-tbl td, .ops-tbl th, .ops-mono { font-variant-numeric: tabular-nums; }
 .ops-mono { font-family: var(--mono); font-size: 12px; color: var(--mut); }
 .ops-ar { text-align: right; }
+.ops-ar [data-tip]::after { left: auto; right: 0; transform: none; }
 .ops-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .ops-danger { border-color: rgba(248, 81, 73, 0.55) !important; color: var(--red) !important; }
 .ops-danger:hover { background: rgba(248, 81, 73, 0.14) !important; }
