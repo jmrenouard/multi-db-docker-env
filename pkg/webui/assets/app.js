@@ -69,7 +69,7 @@
 
   async function api(path, opts = {}) {
     const o = { ...opts };
-    if (o.body && typeof o.body === 'object' && !(o.body instanceof FormData)) {
+    if (o.body && typeof o.body === 'object' && !(typeof FormData !== 'undefined' && o.body instanceof FormData)) {
       o.body = JSON.stringify(o.body);
       o.headers = { 'Content-Type': 'application/json', ...(o.headers || {}) };
     }
@@ -259,7 +259,276 @@
     if (el.id === 'btn-help-toggle') { st.help = !st.help; lsSet('mdb_help', st.help ? '1' : '0'); return applyHelp(); }
   });
 
-  // WORKBENCH_AND_DATASETS_HOOK
+  // Multi-tab per-node SQL workbench and test_db dataset injector.
+  Object.assign(DYN, {
+    running: ['Running...', 'Exécution...'],
+    noHist: ['No queries on this tab yet.', 'Aucune requête sur cet onglet.'],
+    defDb: ['(default schema)', '(base par défaut)'],
+    rows: ['rows', 'lignes'], trunc: ['truncated', 'tronqué'],
+    empty: ['OK — 0 rows returned.', 'OK — 0 ligne retournée.'],
+    hint: ['Pick a preset or enter SQL and press Ctrl+Enter.', 'Choisissez un preset ou tapez du SQL puis Ctrl+Entrée.'],
+    inst: ['Installed', 'Installée'], avail: ['Available', 'Disponible'], unavail: ['Unavailable', 'Indisponible'],
+    inj: ['Inject', 'Injecter'], reinj: ['Re-inject', 'Réinjecter'], injRun: ['Injecting...', 'Injection...'],
+    noJob: ['Click Inject to load a dataset and verify replication across all nodes.', 'Cliquez sur Injecter pour charger une base et vérifier sa réplication.'],
+    job: ['Job', 'Job'], verif: ['Replicated', 'Répliquée'],
+    noDs: ['No datasets discovered.', 'Aucun jeu détecté.'],
+    noTargets: ['No SQL targets available.', 'Aucune cible SQL disponible.'],
+    pMem: ['GR Members', 'Membres GR'], pDb: ['Databases', 'Bases'],
+    pInf: ['Server / GTID', 'Serveur / GTID'], pRd: ['Test Read', 'Test Lecture'], pWr: ['Write / RO Guard', 'Test Écriture / RO']
+  });
+
+  const PRESETS = [
+    ['pMem', 'SELECT MEMBER_HOST, MEMBER_ROLE, MEMBER_STATE, MEMBER_VERSION FROM performance_schema.replication_group_members ORDER BY MEMBER_HOST;'],
+    ['pDb', 'SHOW DATABASES;'],
+    ['pInf', 'SELECT @@hostname AS host, @@read_only AS ro, @@super_read_only AS sro, @@version AS ver, @@gtid_executed AS gtid;'],
+    ['pRd', 'SELECT @@hostname AS served_by, @@read_only AS read_only, NOW() AS ts, CONNECTION_ID() AS conn_id;'],
+    ['pWr', 'CREATE DATABASE IF NOT EXISTS _mdb_probe;\nCREATE TABLE IF NOT EXISTS _mdb_probe.heartbeat (id INT AUTO_INCREMENT PRIMARY KEY, writer VARCHAR(64), ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP);\nINSERT INTO _mdb_probe.heartbeat (writer) VALUES (@@hostname);\nSELECT * FROM _mdb_probe.heartbeat ORDER BY id DESC LIMIT 5;']
+  ];
+
+  const targets = () => (st.status && Array.isArray(st.status.targets)) ? st.status.targets : [];
+  const tabOf = (id) => (st.tabs[id] ||= { sql: PRESETS[3][1], db: '', run: false, res: null, hist: [] });
+
+  openSqlTab = (targetId) => {
+    if (targetId) st.tab = targetId;
+    showView('workbench');
+    renderTabs();
+    renderDbs();
+    renderWb();
+  };
+
+  function renderTabs() {
+    const list = targets(), prev = st.tab;
+    if (list.length && !list.some((x) => x.id === st.tab)) st.tab = list[0].id;
+    else if (!list.length) st.tab = '';
+    const byId = Object.fromEntries(((st.status && st.status.nodes) || []).map((n) => [n.id, n]));
+    $('w-tabs').innerHTML = list.length ? list.map((tg) => {
+      const tb = tabOf(tg.id), n = byId[tg.id], on = tg.id === st.tab;
+      const dc = tb.run ? 'amb pulse' : (tb.res && !tb.res.ok ? 'red' : (n && n.member_role === 'PRIMARY' ? 'grn' : 'cyan'));
+      return `<button type="button" role="tab" class="tab ${on ? 'active' : ''}" aria-selected="${on}" data-tab="${esc(tg.id)}">
+        <span class="dot ${dc}"></span><span>${esc(tg.id)}</span><span class="mut">:${esc(tg.port)}</span>
+      </button>`;
+    }).join('') : `<span class="mut">${esc(t('noTargets'))}</span>`;
+    return prev !== st.tab;
+  }
+
+  function renderDbs() {
+    const dbs = new Set();
+    ((st.status && st.status.nodes) || []).forEach((n) => (n.databases || []).forEach((d) => dbs.add(d)));
+    const sorted = [...dbs].sort(), sig = `${st.lang}\0${sorted.join('\0')}`, sel = $('w-db');
+    if (sig !== st.dbSig) {
+      st.dbSig = sig;
+      sel.innerHTML = [`<option value="">${esc(t('defDb'))}</option>`, ...sorted.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`)].join('');
+    }
+    sel.value = st.tab && dbs.has(tabOf(st.tab).db) ? tabOf(st.tab).db : '';
+  }
+
+  function renderWb() {
+    if (!st.tab) {
+      $('w-run').disabled = true;
+      $('w-meta').innerHTML = '';
+      $('w-hist').innerHTML = '';
+      $('w-res').innerHTML = `<div class="empty">${esc(t('noTargets'))}</div>`;
+      return;
+    }
+    const tb = tabOf(st.tab), ed = $('w-sql'), r = tb.res;
+    if (ed.value !== tb.sql) ed.value = tb.sql;
+    $('w-run').disabled = tb.run;
+    $('w-run').querySelector('span').textContent = tb.run ? t('running') : (st.lang === 'fr' ? FR_STATIC.run : 'Run');
+    $('w-meta').innerHTML = r ? [
+      r.hostname ? bdg('cyan', `@@hostname: ${r.hostname}`) : '',
+      r.hostname ? bdg(r.read_only ? 'amb' : 'grn', r.read_only ? 'READ_ONLY' : 'READ_WRITE') : '',
+      bdg('mut', `${r.elapsed_ms ?? 0} ms`),
+      r.ok ? bdg('mut', `${r.row_count ?? 0} ${t('rows')}${r.truncated ? ` (${t('trunc')})` : ''}`) : ''
+    ].join('') : bdg('mut', st.tab);
+    banner('w-err', r && !r.ok ? (r.error || 'SQL error') : '');
+
+    if (!r) {
+      $('w-res').innerHTML = `<div class="empty">${esc(t('hint'))}</div>`;
+    } else if (!r.ok) {
+      $('w-res').innerHTML = '';
+    } else if (!r.columns || !r.columns.length) {
+      $('w-res').innerHTML = `<div class="empty">${esc(t('empty'))}</div>`;
+    } else {
+      const head = r.columns.map((c) => `<th>${esc(c)}</th>`).join('');
+      const body = (r.rows || []).map((row) =>
+        `<tr>${row.map((v) => v == null ? '<td class="mut">NULL</td>' : `<td title="${esc(v)}">${esc(v)}</td>`).join('')}</tr>`
+      ).join('');
+      $('w-res').innerHTML = `<div class="tbox"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    }
+
+    $('w-hist').innerHTML = tb.hist.length ? tb.hist.map((h, i) => `
+      <button type="button" class="hist" data-h="${i}">
+        <span class="dot ${h.ok ? 'grn' : 'red'}"></span>
+        <span class="hist-q">${esc(h.sql.replace(/\s+/g, ' '))}</span>
+        <span class="mut num">${esc(h.host || st.tab)} · ${esc(h.ms)}ms · ${esc(h.ts)}</span>
+      </button>`).join('') : `<div class="mut">${esc(t('noHist'))}</div>`;
+  }
+
+  function renderDs() {
+    const ds = st.ds;
+    if (!ds) return;
+    $('d-dir').textContent = ds.test_db_dir || 'test_db';
+    const items = Array.isArray(ds.datasets) ? ds.datasets : [];
+    const run = st.job && st.job.status === 'running';
+    const nodeIds = ((st.status && st.status.nodes) || []).map((n) => n.id);
+    $('d-list').innerHTML = items.length ? items.map((d) => {
+      const pres = new Set(d.nodes_present || []), pills = nodeIds.length ? nodeIds : [...pres];
+      const lbl = d.installed ? ['grn', t('inst')] : d.available ? ['cyan', t('avail')] : ['mut', t('unavail')];
+      const act = run && st.job.dataset === d.id ? t('injRun') : d.installed ? t('reinj') : t('inj');
+      return `
+        <div class="ds-card">
+          <div class="chd">
+            <div><b>${esc(d.name || d.id)}</b> <code class="pill">${esc(d.schema || d.id)}</code></div>
+            ${bdg(lbl[0], lbl[1])}
+          </div>
+          <p class="ds-desc">${esc(d.description || '')}</p>
+          <div class="chd">
+            <div class="row sm-gap">${pills.map((id) => `<span class="rep ${pres.has(id) ? 'ok' : ''}">${esc(id.replace(/^mysql\d*_/, ''))}</span>`).join('')}</div>
+            <button type="button" class="btn sm ${d.available && !run ? 'pri' : ''}" data-inj="${esc(d.id)}" ${!d.available || run ? 'disabled' : ''}>${esc(act)}</button>
+          </div>
+        </div>`;
+    }).join('') : `<div class="empty">${esc(t('noDs'))}</div>`;
+  }
+
+  function renderJob() {
+    const j = st.job, el = $('d-job');
+    if (!j) {
+      el.innerHTML = `<div class="sub">${esc(t('job'))}</div><div class="empty">${esc(t('noJob'))}</div>`;
+      return;
+    }
+    const cls = j.status === 'succeeded' ? 'grn' : j.status === 'failed' ? 'red' : 'amb';
+    const ver = Array.isArray(j.nodes_verified) ? j.nodes_verified : [];
+    el.innerHTML = `
+      <div class="chd">
+        <div><span class="sub">${esc(t('job'))} · ${esc(j.id)}</span><div class="mono">${esc(j.dataset)}</div></div>
+        <span class="badge ${cls}"><span class="dot ${cls} ${j.status === 'running' ? 'pulse' : ''}"></span>${esc(j.status)}</span>
+      </div>
+      ${ver.length ? `<div class="row sm-gap"><span class="mut">${esc(t('verif'))}:</span>${ver.map((v) => `<span class="rep ok">${esc(v)}</span>`).join('')}</div>` : ''}
+      ${j.error ? `<div class="banner err">${esc(j.error)}</div>` : ''}
+      <pre class="jlog" id="jlog">${esc((j.logs || []).join('\n') || '...')}</pre>`;
+    const pre = $('jlog');
+    if (pre) pre.scrollTop = pre.scrollHeight;
+  }
+
+  async function refreshDs() {
+    try {
+      st.ds = await api('/api/datasets');
+      banner('d-err', '');
+      const jobs = Array.isArray(st.ds.jobs) ? st.ds.jobs : [];
+      if (jobs.length) {
+        const cur = jobs.find((j) => j.id === st.jobId) || jobs.find((j) => j.status === 'running') || jobs[0];
+        st.job = cur;
+        st.jobId = cur.id;
+        if (cur.status === 'running') pollJob(cur.id);
+      }
+      renderDs();
+      renderJob();
+    } catch (e) { banner('d-err', e.message); }
+  }
+
+  async function runQuery() {
+    if (!st.tab) return;
+    const tb = tabOf(st.tab), sql = $('w-sql').value.trim();
+    tb.sql = $('w-sql').value;
+    tb.db = $('w-db').value;
+    if (!sql || tb.run) return;
+    tb.run = true;
+    renderTabs();
+    renderWb();
+    try {
+      const res = await api('/api/query', { method: 'POST', body: { target: st.tab, database: tb.db, sql } });
+      tb.res = res;
+      tb.hist.unshift({ sql, db: tb.db, ms: res.elapsed_ms ?? 0, ok: !!res.ok, host: res.hostname, ts: new Date().toTimeString().slice(0, 8) });
+      if (tb.hist.length > 10) tb.hist.length = 10;
+    } catch (e) {
+      tb.res = { ok: false, error: e.message, elapsed_ms: 0 };
+    } finally {
+      tb.run = false;
+      renderTabs();
+      renderWb();
+    }
+  }
+
+  async function inject(dataset) {
+    banner('d-err', '');
+    try {
+      const j = await api('/api/datasets/inject', { method: 'POST', body: { dataset } });
+      st.job = j;
+      st.jobId = j.id;
+      renderDs();
+      renderJob();
+      pollJob(j.id);
+    } catch (e) { banner('d-err', e.message); toast(e.message, 'err'); }
+  }
+
+  function pollJob(id) {
+    clearInterval(st.jpoll);
+    st.jpoll = setInterval(async () => {
+      try {
+        const j = await api(`/api/jobs/${encodeURIComponent(id)}`);
+        st.job = j;
+        renderJob();
+        if (j.status !== 'running') {
+          clearInterval(st.jpoll);
+          st.jpoll = null;
+          toast(`${j.dataset}: ${j.status}`, j.status === 'succeeded' ? 'ok' : 'err');
+          await Promise.all([refreshDs(), refreshStatus()]);
+        }
+      } catch (e) {
+        clearInterval(st.jpoll);
+        st.jpoll = null;
+        banner('d-err', e.message);
+      }
+    }, 1200);
+  }
+
+  onLangSync = () => {
+    $('w-pre').innerHTML = PRESETS.map(([k], i) => `<button type="button" class="btn sm" data-pre="${i}">${esc(t(k))}</button>`).join('');
+    renderTabs();
+    renderDbs();
+    renderWb();
+    renderDs();
+    renderJob();
+  };
+  onStatusSync = () => {
+    const changed = renderTabs();
+    renderDbs();
+    if (changed) renderWb();
+    renderDs();
+  };
+  onManualRefresh = refreshDs;
+
+  // Listen for cross-module open-sql requests from ops.js for active GR targets.
+  window.addEventListener('mdb:open-sql', (e) => {
+    const d = e.detail || {}, id = d.target || d.container;
+    if (!id) return;
+    const activeEnv = st.status && st.status.env;
+    if ((!d.env || d.env === activeEnv) && (!targets().length || targets().some((x) => x.id === id))) {
+      openSqlTab(id);
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-tab],[data-pre],[data-h],[data-inj],#d-ref,#w-run');
+    if (!el) return;
+    if (el.dataset.tab) { st.tab = el.dataset.tab; renderTabs(); renderDbs(); return renderWb(); }
+    if (el.dataset.pre && st.tab) {
+      const p = PRESETS[+el.dataset.pre];
+      if (p) { tabOf(st.tab).sql = p[1]; $('w-sql').value = p[1]; $('w-sql').focus(); }
+      return;
+    }
+    if (el.dataset.h && st.tab) {
+      const tb = tabOf(st.tab), h = tb.hist[+el.dataset.h];
+      if (h) { tb.sql = h.sql; tb.db = h.db || ''; renderDbs(); renderWb(); }
+      return;
+    }
+    if (el.dataset.inj && !el.disabled) return inject(el.dataset.inj);
+    if (el.id === 'd-ref') return refreshDs();
+    if (el.id === 'w-run') return runQuery();
+  });
+  $('w-sql').addEventListener('input', (e) => { if (st.tab) tabOf(st.tab).sql = e.target.value; });
+  $('w-sql').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); } });
+  $('w-db').addEventListener('change', (e) => { if (st.tab) tabOf(st.tab).db = e.target.value; });
 
   applyLang();
   refreshStatus();
