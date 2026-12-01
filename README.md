@@ -374,11 +374,9 @@ make test-go     # Run Go test suite across all 11 packages
 
 ## 🚀 Release Pipeline (GitHub Actions)
 
-Automated releases run from [`.github/workflows/release.yml`](.github/workflows/release.yml) on `v*.*.*` tag pushes or manual `workflow_dispatch`. Dry-run mode runs by default, and `publish=true` publishes the release.
+Automated releases run from [`.github/workflows/release.yml`](.github/workflows/release.yml) on `v*.*.*` tag pushes or manual `workflow_dispatch`. Dry-run mode runs by default, and `publish=true` publishes the GitHub Release.
 
-1. **Validate**: Checks `VERSION`, `Changelog`, and tags with [`scripts/release_notes.py`](scripts/release_notes.py), then runs Python `unittest`, `go test -race ./...`, and `tests/test_config.sh`.
-2. **Build & Package**: Cross-compiles `cmd/mdb` for 6 targets (`linux`/`darwin`/`windows` × `amd64`/`arm64`) with `-ldflags` version injection, packages lab `.tar.gz`/`.zip` bundles, and generates `SHA256SUMS.txt`.
-3. **Publish**: Extracts `Changelog` notes and publishes the GitHub Release with binaries and checksums. Pushes multi-arch Docker Hub images when secrets exist.
+Dedicated `.github/workflows/docker_publish.yml` builds and pushes multi-arch `linux/amd64` and `linux/arm64` Docker Hub images after release completion. Read the [Release Pipeline Reference](docs/03-reference/cli-and-scripts/release-pipeline-reference.md) for triggers, jobs, [`scripts/release_notes.py`](scripts/release_notes.py) flags, dual secrets, and downstream docs deployment.
 
 ## 📜 Project Governance & Living Registers
 

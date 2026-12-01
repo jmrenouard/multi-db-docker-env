@@ -96,7 +96,7 @@ nav:
     - 03-reference/index.md
     - Specs: [03-reference/architecture-specs/topology-and-port-matrix.md]
     - Configuration: [03-reference/configuration/environment-and-tls-matrix.md]
-    - CLI: [03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md, 03-reference/cli-and-scripts/webui-api-and-admin-reference.md]
+    - CLI: [03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md, 03-reference/cli-and-scripts/release-pipeline-reference.md, 03-reference/cli-and-scripts/webui-api-and-admin-reference.md]
     - Troubleshooting: [03-reference/troubleshooting-codes/error-and-alert-matrix.md]
     - Guides:
       - documentation/makefile.md

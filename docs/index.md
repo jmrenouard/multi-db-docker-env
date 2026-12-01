@@ -90,6 +90,7 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
     - [Topology and Port Matrix](03-reference/architecture-specs/topology-and-port-matrix.md)
     - [Environment and TLS PKI Matrix](03-reference/configuration/environment-and-tls-matrix.md)
     - [MDB CLI and Makefile Reference](03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md)
+    - [Release Pipeline Reference](03-reference/cli-and-scripts/release-pipeline-reference.md)
     - [Web UI API and Admin Reference](03-reference/cli-and-scripts/webui-api-and-admin-reference.md)
     - [Error and Alert Matrix](03-reference/troubleshooting-codes/error-and-alert-matrix.md)
 
