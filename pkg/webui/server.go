@@ -223,6 +223,7 @@ func (s *Server) directStatsURL() string {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/status", s.guardAPI(s.handleStatus))
+	mux.HandleFunc("/api/query", s.guardAPI(s.handleQuery))
 	mux.HandleFunc("/haproxy-stats", s.handleHAProxyHTML)
 	for _, reg := range []func(*Server, *http.ServeMux){adminRouteRegistrar, catalogRouteRegistrar, opsRouteRegistrar} {
 		if reg != nil {
