@@ -16,12 +16,12 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
 
 <div class="mdb-metrics">
   <div class="mdb-metric">
-    <span class="mdb-metric-value">31 Topologies</span>
-    <span class="mdb-metric-label">11 Standalone + 20 Active Clusters</span>
+    <span class="mdb-metric-value">32 Topologies</span>
+    <span class="mdb-metric-label">11 Standalone + 21 Active Clusters</span>
   </div>
   <div class="mdb-metric">
-    <span class="mdb-metric-value">20 HA Clusters</span>
-    <span class="mdb-metric-label">Galera, Patroni, InnoDB, MongoDB, CRDB, YB</span>
+    <span class="mdb-metric-value">21 HA Clusters</span>
+    <span class="mdb-metric-label">Galera, Patroni, InnoDB 8.4/9.7, MongoDB, CRDB, YB</span>
   </div>
   <div class="mdb-metric">
     <span class="mdb-metric-value">31/31 E2E Images</span>
@@ -65,15 +65,17 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
     - [1. Local Sandbox Setup](01-tutorials/01-local-sandbox-setup.md)
     - [2. First HA Failover Lab](01-tutorials/02-first-ha-failover-lab.md)
     - [3. PostgreSQL Multi-Master Lab](01-tutorials/03-postgres-multimaster-lab.md)
+    - [4. Web UI and MySQL 9.7 GR Lab](01-tutorials/04-webui-and-mysql97-gr-lab.md)
 
 -   :material-wrench-outline:{ .lg .middle } **2. How-To Guides (`02-how-to-guides/`)**
 
     ---
 
-    *Practical · Work* — Execute ASD-STE100 Issue 9 procedures for deployment, backup/restore, incident recovery, and TLS/TDE.
+    *Practical · Work* — Execute ASD-STE100 Issue 9 procedures for deployment, Web UI admin, backup/restore, incident recovery, and TLS/TDE.
 
     - [How-To Guides Index](02-how-to-guides/index.md)
     - [Deploy Standalone and Clusters](02-how-to-guides/deployment/deploy-standalone-and-clusters.md)
+    - [Administer Clusters with the Web UI](02-how-to-guides/operations/administer-clusters-with-webui.md)
     - [Back Up, Restore, and Switch Engines](02-how-to-guides/operations/backup-restore-and-switch-engines.md)
     - [Remediate Cluster Failover and Quorum](02-how-to-guides/incident-response/remediate-cluster-failover-and-quorum.md)
     - [Configure TLS PKI and TDE Boundaries](02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md)
@@ -82,24 +84,26 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
 
     ---
 
-    *Theoretical · Work* — Look up topology ports, `.env` and PKI files, `./mdb` CLI flags, and observed SQLSTATE errors.
+    *Theoretical · Work* — Look up topology ports, `.env` and PKI files, `./mdb` CLI and Web UI APIs, and observed errors.
 
     - [Reference Index](03-reference/index.md)
     - [Topology and Port Matrix](03-reference/architecture-specs/topology-and-port-matrix.md)
     - [Environment and TLS PKI Matrix](03-reference/configuration/environment-and-tls-matrix.md)
     - [MDB CLI and Makefile Reference](03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md)
+    - [Web UI API and Admin Reference](03-reference/cli-and-scripts/webui-api-and-admin-reference.md)
     - [Error and Alert Matrix](03-reference/troubleshooting-codes/error-and-alert-matrix.md)
 
 -   :material-lightbulb-outline:{ .lg .middle } **4. Explanation (`04-explanation/`)**
 
     ---
 
-    *Theoretical · Study* — Understand Traefik vs HAProxy routing, unified CLI and MkDocs ADRs, and durability boundaries.
+    *Theoretical · Study* — Understand Traefik vs HAProxy routing, unified CLI, Web UI, L7 GR checks, and durability boundaries.
 
     - [Explanation Index](04-explanation/index.md)
     - [Global Topology and Routing](04-explanation/architecture-overview/global-topology-and-routing.md)
     - [ADR-001: Unified `./mdb` CLI](04-explanation/design-decisions/adr-001-unified-mdb-cli.md)
     - [ADR-002: Diataxis and Versioned MkDocs](04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md)
+    - [ADR-003: Go Web UI and L7 GR Health Checks](04-explanation/design-decisions/adr-003-go-webui-and-gr-healthchecks.md)
     - [Quorum, Replication, and TLS](04-explanation/deep-dives/quorum-replication-and-tls.md)
 
 -   :material-translate:{ .lg .middle } **Bilingual EN / FR Guides**
