@@ -3,7 +3,7 @@
 ## Prérequis
 
 - Vérifiez le démon Docker et Docker Compose v2.
-- Libérez les ports cibles (`3306`, `5432`, `27017`).
+- Libérez les ports cibles (`3306`, `5432`, `27017`, `6446`, `6946`).
 
 ## Procédure
 
@@ -13,7 +13,7 @@
 ./mdb doctor
 ```
 
-2. Listez les profils actifs pour empêcher les conflits de ports.
+2. Listez les profils actifs pour bloquer les conflits de ports.
 
 ```bash
 ./mdb catalog --all
@@ -27,7 +27,7 @@
 ./mdb down mariadb114
 ```
 
-4. Démarrez soit le cluster Patroni (`docker-compose-patroni.yml`), soit le cluster Galera (`docker-compose-galera.yml`).
+4. Démarrez Patroni (`docker-compose-patroni.yml`) ou Galera (`docker-compose-galera.yml`).
 
 ```bash
 ./mdb up patroni
@@ -35,12 +35,19 @@
 make bootstrap-galera
 ```
 
+5. Démarrez le cluster MySQL 9.7 (`docker-compose-innodb97-cluster.yml`) avec ses certificats TLS.
+
+```bash
+./mdb up innodb97
+./mdb status innodb97
+```
+
 > [!CAUTION]
 > Arrêtez tous les services avant le nettoyage des volumes. La commande `make clean-data` supprime les répertoires de données locaux.
 
 ## Vérification
 
-Exécutez `./mdb status all` et `./mdb test patroni --suite`. Vérifiez le statut `healthy` de chaque conteneur.
+Exécutez `./mdb status all` et `./mdb test innodb97 --suite`. Vérifiez le statut sain de chaque conteneur.
 
 ## Retour arrière
 
