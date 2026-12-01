@@ -5,7 +5,7 @@
   <div id="cat-job" class="card cat-job" hidden>
     <div class="cat-job-hd">
       <div class="cat-row">
-        <span id="cat-job-badge" class="badge cyan">RUNNING</span>
+        <span id="cat-job-badge" class="badge cyan" data-tip="Current execution status of this asynchronous lifecycle or dataset job">RUNNING</span>
         <strong id="cat-job-title" class="cat-mono"></strong>
         <span id="cat-job-meta" class="cat-mut cat-num"></span>
       </div>
@@ -19,23 +19,23 @@
     <p class="help-desc" data-ct="helpCatalog">Manage all 32 database environments across 7 engines: start, stop (keep volumes), restart, delete (wipe volumes), test, or open per-node admin.</p>
 
     <div class="cat-kpis" aria-label="Catalog metrics">
-      <div class="card cat-kpi"><span class="cat-kicker" data-ct="kpiTotal">Total Solutions</span><strong id="cat-kpi-total" class="cat-val cat-num">--</strong></div>
-      <div class="card cat-kpi cat-kpi-live"><span class="cat-kicker" data-ct="kpiRunning">Running</span><strong id="cat-kpi-running" class="cat-val cat-num">--</strong></div>
-      <div class="card cat-kpi"><span class="cat-kicker" data-ct="kpiContainers">Active Containers</span><strong id="cat-kpi-ctrs" class="cat-val cat-num">--</strong></div>
-      <div class="card cat-kpi"><span class="cat-kicker" data-ct="kpiEngines">Engines</span><strong id="cat-kpi-engines" class="cat-val cat-num">--</strong></div>
+      <div class="card cat-kpi" data-tip="Total database environments defined in the mdb catalog across all 7 engines"><span class="cat-kicker" data-ct="kpiTotal">Total Solutions</span><strong id="cat-kpi-total" class="cat-val cat-num">--</strong></div>
+      <div class="card cat-kpi cat-kpi-live" data-tip="Catalog environments with at least one running Docker container"><span class="cat-kicker" data-ct="kpiRunning">Running</span><strong id="cat-kpi-running" class="cat-val cat-num">--</strong></div>
+      <div class="card cat-kpi" data-tip="Total Docker containers currently running across all catalog environments"><span class="cat-kicker" data-ct="kpiContainers">Active Containers</span><strong id="cat-kpi-ctrs" class="cat-val cat-num">--</strong></div>
+      <div class="card cat-kpi" data-tip="Distinct database engine families (MySQL, MariaDB, Percona, PostgreSQL, MongoDB, CockroachDB, YugabyteDB)"><span class="cat-kicker" data-ct="kpiEngines">Engines</span><strong id="cat-kpi-engines" class="cat-val cat-num">--</strong></div>
     </div>
 
     <div class="card cat-bar">
       <div id="cat-eng-pills" class="cat-pills" role="group" aria-label="Engine filter"></div>
       <div class="cat-bar-sub">
         <div id="cat-cat-pills" class="cat-pills" role="group" aria-label="Category filter">
-          <button type="button" class="cat-pill on" data-cat="all" data-ct="all">All</button>
-          <button type="button" class="cat-pill" data-cat="standalone" data-ct="standalone">Standalone</button>
-          <button type="button" class="cat-pill" data-cat="cluster" data-ct="cluster">Cluster</button>
+          <button type="button" class="cat-pill on" data-cat="all" data-ct="all" data-tip="Show both standalone and cluster topologies">All</button>
+          <button type="button" class="cat-pill" data-cat="standalone" data-ct="standalone" data-tip="Show single-node standalone database instances">Standalone</button>
+          <button type="button" class="cat-pill" data-cat="cluster" data-ct="cluster" data-tip="Show multi-node high-availability, replication, or distributed topologies">Cluster</button>
         </div>
         <div id="cat-st-pills" class="cat-pills" role="group" aria-label="Status filter">
-          <button type="button" class="cat-pill on" data-st="all" data-ct="all">All</button>
-          <button type="button" class="cat-pill" data-st="running" data-ct="runningOnly">Running Only</button>
+          <button type="button" class="cat-pill on" data-st="all" data-ct="all" data-tip="Show both running and stopped environments">All</button>
+          <button type="button" class="cat-pill" data-st="running" data-ct="runningOnly" data-tip="Show only environments with active running containers">Running Only</button>
         </div>
         <div class="cat-search-wrap">
           <input type="search" id="cat-search" class="inp cat-search" placeholder="Search ID, engine, port..." autocomplete="off" data-tip="Search by ID, engine, version, or port">
@@ -55,9 +55,9 @@
       <div class="cat-row">
         <button type="button" id="cat-ws-back" class="btn sm" data-ct="back" data-tip="Return to catalog">&larr; Catalog</button>
         <h2 id="cat-ws-id" class="cat-ws-title cat-mono"></h2>
-        <span id="cat-ws-eng" class="badge cyan"></span>
-        <span id="cat-ws-cat" class="badge mut"></span>
-        <span id="cat-ws-state" class="badge grn"></span>
+        <span id="cat-ws-eng" class="badge cyan" data-tip="Database engine and version tag for this solution"></span>
+        <span id="cat-ws-cat" class="badge mut" data-tip="Topology category: standalone (single node) or cluster (multi-node HA/replicated)"></span>
+        <span id="cat-ws-state" class="badge grn" data-tip="Live runtime state of this environment"></span>
       </div>
       <div class="cat-row">
         <span id="cat-ws-sw-box"></span>
@@ -94,7 +94,7 @@
           <div id="cat-q-presets" class="cat-pills"></div>
           <button type="button" id="cat-q-run" class="btn sm pri" data-tip="Run query (Ctrl+Enter)"><span data-ct="run">Run</span> <kbd class="cat-kbd">Ctrl+Enter</kbd></button>
         </div>
-        <textarea id="cat-q-sql" class="inp cat-sql" rows="4" spellcheck="false"></textarea>
+        <textarea id="cat-q-sql" class="inp cat-sql" rows="4" spellcheck="false" data-tip="Query buffer for the selected container (Ctrl+Enter to execute)"></textarea>
         <div id="cat-q-err" class="banner err" hidden></div>
         <div id="cat-q-meta" class="cat-qmeta cat-num"></div>
         <div id="cat-q-out" class="tbox cat-qout"></div>
