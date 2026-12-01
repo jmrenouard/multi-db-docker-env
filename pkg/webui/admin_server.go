@@ -1,0 +1,414 @@
+package webui
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func init() {
+	adminServerRouteRegistrar = (*Server).registerAdminServerRoutes
+}
+
+var (
+	reAdminUser = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,32}$`)
+	reAdminHost = regexp.MustCompile(`^[a-zA-Z0-9_.:%-]{1,64}$`)
+)
+
+// registerAdminServerRoutes mounts MySQL server admin endpoints onto mux.
+func (s *Server) registerAdminServerRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/processlist", s.guardAPI(s.handleAdminProcesslist))
+	mux.HandleFunc("/api/admin/kill", s.guardAPI(s.handleAdminKill))
+	mux.HandleFunc("/api/admin/schemas", s.guardAPI(dispatchGetPost(s.handleAdminSchemasList, s.handleAdminSchemasMutate)))
+	mux.HandleFunc("/api/admin/users", s.guardAPI(dispatchGetPost(s.handleAdminUsersList, s.handleAdminUsersMutate)))
+	mux.HandleFunc("/api/admin/variables", s.guardAPI(dispatchGetPost(s.handleAdminVariablesList, s.handleAdminVariablesSet)))
+}
+
+func dispatchGetPost(getFn, postFn http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			getFn(w, r)
+		} else if r.Method == http.MethodPost {
+			postFn(w, r)
+		} else {
+			writeAdminErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		}
+	}
+}
+
+// ProcessThread represents an active connection from performance_schema.processlist.
+type ProcessThread struct {
+	ID      int64  `json:"id"`
+	User    string `json:"user"`
+	Host    string `json:"host"`
+	DB      string `json:"db"`
+	Command string `json:"command"`
+	Time    int64  `json:"time"`
+	State   string `json:"state"`
+	Info    string `json:"info"`
+}
+
+// TableSummary holds table storage metrics from information_schema.TABLES.
+type TableSummary struct {
+	Name    string  `json:"name"`
+	Engine  string  `json:"engine"`
+	Rows    int64   `json:"rows"`
+	DataMB  float64 `json:"data_mb"`
+	IndexMB float64 `json:"index_mb"`
+}
+
+// SchemaSummary holds database metadata and its table summaries.
+type SchemaSummary struct {
+	Name       string         `json:"name"`
+	System     bool           `json:"system"`
+	Charset    string         `json:"charset"`
+	TableCount int            `json:"table_count"`
+	DataMB     float64        `json:"data_mb"`
+	IndexMB    float64        `json:"index_mb"`
+	Tables     []TableSummary `json:"tables"`
+}
+
+// MySQLUserInfo represents an account from mysql.user.
+type MySQLUserInfo struct {
+	User          string `json:"user"`
+	Host          string `json:"host"`
+	Plugin        string `json:"plugin"`
+	AccountLocked bool   `json:"account_locked"`
+	SSLType       string `json:"ssl_type"`
+	Protected     bool   `json:"protected"`
+}
+
+// VariableItem represents one global server variable.
+type VariableItem struct {
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+	Tunable bool   `json:"tunable"`
+}
+
+// TunableVarSpec defines an allowlisted runtime-modifiable global variable.
+type TunableVarSpec struct {
+	Name   string   `json:"name"`
+	Type   string   `json:"type"`
+	Values []string `json:"values,omitempty"`
+	Min    *int     `json:"min,omitempty"`
+	Max    *int     `json:"max,omitempty"`
+}
+
+func intPtr(v int) *int { return &v }
+
+var (
+	tunableVariables = []TunableVarSpec{
+		{"group_replication_consistency", "enum", []string{"EVENTUAL", "BEFORE_ON_PRIMARY_FAILOVER", "BEFORE", "AFTER", "BEFORE_AND_AFTER"}, nil, nil},
+		{"group_replication_flow_control_mode", "enum", []string{"QUOTA", "DISABLED"}, nil, nil},
+		{"group_replication_member_expel_timeout", "int", nil, intPtr(0), intPtr(3600)},
+		{"group_replication_autorejoin_tries", "int", nil, intPtr(0), intPtr(2016)},
+		{"group_replication_member_weight", "int", nil, intPtr(0), intPtr(100)},
+		{"max_connections", "int", nil, intPtr(10), intPtr(10000)},
+	}
+	rolePrivileges = map[string]string{
+		"readonly":  "SELECT",
+		"readwrite": "SELECT, INSERT, UPDATE, DELETE",
+		"admin":     "ALL PRIVILEGES",
+	}
+	systemSchemas = map[string]bool{
+		"mysql": true, "information_schema": true, "performance_schema": true, "sys": true,
+	}
+)
+
+func findTunableVar(name string) (TunableVarSpec, bool) {
+	if i := slices.IndexFunc(tunableVariables, func(v TunableVarSpec) bool { return v.Name == name }); i >= 0 {
+		return tunableVariables[i], true
+	}
+	return TunableVarSpec{}, false
+}
+
+func isSystemSchema(name string) bool { return systemSchemas[strings.ToLower(strings.TrimSpace(name))] }
+
+func isProtectedUser(user string) bool {
+	u := strings.ToLower(strings.TrimSpace(user))
+	return u == "root" || u == "repl_user" || strings.HasPrefix(u, "mysql.")
+}
+
+func validPassword(pwd string) bool {
+	return len(pwd) >= 4 && len(pwd) <= 128 && !strings.ContainsFunc(pwd, func(r rune) bool { return r < 0x20 || r == 0x7f })
+}
+
+func escapeMySQLString(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `'`, `''`)
+}
+
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
+func (s *Server) execOnTargetNode(w http.ResponseWriter, r *http.Request, target, sql string, payload map[string]any) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	s.execAdminMutation(w, ctx, target, sql, "", payload)
+}
+
+func (s *Server) handleAdminProcesslist(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	const q = "SELECT ID, IFNULL(USER,''), IFNULL(HOST,''), IFNULL(DB,''), IFNULL(COMMAND,''), IFNULL(TIME,0), IFNULL(STATE,''), IFNULL(LEFT(INFO,500),'') FROM performance_schema.processlist ORDER BY TIME DESC LIMIT 200;"
+	target, rows, ok := s.queryAdminTarget(w, r, q)
+	if !ok {
+		return
+	}
+	threads := make([]ProcessThread, 0, len(rows))
+	for _, row := range rows {
+		if len(row) < 5 {
+			continue
+		}
+		threads = append(threads, ProcessThread{
+			parseInt64Val(colAt(row, 0)), colAt(row, 1), colAt(row, 2), colAt(row, 3),
+			colAt(row, 4), parseInt64Val(colAt(row, 5)), colAt(row, 6), colAt(row, 7),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"target": target, "threads": threads})
+}
+
+func (s *Server) handleAdminKill(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Target   string `json:"target"`
+		ThreadID int64  `json:"thread_id"`
+		Mode     string `json:"mode"`
+	}
+	if !decodeAdminJSON(w, r, &req) {
+		return
+	}
+	node, ok := s.resolveAdminNode(w, req.Target, true)
+	if !ok {
+		return
+	}
+	if req.ThreadID <= 0 {
+		badReq(w, "thread_id must be a positive integer")
+		return
+	}
+	verb, ok := map[string]string{"query": "KILL QUERY", "connection": "KILL CONNECTION"}[req.Mode]
+	if !ok {
+		badReq(w, "mode must be query or connection")
+		return
+	}
+	s.execOnTargetNode(w, r, node.ID, fmt.Sprintf("%s %d;", verb, req.ThreadID), map[string]any{
+		"ok": true, "target": node.ID, "thread_id": req.ThreadID, "mode": req.Mode,
+		"message": fmt.Sprintf("executed %s %d on %s", verb, req.ThreadID, node.ID),
+	})
+}
+
+func (s *Server) handleAdminSchemasList(w http.ResponseWriter, r *http.Request) {
+	const q = "SELECT s.SCHEMA_NAME,IFNULL(s.DEFAULT_CHARACTER_SET_NAME,''),IFNULL(t.TABLE_NAME,''),IFNULL(t.ENGINE,''),IFNULL(t.TABLE_ROWS,0),ROUND(IFNULL(t.DATA_LENGTH,0)/1048576,2),ROUND(IFNULL(t.INDEX_LENGTH,0)/1048576,2) FROM information_schema.SCHEMATA s LEFT JOIN information_schema.TABLES t ON s.SCHEMA_NAME=t.TABLE_SCHEMA ORDER BY s.SCHEMA_NAME,t.TABLE_NAME;"
+	target, rows, ok := s.queryAdminTarget(w, r, q)
+	if !ok {
+		return
+	}
+	schemas := make([]SchemaSummary, 0)
+	idx := make(map[string]int)
+	for _, row := range rows {
+		name := colAt(row, 0)
+		if name == "" {
+			continue
+		}
+		pos, exists := idx[name]
+		if !exists {
+			pos = len(schemas)
+			idx[name] = pos
+			schemas = append(schemas, SchemaSummary{Name: name, System: isSystemSchema(name), Charset: colAt(row, 1), Tables: make([]TableSummary, 0)})
+		}
+		if tbl := colAt(row, 2); tbl != "" {
+			d, _ := strconv.ParseFloat(strings.TrimSpace(colAt(row, 5)), 64)
+			i, _ := strconv.ParseFloat(strings.TrimSpace(colAt(row, 6)), 64)
+			sc := &schemas[pos]
+			sc.Tables = append(sc.Tables, TableSummary{tbl, colAt(row, 3), parseInt64Val(colAt(row, 4)), round2(d), round2(i)})
+			sc.TableCount++
+			sc.DataMB, sc.IndexMB = round2(sc.DataMB+d), round2(sc.IndexMB+i)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"target": target, "schemas": schemas})
+}
+
+func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action  string `json:"action"`
+		Name    string `json:"name"`
+		Confirm bool   `json:"confirm"`
+	}
+	if !decodeAdminJSON(w, r, &req) {
+		return
+	}
+	if !validDBName.MatchString(req.Name) {
+		badReq(w, "invalid schema name")
+		return
+	}
+	if isSystemSchema(req.Name) {
+		writeAdminErr(w, http.StatusForbidden, "system schema cannot be modified or dropped")
+		return
+	}
+	if req.Action != "create" && req.Action != "drop" {
+		badReq(w, "action must be create or drop")
+		return
+	}
+	if req.Action == "drop" && !req.Confirm {
+		badReq(w, "confirmation required")
+		return
+	}
+	verb := "CREATE"
+	if req.Action == "drop" {
+		verb = "DROP"
+	}
+	sql := fmt.Sprintf("%s DATABASE `%s`;", verb, req.Name)
+	s.execOnControlNode(w, r, 15*time.Second, sql, "", func(t string) map[string]any {
+		return map[string]any{"ok": true, "action": req.Action, "name": req.Name, "target": t, "message": fmt.Sprintf("schema %s: %s succeeded on %s", req.Name, req.Action, t)}
+	})
+}
+
+func (s *Server) handleAdminUsersList(w http.ResponseWriter, r *http.Request) {
+	target, rows, ok := s.queryAdminTarget(w, r, "SELECT user, host, IFNULL(plugin,''), IFNULL(account_locked,'N'), IFNULL(ssl_type,'') FROM mysql.user ORDER BY user, host;")
+	if !ok {
+		return
+	}
+	users := make([]MySQLUserInfo, 0, len(rows))
+	for _, row := range rows {
+		if len(row) < 2 {
+			continue
+		}
+		users = append(users, MySQLUserInfo{colAt(row, 0), colAt(row, 1), colAt(row, 2), parseBoolVal(colAt(row, 3)), colAt(row, 4), isProtectedUser(colAt(row, 0))})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"target": target, "users": users})
+}
+
+func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action   string `json:"action"`
+		User     string `json:"user"`
+		Host     string `json:"host"`
+		Password string `json:"password"`
+		Role     string `json:"role"`
+		Schema   string `json:"schema"`
+		Confirm  bool   `json:"confirm"`
+	}
+	if !decodeAdminJSON(w, r, &req) {
+		return
+	}
+	if req.Host == "" {
+		req.Host = "%"
+	}
+	if !reAdminUser.MatchString(req.User) || !reAdminHost.MatchString(req.Host) {
+		badReq(w, "invalid username or host")
+		return
+	}
+	if isProtectedUser(req.User) {
+		writeAdminErr(w, http.StatusForbidden, "system account is protected")
+		return
+	}
+	var sql string
+	switch req.Action {
+	case "create":
+		if !validPassword(req.Password) {
+			badReq(w, "password must be 4-128 printable characters")
+			return
+		}
+		privs, ok := rolePrivileges[req.Role]
+		if !ok {
+			badReq(w, "role must be readonly, readwrite, or admin")
+			return
+		}
+		schema, scope := strings.TrimSpace(req.Schema), "*.*"
+		if schema != "" && schema != "*" {
+			if !validDBName.MatchString(schema) {
+				badReq(w, "invalid schema")
+				return
+			}
+			if isSystemSchema(schema) && req.Role != "readonly" {
+				writeAdminErr(w, http.StatusForbidden, "only readonly role allowed on system schemas")
+				return
+			}
+			scope = fmt.Sprintf("`%s`.*", schema)
+		}
+		sql = fmt.Sprintf("CREATE USER '%s'@'%s' IDENTIFIED BY '%s';\nGRANT %s ON %s TO '%s'@'%s';",
+			req.User, req.Host, escapeMySQLString(req.Password), privs, scope, req.User, req.Host)
+	case "lock", "unlock":
+		sql = fmt.Sprintf("ALTER USER '%s'@'%s' ACCOUNT %s;", req.User, req.Host, strings.ToUpper(req.Action))
+	case "drop":
+		if !req.Confirm {
+			badReq(w, "confirmation required")
+			return
+		}
+		sql = fmt.Sprintf("DROP USER '%s'@'%s';", req.User, req.Host)
+	default:
+		badReq(w, "unsupported action")
+		return
+	}
+	s.execOnControlNode(w, r, 15*time.Second, sql, req.Password, func(t string) map[string]any {
+		return map[string]any{"ok": true, "action": req.Action, "user": req.User, "host": req.Host, "target": t, "message": fmt.Sprintf("user %s@%s %s succeeded", req.User, req.Host, req.Action)}
+	})
+}
+
+func (s *Server) handleAdminVariablesList(w http.ResponseWriter, r *http.Request) {
+	prefix := strings.TrimSpace(r.URL.Query().Get("prefix"))
+	sql := "SHOW GLOBAL VARIABLES;"
+	if prefix != "" && prefix != "all" {
+		if !validDBName.MatchString(prefix) {
+			badReq(w, "invalid prefix")
+			return
+		}
+		sql = fmt.Sprintf("SHOW GLOBAL VARIABLES LIKE '%s%%';", strings.ReplaceAll(prefix, "_", `\_`))
+	}
+	target, rows, ok := s.queryAdminTarget(w, r, sql)
+	if !ok {
+		return
+	}
+	vars := make([]VariableItem, 0, len(rows))
+	for _, row := range rows {
+		if name := colAt(row, 0); name != "" {
+			_, tunable := findTunableVar(name)
+			vars = append(vars, VariableItem{name, colAt(row, 1), tunable})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"target": target, "prefix": prefix, "variables": vars, "allowlist": tunableVariables})
+}
+
+func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Target string `json:"target"`
+		Name   string `json:"name"`
+		Value  string `json:"value"`
+	}
+	if !decodeAdminJSON(w, r, &req) {
+		return
+	}
+	node, ok := s.resolveAdminNode(w, req.Target, true)
+	if !ok {
+		return
+	}
+	spec, ok := findTunableVar(req.Name)
+	if !ok {
+		badReq(w, "variable not allowlisted")
+		return
+	}
+	var sql, normalized string
+	if spec.Type == "enum" {
+		val := strings.ToUpper(strings.TrimSpace(req.Value))
+		if !slices.Contains(spec.Values, val) {
+			badReq(w, "invalid value for "+spec.Name)
+			return
+		}
+		normalized, sql = val, fmt.Sprintf("SET GLOBAL %s = '%s';", spec.Name, val)
+	} else {
+		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
+		if err != nil || n < *spec.Min || n > *spec.Max {
+			badReq(w, fmt.Sprintf("%s must be %d..%d", spec.Name, *spec.Min, *spec.Max))
+			return
+		}
+		normalized, sql = strconv.Itoa(n), fmt.Sprintf("SET GLOBAL %s = %d;", spec.Name, n)
+	}
+	s.execOnTargetNode(w, r, node.ID, sql, map[string]any{"ok": true, "target": node.ID, "name": spec.Name, "value": normalized})
+}
