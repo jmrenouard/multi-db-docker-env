@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -213,5 +214,95 @@ func TestOpsBackupCreateAllEnginesAndRedaction(t *testing.T) {
 	_ = json.Unmarshal(opsDoReq(t, h, http.MethodPost, "/api/ops/backups/create", map[string]any{"env": "innodb"}).Body.Bytes(), &fc)
 	if f := opsWaitJob(t, h, fc.ID); f.Status != "failed" || strings.Contains(f.Error, "secret-lab-password") || !strings.Contains(f.Error, "[REDACTED]") {
 		t.Fatalf("expected redacted failure, got %+v", f)
+	}
+}
+
+func TestOpsBackupRestorePrimaryGzipAndGuards(t *testing.T) {
+	psOut := "mysql_node1\tmysql:8.4\tUp\t\tmysql_node1\tdocker-compose-innodb-cluster.yml\n" +
+		"mysql_node2\tmysql:8.4\tUp\t\tmysql_node2\tdocker-compose-innodb-cluster.yml\n" +
+		"galera_01\tmariadb:11.8\tUp\t\tgalera_01\tdocker-compose-galera.yml\n" +
+		"mongo1\tmongo:7.0\tUp\t\tmongo1\tdocker-compose-mongo-rs.yml"
+	srv := newOpsTestServer(t, &opsMockRunner{fn: func(_ context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
+		if name == "docker" && len(args) > 0 && args[0] == "ps" {
+			return []byte(psOut), nil, 0, nil
+		}
+		joined := strings.Join(args, " ")
+		if strings.Contains(string(stdin), "@@read_only") {
+			if strings.Contains(joined, "mysql_node2") {
+				return []byte("@@read_only\n0\n"), nil, 0, nil
+			}
+			return []byte("@@read_only\n1\n"), nil, 0, nil
+		}
+		return nil, nil, 0, nil
+	}})
+	origStream := opsStreamExec
+	t.Cleanup(func() { opsStreamExec = origStream })
+
+	if err := os.MkdirAll(opsBackupDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(opsBackupDir, "innodb_20261201_140000.sql"), []byte("CREATE TABLE t(id INT);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(opsBackupDir, "mongo_20261201_140000.archive"), []byte("bson-archive"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var gzBuf bytes.Buffer
+	gw := gzip.NewWriter(&gzBuf)
+	_, _ = gw.Write([]byte("SELECT 42;\n"))
+	_ = gw.Close()
+	if err := os.WriteFile(filepath.Join(opsBackupDir, "galera_20261201_140000.sql.gz"), gzBuf.Bytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotCmd, gotStdin string
+	opsStreamExec = func(_ context.Context, stdin io.Reader, stdout io.Writer, _ string, args ...string) ([]byte, int, error) {
+		gotCmd = strings.Join(args, " ")
+		if strings.Contains(gotCmd, " mariadb ") {
+			return []byte("mariadb: not found"), 127, errors.New("exit 127")
+		}
+		b, _ := io.ReadAll(stdin)
+		gotStdin = string(b)
+		_, _ = io.WriteString(stdout, "OK\n")
+		return nil, 0, nil
+	}
+	h := srv.Handler()
+
+	// Guard checks: missing confirm, traversal, missing file, archive/engine mismatch.
+	for _, tc := range []struct {
+		body map[string]any
+		code int
+	}{
+		{map[string]any{"env": "innodb", "filename": "innodb_20261201_140000.sql"}, 400},
+		{map[string]any{"env": "innodb", "filename": "../x.sql", "confirm": true}, 400},
+		{map[string]any{"env": "innodb", "filename": "missing_20261201_140000.sql", "confirm": true}, 404},
+		{map[string]any{"env": "innodb", "filename": "mongo_20261201_140000.archive", "confirm": true}, 400},
+		{map[string]any{"env": "mongo", "filename": "innodb_20261201_140000.sql", "confirm": true}, 400},
+	} {
+		if rec := opsDoReq(t, h, http.MethodPost, "/api/ops/backups/restore", tc.body); rec.Code != tc.code {
+			t.Fatalf("guard %v: want %d got %d", tc.body, tc.code, rec.Code)
+		}
+	}
+
+	// InnoDB restore routes to live primary mysql_node2.
+	rec := opsDoReq(t, h, http.MethodPost, "/api/ops/backups/restore", map[string]any{"env": "innodb", "filename": "innodb_20261201_140000.sql", "confirm": true})
+	var j OpsJob
+	_ = json.Unmarshal(rec.Body.Bytes(), &j)
+	if done := opsWaitJob(t, h, j.ID); done.Status != "succeeded" || done.Container != "mysql_node2" || !strings.Contains(gotStdin, "CREATE TABLE t") {
+		t.Fatalf("innodb restore failed: job=%+v stdin=%q", done, gotStdin)
+	}
+
+	// Gzipped SQL restore decompresses cleanly and falls back from mariadb to mysql.
+	rec = opsDoReq(t, h, http.MethodPost, "/api/ops/backups/restore", map[string]any{"env": "galera", "filename": "galera_20261201_140000.sql.gz", "confirm": true})
+	_ = json.Unmarshal(rec.Body.Bytes(), &j)
+	if done := opsWaitJob(t, h, j.ID); done.Status != "succeeded" || !strings.Contains(gotCmd, "mysql -uroot") || gotStdin != "SELECT 42;\n" {
+		t.Fatalf("gzip restore failed: job=%+v cmd=%q stdin=%q", done, gotCmd, gotStdin)
+	}
+
+	// MongoDB restore pipes .archive into mongorestore --archive --drop.
+	rec = opsDoReq(t, h, http.MethodPost, "/api/ops/backups/restore", map[string]any{"env": "mongo", "filename": "mongo_20261201_140000.archive", "confirm": true})
+	_ = json.Unmarshal(rec.Body.Bytes(), &j)
+	if done := opsWaitJob(t, h, j.ID); done.Status != "succeeded" || !strings.Contains(gotCmd, "mongorestore") || gotStdin != "bson-archive" {
+		t.Fatalf("mongo restore failed: job=%+v cmd=%q stdin=%q", done, gotCmd, gotStdin)
 	}
 }

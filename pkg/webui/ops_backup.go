@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -93,6 +94,7 @@ func opsDecode(w http.ResponseWriter, r *http.Request, dst any) bool {
 func (s *Server) registerOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/backups", s.guardAPI(s.handleOpsBackups))
 	mux.HandleFunc("/api/ops/backups/create", s.guardAPI(s.handleOpsBackupCreate))
+	mux.HandleFunc("/api/ops/backups/restore", s.guardAPI(s.handleOpsBackupRestore))
 	mux.HandleFunc("/api/ops/backups/delete", s.guardAPI(s.handleOpsBackupDeletePost))
 	mux.HandleFunc("/api/ops/backups/", s.guardAPI(s.handleOpsBackupByName))
 	mux.HandleFunc("/api/ops/jobs", s.guardAPI(s.handleOpsJobs))
@@ -572,4 +574,181 @@ func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db,
 	cleanTmp = false
 	store.log(jobID, fmt.Sprintf("Backup completed (%d bytes): %s", sz, filename))
 	store.finish(jobID, 0, sz, "")
+}
+
+func (st *opsJobStore) hasRunningRestore(env string) bool {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	for _, j := range st.jobs {
+		if j.Kind == "restore" && j.Env == env && j.Status == "running" {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) opsPickRestoreTarget(ctx context.Context, env catalog.Environment) (string, error) {
+	pods := s.opsEnvPods(ctx, env)
+	if len(pods) == 0 {
+		return "", fmt.Errorf("environment %s is not running", env.ID)
+	}
+	if env.ID == "repli" {
+		for _, p := range pods {
+			if p.Service == "mariadb_01" || strings.Contains(p.Name, "mariadb_01") {
+				return p.Name, nil
+			}
+		}
+	}
+	if env.ID == "innodb" || env.ID == "innodb97" {
+		for _, p := range pods {
+			if out, _, code, err := s.runMySQLStdin(ctx, p.Name, "127.0.0.1", 3306, "", "SELECT @@read_only;\n", "", false); err == nil && code == 0 {
+				if ls := splitNonEmptyLines(string(out)); len(ls) > 0 && strings.TrimSpace(ls[len(ls)-1]) == "0" {
+					return p.Name, nil
+				}
+			}
+		}
+	}
+	if env.ID == "patroni" {
+		for _, p := range pods {
+			if out, _, code, err := s.cfg.Runner.Run(ctx, []byte("SELECT pg_is_in_recovery();\n"), "docker", "exec", "-i", "-e", "PGPASSWORD="+s.cfg.Password, p.Name, "psql", "-U", "postgres", "-At"); err == nil && code == 0 && strings.TrimSpace(string(out)) == "f" {
+				return p.Name, nil
+			}
+		}
+	}
+	return s.opsPickTarget(ctx, env)
+}
+
+func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Env      string `json:"env"`
+		Filename string `json:"filename"`
+		Database string `json:"database"`
+		Confirm  bool   `json:"confirm"`
+	}
+	if !opsDecode(w, r, &req) {
+		return
+	}
+	if !req.Confirm {
+		opsErr(w, http.StatusBadRequest, "restore requires confirm:true")
+		return
+	}
+	env, ok := opsLookupEnv(req.Env)
+	if !ok {
+		opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
+		return
+	}
+	db := strings.TrimSpace(req.Database)
+	if db != "" && !opsValidDBRe.MatchString(db) {
+		opsErr(w, http.StatusBadRequest, "invalid database name")
+		return
+	}
+	fullPath, err := opsValidateFilename(req.Filename)
+	if err != nil {
+		opsErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if fi, err := os.Lstat(fullPath); err != nil || !fi.Mode().IsRegular() {
+		opsErr(w, http.StatusNotFound, "backup file not found")
+		return
+	}
+	if (env.Engine == "mongodb") != strings.HasSuffix(strings.ToLower(req.Filename), ".archive") {
+		opsErr(w, http.StatusBadRequest, "backup archive format does not match target engine")
+		return
+	}
+	if s.opsJobs().hasRunningRestore(env.ID) {
+		opsErr(w, http.StatusConflict, "restore already running for "+env.ID)
+		return
+	}
+	ctr, err := s.opsPickRestoreTarget(r.Context(), env)
+	if err != nil {
+		opsErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	job := s.opsJobs().create("restore", env.ID, env.Engine, db, req.Filename, ctr)
+	go s.runOpsRestoreJob(job.ID, env, ctr, db, req.Filename, fullPath)
+	writeJSON(w, http.StatusAccepted, job)
+}
+
+func (s *Server) opsBuildRestoreCmd(env catalog.Environment, ctr, db string, fallback bool) []string {
+	switch env.Engine {
+	case "mysql", "percona", "mariadb":
+		bin := "mysql"
+		if env.Engine == "mariadb" && !fallback {
+			bin = "mariadb"
+		}
+		a := []string{"exec", "-i", "-e", "MYSQL_PWD=" + s.cfg.Password, ctr, bin, "-uroot"}
+		if db != "" {
+			return append(a, db)
+		}
+		return a
+	case "postgres":
+		a := []string{"exec", "-i", "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1"}
+		if db != "" {
+			return append(a, "-d", db)
+		}
+		return a
+	case "mongodb":
+		return []string{"exec", "-i", ctr, "mongorestore", "--tls", "--tlsAllowInvalidCertificates", "--tlsCertificateKeyFile", "/etc/ssl/mongo/mongodb.pem", "--archive", "--drop"}
+	case "yugabytedb":
+		target := db
+		if target == "" {
+			target = "labdb"
+		}
+		return []string{"exec", "-i", ctr, "/home/yugabyte/bin/ysqlsh", "-h", strings.ReplaceAll(ctr, "_", "-"), "-p", "5433", "-U", "yugabyte", "-d", target}
+	case "cockroachdb":
+		return []string{"exec", "-i", ctr, "/cockroach/cockroach", "sql", "--insecure", "--host=" + ctr + ":26257"}
+	}
+	return nil
+}
+
+func opsOpenRestoreReader(fullPath string) (io.Reader, func(), error) {
+	f, err := os.Open(fullPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if strings.HasSuffix(strings.ToLower(fullPath), ".gz") {
+		gz, err := gzip.NewReader(f)
+		if err != nil {
+			_ = f.Close()
+			return nil, nil, err
+		}
+		return gz, func() { _ = gz.Close(); _ = f.Close() }, nil
+	}
+	return f, func() { _ = f.Close() }, nil
+}
+
+func (s *Server) runOpsRestoreJob(jobID string, env catalog.Environment, ctr, db, filename, fullPath string) {
+	store := s.opsJobs()
+	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, opsJobTimeout)
+	defer cancel()
+	store.log(jobID, fmt.Sprintf("Starting %s restore of %s into %s (%s)", env.Engine, filename, env.ID, ctr))
+	runOnce := func(fallback bool) ([]byte, []byte, int, error) {
+		rd, closeFn, err := opsOpenRestoreReader(fullPath)
+		if err != nil {
+			return nil, nil, 1, err
+		}
+		defer closeFn()
+		outBuf := &limitedBuffer{limit: 64 << 10}
+		se, code, err := opsStreamExec(ctx, rd, outBuf, "docker", s.opsBuildRestoreCmd(env, ctr, db, fallback)...)
+		return outBuf.buf.Bytes(), se, code, err
+	}
+	out, se, code, err := runOnce(false)
+	if (err != nil || code != 0) && opsNeedMariaFallback(env.Engine, code, se) {
+		store.log(jobID, "mariadb client unavailable; retrying with mysql")
+		out, se, code, err = runOnce(true)
+	}
+	for _, line := range splitNonEmptyLines(s.redact(string(out))) {
+		store.log(jobID, line)
+	}
+	if err != nil || code != 0 {
+		msg := s.redact(errMsg(se, err))
+		store.log(jobID, "Restore failed: "+msg)
+		store.finish(jobID, max(code, 1), 0, msg)
+		return
+	}
+	store.log(jobID, fmt.Sprintf("Restore completed successfully on %s", ctr))
+	store.finish(jobID, 0, 0, "")
 }
