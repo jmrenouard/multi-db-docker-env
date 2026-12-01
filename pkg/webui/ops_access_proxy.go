@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -142,6 +143,7 @@ var opsClusterSpecs = map[string]opsTopoSpec{
 }
 
 func (s *Server) registerOpsAccessProxyRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/ops/access", s.guardAPI(s.handleOpsAccess))
 	if opsProxyRegistrar != nil {
 		opsProxyRegistrar(s, mux)
 	}
@@ -206,4 +208,191 @@ func opsSpecForEnv(env catalog.Environment) opsTopoSpec {
 		},
 		pods: []opsPodDef{{env.Container, "STANDALONE", 0, port}},
 	}
+}
+
+func opsClientStrings(env catalog.Environment, hostPort, intPort int, ctr, execCtr string, isPod, tls bool, ca string) (string, string, string) {
+	db := env.DefaultDB
+	if db == "" {
+		db = "postgres"
+	}
+	var cli, dsn, dex string
+	switch env.Engine {
+	case "mysql", "percona", "mariadb":
+		bin := "mysql"
+		if env.Engine == "mariadb" {
+			bin = "mariadb"
+		}
+		if hostPort > 0 {
+			cli = fmt.Sprintf(`%s -h 127.0.0.1 -P %d -u root -p"$DB_ROOT_PASSWORD"`, bin, hostPort)
+			if tls && ca != "" {
+				cli += " --ssl-ca=" + ca
+			}
+			dsn = fmt.Sprintf("%s://root:$DB_ROOT_PASSWORD@127.0.0.1:%d/", bin, hostPort)
+		}
+		if isPod {
+			dex = fmt.Sprintf(`docker exec -it -e MYSQL_PWD="$DB_ROOT_PASSWORD" %s %s -uroot`, ctr, bin)
+		} else {
+			dex = fmt.Sprintf(`docker exec -it -e MYSQL_PWD="$DB_ROOT_PASSWORD" %s %s -h %s -P %d -uroot`, execCtr, bin, ctr, intPort)
+		}
+	case "postgres":
+		if hostPort > 0 {
+			pfx, q := `PGPASSWORD="$DB_ROOT_PASSWORD" `, ""
+			if tls && ca != "" {
+				pfx += fmt.Sprintf("PGSSLMODE=verify-ca PGSSLROOTCERT=%s ", ca)
+				q = "?sslmode=verify-ca&sslrootcert=" + ca
+			}
+			cli = fmt.Sprintf("%spsql -h 127.0.0.1 -p %d -U postgres -d %s", pfx, hostPort, db)
+			dsn = fmt.Sprintf("postgresql://postgres:$DB_ROOT_PASSWORD@127.0.0.1:%d/%s%s", hostPort, db, q)
+		}
+		if isPod {
+			dex = fmt.Sprintf(`docker exec -it -e PGPASSWORD="$DB_ROOT_PASSWORD" %s psql -U postgres -d %s`, ctr, db)
+		} else if ctr == "pgpool" {
+			dex = `docker exec -it -e PGPASSWORD="$DB_ROOT_PASSWORD" pgpool psql -h 127.0.0.1 -p 9999 -U postgres`
+		} else {
+			dex = fmt.Sprintf(`docker exec -it -e PGPASSWORD="$DB_ROOT_PASSWORD" %s psql -h %s -p %d -U postgres -d %s`, execCtr, ctr, intPort, db)
+		}
+	case "mongodb":
+		extra := ""
+		if isPod {
+			extra = "&directConnection=true"
+		}
+		if hostPort > 0 {
+			dsn = fmt.Sprintf("mongodb://127.0.0.1:%d/?tls=true&tlsCAFile=%s%s", hostPort, ca, extra)
+			cli = fmt.Sprintf(`mongosh "%s&tlsAllowInvalidCertificates=true"`, dsn)
+		}
+		if isPod {
+			dex = fmt.Sprintf("docker exec -it %s mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem", ctr)
+		} else {
+			dex = fmt.Sprintf(`docker exec -it %s mongosh "mongodb://%s:%d/?tls=true" --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem`, execCtr, ctr, intPort)
+		}
+	case "cockroachdb":
+		if hostPort > 0 {
+			cli = fmt.Sprintf("cockroach sql --insecure --host=127.0.0.1:%d", hostPort)
+			dsn = fmt.Sprintf("postgresql://root@127.0.0.1:%d/defaultdb?sslmode=disable", hostPort)
+		}
+		dex = fmt.Sprintf("docker exec -it %s /cockroach/cockroach sql --insecure --host=%s:%d", execCtr, ctr, intPort)
+	case "yugabytedb":
+		if hostPort > 0 {
+			cli = fmt.Sprintf("psql -h 127.0.0.1 -p %d -U yugabyte -d labdb", hostPort)
+			dsn = fmt.Sprintf("postgresql://yugabyte@127.0.0.1:%d/labdb", hostPort)
+		}
+		dex = fmt.Sprintf("docker exec -it %s /home/yugabyte/bin/ysqlsh -h %s -p %d -U yugabyte -d labdb", execCtr, strings.ReplaceAll(ctr, "_", "-"), intPort)
+	}
+	return cli, dsn, dex
+}
+
+func opsBuildEnvAccess(env catalog.Environment, live []opsLiveCtr) OpsEnvAccess {
+	spec := opsSpecForEnv(env)
+	ca := ""
+	if len(env.RequiredCerts) > 0 {
+		ca = env.RequiredCerts[0]
+	}
+	execCtr := env.Container
+	if len(spec.pods) > 0 {
+		execCtr = spec.pods[0].ctr
+	}
+	pods := make([]OpsPodEndpoint, 0, len(spec.pods))
+	anyRun := false
+	for _, pd := range spec.pods {
+		ctrName, hp, running := pd.ctr, pd.hostPort, false
+		if lc, ok := opsFindLive(live, pd.ctr); ok {
+			ctrName, running, anyRun = lc.Name, true, true
+			if p := opsParsePublishedPorts(lc.Ports)[pd.intPort]; p > 0 {
+				hp = p
+			}
+			if execCtr == pd.ctr {
+				execCtr = lc.Name
+			}
+		}
+		cli, dsn, dex := opsClientStrings(env, hp, pd.intPort, ctrName, ctrName, true, spec.tls, ca)
+		pods = append(pods, OpsPodEndpoint{ctrName, pd.ctr, pd.role, "127.0.0.1", hp, pd.intPort, running, spec.tls, ca, cli, dsn, dex})
+	}
+	proxies := make([]OpsProxyEndpoint, 0, len(spec.proxies))
+	for _, px := range spec.proxies {
+		ctrName, hp, running := px.ctr, px.hostPort, false
+		if lc, ok := opsFindLive(live, px.ctr); ok {
+			ctrName, running = lc.Name, true
+			if p := opsParsePublishedPorts(lc.Ports)[px.intPort]; p > 0 {
+				hp = p
+			}
+			if env.Category == catalog.CategoryCluster {
+				anyRun = true
+			}
+		}
+		var cli, dsn, dex string
+		if px.role == "Stats" || px.role == "Dashboard" {
+			scheme := "http"
+			if px.tls {
+				scheme = "https"
+			}
+			dsn = fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, hp, px.statsURI)
+			cli = "curl -s " + dsn
+			if px.pType == "haproxy" {
+				dex = fmt.Sprintf(`printf "GET %s;csv HTTP/1.0\r\nHost: localhost\r\n\r\n" | docker exec -i %s socat - TCP:127.0.0.1:%d`, px.statsURI, ctrName, px.intPort)
+			} else {
+				dex = fmt.Sprintf("docker exec -i %s wget -qO- http://127.0.0.1:%d%s", ctrName, px.intPort, px.statsURI)
+			}
+		} else {
+			cli, dsn, dex = opsClientStrings(env, hp, px.intPort, ctrName, execCtr, false, px.tls, ca)
+		}
+		proxies = append(proxies, OpsProxyEndpoint{px.name, px.pType, px.role, "127.0.0.1", hp, ctrName, px.intPort, running, px.tls, ca, cli, dsn, dex})
+	}
+	return OpsEnvAccess{env.ID, env.Engine, env.Version, env.Description, anyRun, proxies, pods}
+}
+
+func (s *Server) handleOpsAccess(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	live := s.opsLiveContainers(r.Context())
+	allEnvs := opsCatalogEnvs()
+	avail := make([]OpsAvailEnv, 0, len(allEnvs))
+	runningList := []OpsEnvAccess{}
+	for _, e := range allEnvs {
+		acc := opsBuildEnvAccess(e, live)
+		avail = append(avail, OpsAvailEnv{e.ID, e.Engine, e.Version, e.Category, e.Description, acc.Running})
+		if acc.Running {
+			runningList = append(runningList, acc)
+		}
+	}
+
+	reqEnv := strings.TrimSpace(r.URL.Query().Get("env"))
+	var selected OpsEnvAccess
+	envsOut := runningList
+	if reqEnv != "" {
+		env, ok := opsLookupEnv(reqEnv)
+		if !ok {
+			opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
+			return
+		}
+		selected = opsBuildEnvAccess(env, live)
+		envsOut = []OpsEnvAccess{selected}
+	} else {
+		for _, acc := range runningList {
+			if acc.Env == s.profile.Env {
+				selected = acc
+				break
+			}
+		}
+		if selected.Env == "" && len(runningList) > 0 {
+			selected = runningList[0]
+		}
+		if selected.Env == "" {
+			if def, ok := opsLookupEnv(s.profile.Env); ok {
+				selected = opsBuildEnvAccess(def, live)
+			}
+		}
+	}
+	if selected.ProxyEndpoints == nil {
+		selected.ProxyEndpoints = []OpsProxyEndpoint{}
+	}
+	if selected.PodEndpoints == nil {
+		selected.PodEndpoints = []OpsPodEndpoint{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"env": selected.Env, "engine": selected.Engine, "version": selected.Version, "running": selected.Running,
+		"password_hint": opsPasswordHint, "wsl_hint": opsWSLHint,
+		"proxy_endpoints": selected.ProxyEndpoints, "pod_endpoints": selected.PodEndpoints,
+		"environments": envsOut, "available_envs": avail,
+	})
 }
