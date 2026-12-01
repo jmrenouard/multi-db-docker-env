@@ -1,0 +1,94 @@
+/* Cyber-Bento Infrastructure styles for All-Database Solutions Control Center */
+.cat-root, .cat-bar, .cat-pane, .cat-qbox, .cat-job { display: flex; flex-direction: column; gap: 12px; }
+.cat-root { gap: 16px; }
+.cat-row, .cat-pills, .cat-sol-meta, .cat-qmeta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.cat-pills { gap: 6px; }
+.cat-mono, .cat-sol-id, .cat-ntab, .cat-kv dd, .cat-sql, .cat-log, .cat-kbd { font-family: var(--mono); }
+.cat-num { font-variant-numeric: tabular-nums; }
+.cat-mut, .cat-sol-meta, .cat-qmeta { color: var(--mut); font-size: 12px; }
+.cat-kicker { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mut); }
+.cat-h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+.cat-root .help-desc { margin: 0; color: var(--mut); font-size: 13px; line-height: 1.5; text-wrap: pretty; }
+
+/* KPI strip with specular dark hairlines and crosshair marker */
+.cat-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cat-kpi {
+  position: relative; display: flex; flex-direction: column; gap: 6px; padding: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 20px -8px rgba(0, 0, 0, 0.35);
+}
+.cat-kpi::after { content: "+"; position: absolute; top: 8px; right: 12px; font: 11px var(--mono); color: var(--dim); }
+.cat-kpi-live { border-color: rgba(63, 185, 80, 0.35); }
+.cat-kpi-live .cat-val { color: var(--grn); }
+.cat-val { font-size: 28px; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
+
+/* Filter bar and tactile controls */
+.cat-bar, .cat-qbox, .cat-sol, .cat-node { padding: 16px; }
+.cat-bar-sub, .cat-job-hd, .cat-ws-hd, .cat-toolbar, .cat-qbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.cat-pill, .cat-ntab {
+  padding: 5px 11px; border-radius: 6px; border: 1px solid var(--bdr); background: var(--inset);
+  color: var(--mut); font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: border-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease);
+}
+.cat-pill:hover, .cat-ntab:hover { color: var(--fg); border-color: var(--cyan); }
+.cat-pill:active, .cat-ntab:active, .cat-tab:active { transform: scale(0.97); }
+.cat-pill.on { background: rgba(88, 166, 255, 0.14); border-color: var(--cyan); color: var(--cyan); }
+.cat-search-wrap { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; justify-content: flex-end; }
+.cat-search { min-width: 180px; max-width: 300px; width: 100%; }
+
+/* Solutions and nodes bento grids */
+.cat-grid, .cat-nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(308px, 1fr)); gap: 12px; }
+.cat-sol, .cat-node {
+  display: flex; flex-direction: column; gap: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); transition: border-color 160ms var(--ease);
+}
+.cat-sol:hover { border-color: rgba(88, 166, 255, 0.45); }
+.cat-sol.run { border-color: rgba(63, 185, 80, 0.4); }
+.cat-sol-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.cat-sol-id { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.cat-sol-desc { color: var(--mut); font-size: 12.5px; line-height: 1.45; margin: 0; }
+.cat-sol-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--bdr); }
+.cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.cat-dot.on { background: var(--grn); box-shadow: 0 0 8px rgba(63, 185, 80, 0.65); }
+.cat-dot.off { background: var(--dim); }
+.cat-confirm {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px;
+  border-radius: 6px; border: 1px solid rgba(248, 81, 73, 0.45); background: rgba(248, 81, 73, 0.1);
+}
+.cat-btn-warn { border-color: rgba(210, 153, 34, 0.5); color: var(--amb); }
+.cat-btn-warn:hover { border-color: var(--amb); }
+.cat-btn-err { border-color: rgba(248, 81, 73, 0.55); color: var(--red); }
+.cat-btn-err:hover { border-color: var(--red); }
+.cat-empty { text-align: center; padding: 32px 16px; color: var(--mut); }
+
+/* Job drawer, workspace tabs, and console */
+.cat-job, .cat-ws-hd { padding: 14px 16px; }
+.cat-job { border-color: rgba(88, 166, 255, 0.4); }
+.cat-log {
+  margin: 0; padding: 12px; border-radius: 8px; border: 1px solid var(--bdr); background: var(--inset);
+  color: var(--fg); font-size: 12px; line-height: 1.5; max-height: 200px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+}
+.cat-log-lg { max-height: 480px; min-height: 220px; }
+.cat-ws-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+.cat-tabs, .cat-ntabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--bdr); padding-bottom: 8px; }
+.cat-tab {
+  padding: 7px 14px; border-radius: 6px; border: 1px solid transparent; background: transparent;
+  color: var(--mut); font-size: 13px; font-weight: 500; cursor: pointer; transition: color 140ms var(--ease), background 140ms var(--ease);
+}
+.cat-tab:hover { color: var(--fg); background: var(--hover); }
+.cat-tab.on { color: var(--cyan); background: rgba(88, 166, 255, 0.12); border-color: rgba(88, 166, 255, 0.35); }
+.cat-pane[hidden] { display: none; }
+.cat-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12px; margin: 0; }
+.cat-kv dt { color: var(--mut); }
+.cat-kv dd { margin: 0; word-break: break-word; }
+.cat-ntab.on { background: rgba(63, 185, 80, 0.14); border-color: var(--grn); color: var(--grn); }
+.cat-dbinp { width: 148px; }
+.cat-sql { width: 100%; font-size: 13px; line-height: 1.5; resize: vertical; min-height: 92px; }
+.cat-kbd { font-size: 10px; padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.25); opacity: 0.85; }
+.cat-qout { max-height: 360px; overflow: auto; }
+.cat-toolbar, .cat-repl { padding: 12px 16px; font-size: 12.5px; }
+.cat-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+@media (max-width: 900px) { .cat-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat-split { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .cat-kpis, .cat-grid, .cat-nodes { grid-template-columns: 1fr; } .cat-search-wrap { justify-content: stretch; } .cat-search { max-width: none; } }
