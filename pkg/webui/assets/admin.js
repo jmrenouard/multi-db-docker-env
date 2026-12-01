@@ -547,7 +547,7 @@
         const frag = document.createDocumentFragment();
         for (const a of st.allow) frag.append(h('option', '', a.name, { value: a.name }));
         sel.replaceChildren(frag);
-        if (st.allow.some((a) => a.name === prev)) sel.value = prev;
+        sel.value = st.allow.some((a) => a.name === prev) ? prev : st.allow[0].name;
       }
       renderVars();
       renderTuneInput();
