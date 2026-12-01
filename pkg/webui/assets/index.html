@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/catalog.css">
+  <link rel="stylesheet" href="/ops.css">
+</head>
+<body>
+  <!-- Sticky Cyber-Bento header and 6-view navigation -->
+  <header class="top">
+    <div class="top-in">
+      <div class="row">
+        <span class="xhair" aria-hidden="true"></span>
+        <div>
+          <h1 data-i18n="title">{{.Title}}</h1>
+          <div class="row sm-gap">
+            <span id="env-pill" class="badge cyan">{{.Env}}</span>
+            <span id="ver-pill" class="badge mut">v{{.Version}}</span>
+            <span id="cl-pill" class="badge mut" aria-live="polite">--</span>
+          </div>
+        </div>
+      </div>
+      <nav class="nav" role="tablist" aria-label="Views">
+        <button type="button" class="nav-btn active" role="tab" aria-selected="true" data-view="overview" data-i18n="navOver" data-tip="Live HAProxy and cluster node telemetry">Overview</button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" data-view="workbench" data-i18n="navWb" data-tip="Run SQL per node or proxy endpoint">SQL Workbench</button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" data-view="datasets" data-i18n="navDs" data-tip="Load test_db datasets and verify replication">Test DBs</button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" data-view="admin" data-i18n="navAdm" data-tip="Group Replication failover, sessions, schemas, users, tuning">GR Admin</button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" data-view="catalog" data-i18n="navCat" data-tip="Start, stop, and manage all 32 database solutions">Solutions</button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" data-view="ops" data-i18n="navOps" data-tip="Backups, client access commands, and proxy inspector">Ops &amp; Proxies</button>
+      </nav>
+      <div class="row controls">
+        <span id="sync-ts" class="sync num" aria-live="polite">--:--:--</span>
+        <button id="btn-auto" class="btn sm on" type="button" aria-pressed="true" data-tip="Toggle automatic 5-second telemetry polling"><span class="dot grn"></span><span data-i18n="auto">Auto 5s</span></button>
+        <button id="btn-ref" class="btn sm" type="button" data-i18n="ref" data-tip="Refresh cluster and dataset telemetry now">Refresh</button>
+        <button id="btn-help-toggle" class="btn sm on" type="button" aria-pressed="true" data-tip="Show or hide contextual help text and tooltips">Help: ON</button>
+        <div class="seg" role="group" aria-label="Language">
+          <button type="button" class="seg-b active" data-lang="en">EN</button>
+          <button type="button" class="seg-b" data-lang="fr">FR</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div id="g-err" class="banner err hidden" role="alert"></div>
+
+    <!-- View 1: Proxy & Cluster Nodes Cyber-Bento -->
+    <section id="view-overview" class="view-section">
+      <p class="help-desc" data-i18n="hOver">Live HAProxy frontends/backends health alongside Group Replication member roles, read-only state, TLS cipher, connections, and GTID progress.</p>
+      <div class="bento">
+        <article class="card hero">
+          <div class="chd">
+            <div><span class="kick" data-i18n="pKick">PROXY ROUTING</span><h2>HAProxy <span id="p-name" class="mono mut">haproxy</span></h2></div>
+            <div class="row"><span id="p-state" class="badge mut">--</span><a id="p-stats" class="btn sm" href="{{.StatsURL}}" target="_blank" rel="noopener noreferrer" data-tip="Open native HAProxy HTML stats page">Stats</a></div>
+          </div>
+          <div id="p-err" class="banner err hidden" role="alert"></div>
+          <div id="p-fe" class="fe-grid"></div>
+          <div class="sub" data-i18n="pBks">Backends &amp; Health Checks</div>
+          <div class="tbox sm">
+            <table class="tbl">
+              <thead><tr><th data-i18n="cPrx">Proxy</th><th data-i18n="cSrv">Server</th><th data-i18n="cSt">State</th><th data-i18n="cChk">Check</th><th data-i18n="cSes">Sess</th><th data-i18n="cTrf">Traffic</th></tr></thead>
+              <tbody id="p-bk"></tbody>
+            </table>
+          </div>
+        </article>
+        <div id="nodes" class="nodes" aria-label="Cluster Nodes"></div>
+      </div>
+    </section>
+
+    <!-- View 2: Multi-Tab Per-Node SQL Workbench -->
+    <section id="view-workbench" class="view-section" hidden>
+      <article class="card hero">
+        <div class="chd">
+          <div><span class="kick" data-i18n="wKick">MULTI-NODE SQL WORKBENCH</span><h2 data-i18n="wTitle">Per-Target SQL Console</h2></div>
+          <div id="w-meta" class="row"></div>
+        </div>
+        <p class="help-desc" data-i18n="hWb">Each tab targets one MySQL node or HAProxy endpoint independently, preserving its own SQL buffer, database context, result table, and history.</p>
+        <div id="w-tabs" class="tabs" role="tablist" aria-label="SQL Targets"></div>
+        <div class="chd">
+          <div id="w-pre" class="row"></div>
+          <div class="row">
+            <select id="w-db" class="sel" aria-label="Database" data-tip="Default schema for this tab"></select>
+            <button id="w-run" class="btn pri" type="button" data-tip="Execute SQL on the selected target (Ctrl+Enter)"><span data-i18n="run">Run</span> <kbd>Ctrl+↵</kbd></button>
+          </div>
+        </div>
+        <textarea id="w-sql" class="sql mono" rows="4" spellcheck="false" aria-label="SQL Query"></textarea>
+        <div id="w-err" class="banner err hidden" role="alert"></div>
+        <div id="w-res" class="col"></div>
+        <div class="sub" data-i18n="hist">Tab Query History</div>
+        <div id="w-hist" class="col sm-gap"></div>
+      </article>
+    </section>
+
+    <!-- View 3: test_db Dataset Injector -->
+    <section id="view-datasets" class="view-section" hidden>
+      <article class="card hero">
+        <div class="chd">
+          <div><span class="kick" data-i18n="dKick">TEST_DB DATASETS</span><h2><span data-i18n="dTitle">Dataset Injector</span> <code id="d-dir" class="pill">test_db</code></h2></div>
+          <button id="d-ref" class="btn sm" type="button" data-i18n="ref" data-tip="Rescan test_db datasets and cluster schemas">Refresh</button>
+        </div>
+        <p class="help-desc" data-i18n="hDs">Inject sample MySQL databases from the local test_db submodule onto the primary node and verify automatic Group Replication across all nodes.</p>
+        <div id="d-err" class="banner err hidden" role="alert"></div>
+        <div class="inj">
+          <div id="d-list" class="ds-grid"></div>
+          <div id="d-job" class="job"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Additive admin, catalog, and ops template blocks -->
+    <section id="view-admin" class="view-section" hidden>{{block "admin_panel" .}}{{end}}</section>
+    <section id="view-catalog" class="view-section" hidden>{{block "catalog_panel" .}}{{end}}</section>
+    <section id="view-ops" class="view-section" hidden>{{block "ops_panel" .}}{{end}}</section>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+  <script src="/admin.js" defer></script>
+  <script src="/catalog.js" defer></script>
+  <script src="/ops.js" defer></script>
+</body>
+</html>
