@@ -42,8 +42,40 @@
     tip_tune: 'Load variable into Live Tuning form'
   };
 
-  // Optional French translations populated for FR language toggle
-  const FR = {};
+  // Optional French translations for FR language toggle
+  const FR = {
+    title: 'Administration Group Replication', refresh: 'Actualiser', cancel: 'Annuler', confirm: 'Confirmer',
+    t_gr: 'Cluster GR', t_proc: 'Processlist', t_sch: 'Schémas', t_usr: 'Utilisateurs', t_var: 'Variables',
+    gr_cfg: 'Configuration GR', gr_mode: 'Mode & Bascule', gr_members: 'Membres Group Replication',
+    node: 'Nœud', dbs: 'Bases de données', accts: 'Comptes MySQL', live_tune: 'Réglage à chaud (SET GLOBAL)',
+    create_db: 'Créer base', create_usr: 'Créer utilisateur', pass: 'Mot de passe', apply: 'Appliquer SET GLOBAL',
+    c_node: 'Nœud', c_role: 'Rôle', c_state: 'État', c_conf: 'Conflits', c_user: 'Utilisateur', c_host: 'Hôte',
+    c_time: 'Temps', c_sch: 'Schéma', c_eng: 'Moteur', c_rows: 'Lignes', c_acct: 'Compte', c_val: 'Valeur',
+    ph_db: 'ex: app_db', ph_flt: 'Filtrer variable...',
+    h_root: 'Gérez topologie GR, bascule, sessions, schémas, comptes et réglages SET GLOBAL.',
+    h_gr: 'Surveillez les files GR, vérifiez HAProxy, promouvez un primaire ou basculez le mode.',
+    h_proc: 'Consultez les sessions actives par nœud et interrompez requête ou connexion.',
+    h_sch: 'Inspectez bases et tailles de tables ; créez ou supprimez des schémas sur le primaire.',
+    h_usr: 'Auditez les comptes MySQL, créez des accès et verrouillez ou supprimez les comptes.',
+    h_var: 'Filtrez les variables serveur et appliquez en direct les paramètres SET GLOBAL autorisés.',
+    promote: 'Promouvoir', start_gr: 'Démarrer GR', stop_gr: 'Arrêter GR',
+    to_multi: 'Passer en Multi-Primary', to_single: 'Passer en Single-Primary',
+    drop: 'Supprimer', lock: 'Verrouiller', unlock: 'Déverrouiller', tune: 'Régler',
+    locked: 'Verrouillé', sys: 'Système', active: 'ACTIF', blocked: 'VERROUILLÉ',
+    empty: 'Aucune donnée disponible', hap_ok: 'HAProxy aligné', hap_bad: 'Désalignement HAProxy',
+    q_risk: 'Risque de perte de quorum : forcer arrêt GR avec <= 2 membres en ligne',
+    cfm_prom: 'Promouvoir ce secondaire comme PRIMARY du groupe ?',
+    cfm_multi: 'Basculer le cluster en mode Multi-Primary ?',
+    cfm_single: 'Basculer le cluster en mode Single-Primary ?',
+    cfm_start: 'Démarrer Group Replication sur ce nœud ?',
+    cfm_stop: 'Arrêter Group Replication sur ce nœud ?',
+    cfm_kill: 'Interrompre la requête ou connexion MySQL sélectionnée ?',
+    cfm_drop_db: 'Supprimer définitivement cette base sur le primaire ?',
+    cfm_drop_u: 'Supprimer définitivement ce compte MySQL ?',
+    cfm_lock_u: 'Modifier le verrouillage de ce compte MySQL ?',
+    cfm_var: 'Appliquer ce changement SET GLOBAL en direct ?',
+    range: 'Plage autorisée', values: 'Valeurs autorisées', done: 'Action exécutée'
+  };
 
   const t = (k) => (lang() === 'fr' && FR[k]) || EN[k] || k;
 
@@ -443,6 +475,148 @@
       await postAct('/api/admin/schemas', { action: 'create', name, confirm: true }, loadSchemas, true);
       inp.value = '';
     } catch (e) { setErr(e.message); toast(e.message, 'err'); } finally { st.busy = false; }
+  });
+
+  // Tab 4: Users & Privileges
+  function loadUsers() {
+    const target = $('adm-usr-node').value;
+    if (target) return load('/api/admin/users?target=' + encodeURIComponent(target), (d) => { st.users = d.users || []; renderUsers(); });
+  }
+
+  function renderUsers() {
+    if (st.tab !== 'users') return;
+    $('adm-usr-cnt').textContent = String(st.users.length);
+    renderRows($('adm-usr-body'), 5, st.users, (u) => {
+      const tr = document.createElement('tr');
+      const prot = !!(u.protected || u.user === 'root' || u.user === 'repl_user' || String(u.user || '').startsWith('mysql.'));
+      const act = document.createElement('td');
+      if (prot) {
+        act.append(h('span', 'badge mut', t('sys')));
+      } else {
+        const nextAct = u.account_locked ? 'unlock' : 'lock';
+        const wrap = h('div', 'adm-row');
+        wrap.append(
+          btn('', t(nextAct), () => askConfirm({
+            title: t(nextAct) + ' · ' + u.user + '@' + u.host, msg: t('cfm_lock_u'),
+            run: () => postAct('/api/admin/users', { action: nextAct, user: u.user, host: u.host, confirm: true }, loadUsers)
+          }), t('tip_lock')),
+          btn('adm-danger', t('drop'), () => askConfirm({
+            title: t('drop') + ' · ' + u.user + '@' + u.host, msg: t('cfm_drop_u'),
+            run: () => postAct('/api/admin/users', { action: 'drop', user: u.user, host: u.host, confirm: true }, loadUsers)
+          }), t('tip_drop_u'))
+        );
+        act.append(wrap);
+      }
+      tr.append(
+        h('td', 'adm-mono', u.user + '@' + u.host), h('td', 'adm-mono', u.plugin || '-'),
+        tdBadge(u.account_locked ? 'amb' : 'grn', u.account_locked ? t('blocked') : t('active')),
+        h('td', 'adm-mono', u.ssl_type || 'ANY'), act
+      );
+      return tr;
+    });
+  }
+  loaders.users = loadUsers;
+  renderers.users = renderUsers;
+  $('adm-usr-node').addEventListener('change', loadUsers);
+  $('adm-usr-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (st.busy) return;
+    st.busy = true;
+    setErr('');
+    try {
+      await postAct('/api/admin/users', {
+        action: 'create', user: $('adm-u-name').value.trim(), host: $('adm-u-host').value.trim() || '%',
+        password: $('adm-u-pass').value, role: $('adm-u-role').value, schema: $('adm-u-sch').value.trim() || '*', confirm: true
+      }, loadUsers);
+      $('adm-u-pass').value = '';
+      $('adm-u-name').value = '';
+    } catch (e) { setErr(e.message); toast(e.message, 'err'); } finally { st.busy = false; }
+  });
+
+  // Tab 5: Variables & Live Tuning
+  function loadVars() {
+    const target = $('adm-var-node').value;
+    if (!target) return;
+    const q = '?target=' + encodeURIComponent(target) + '&prefix=' + encodeURIComponent($('adm-var-pre').value);
+    return load('/api/admin/variables' + q, (d) => {
+      st.vars = d.variables || [];
+      if (Array.isArray(d.allowlist) && d.allowlist.length) {
+        st.allow = d.allowlist;
+        const sel = $('adm-tune-name');
+        const prev = sel.value;
+        const frag = document.createDocumentFragment();
+        for (const a of st.allow) frag.append(h('option', '', a.name, { value: a.name }));
+        sel.replaceChildren(frag);
+        if (st.allow.some((a) => a.name === prev)) sel.value = prev;
+      }
+      renderVars();
+      renderTuneInput();
+    });
+  }
+
+  function renderTuneInput(overrideVal) {
+    const name = $('adm-tune-name').value;
+    const spec = st.allow.find((a) => a.name === name);
+    const wrap = $('adm-tune-wrap');
+    const hint = $('adm-tune-hint');
+    if (!spec) { wrap.replaceChildren(); hint.textContent = ''; return; }
+    const cur = st.vars.find((v) => v.name === name);
+    const val = overrideVal !== undefined ? String(overrideVal) : (cur ? String(cur.value) : '');
+    if (spec.type === 'enum' && Array.isArray(spec.values)) {
+      const s = h('select', 'sel', null, { id: 'adm-tune-val', required: 'required' });
+      for (const v of spec.values) s.append(h('option', '', v, { value: v }));
+      if (spec.values.includes(val)) s.value = val;
+      wrap.replaceChildren(s);
+      hint.textContent = t('values') + ': ' + spec.values.join(', ');
+    } else {
+      wrap.replaceChildren(h('input', 'inp', null, {
+        id: 'adm-tune-val', type: 'number', required: 'required',
+        min: spec.min, max: spec.max, value: val, placeholder: spec.min + '..' + spec.max
+      }));
+      hint.textContent = t('range') + ': ' + spec.min + ' .. ' + spec.max;
+    }
+  }
+
+  function renderVars() {
+    if (st.tab !== 'vars') return;
+    const q = $('adm-var-q').value.trim().toLowerCase();
+    const rows = q ? st.vars.filter((v) => v.name.toLowerCase().includes(q) || String(v.value).toLowerCase().includes(q)) : st.vars;
+    $('adm-var-cnt').textContent = String(rows.length);
+    renderRows($('adm-var-body'), 3, rows, (v) => {
+      const tr = document.createElement('tr');
+      const act = document.createElement('td');
+      if (v.tunable || st.allow.some((a) => a.name === v.name)) {
+        act.append(btn('pri', t('tune'), () => {
+          $('adm-tune-name').value = v.name;
+          renderTuneInput(v.value);
+          const inp = $('adm-tune-val');
+          if (inp) inp.focus();
+        }, t('tip_tune')));
+      }
+      tr.append(h('td', 'adm-mono', v.name), h('td', 'adm-sql', v.value, { title: v.value }), act);
+      return tr;
+    });
+  }
+  loaders.vars = loadVars;
+  renderers.vars = () => { if (st.tab === 'vars') { renderVars(); renderTuneInput(); } };
+  $('adm-var-node').addEventListener('change', loadVars);
+  $('adm-var-pre').addEventListener('change', loadVars);
+  $('adm-var-q').addEventListener('input', renderVars);
+  $('adm-tune-name').addEventListener('change', () => renderTuneInput());
+  $('adm-tune-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const target = $('adm-var-node').value;
+    const name = $('adm-tune-name').value;
+    const valEl = $('adm-tune-val');
+    if (!target || !name || !valEl) return;
+    const value = String(valEl.value).trim();
+    askConfirm({
+      title: 'SET GLOBAL ' + name, msg: t('cfm_var') + ' [' + target + ': ' + name + ' = ' + value + ']',
+      run: async () => {
+        await postAct('/api/admin/variables', { target, name, value }, loadVars);
+        if (name.startsWith('group_replication')) await loadGr();
+      }
+    });
   });
 
   async function loadTab() {
