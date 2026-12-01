@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-183 -- Add MySQL 9.7 Group Replication (`innodb97`) Topology, CLI & Test Support (`#564`, `#566`, `#568`, `#570`)
+- **Timestamp / Issue / Branch**: `2026-12-01T14:02Z` | Issues `#564`, `#566`, `#568`, `#570` | `feat/issue-570-innodb97-makefile-tls-tests`
+- **Request**: Add full MySQL 9.7 Group Replication (`innodb97`) high-availability support across Compose, HAProxy, Go catalog/PKI/dbclient/topology/CLI, Makefile wrappers, TLS generation, and automated tests across 4 atomic sub-15K PRs.
+- **Changes**: Added `docker-compose-innodb97-cluster.yml` (`10.12.0.0/24`, `:4911-4913`, `:6946-6947`, `:8410`), `conf/haproxy-innodb97.cfg`, `conf/innodb97-cluster/node{1,2,3}.cnf`, and parameterized `conf/innodb-cluster/setup_cluster.sh` (PR `#565`); registered `innodb97` in `pkg/catalog`, `pkg/pki` (`ssl/innodb97`), and `pkg/dbclient` (PR `#567`); wired `pkg/topology` and `cmd/mdb` commands (PR `#569`); added `Makefile` wrappers, `--force` TLS cert support in `scripts/gen_ssl_innodb.sh`, and `innodb97` support in `tests/test_innodb_cluster.sh` (Issue `#570`).
+- **Result**: `haproxy -c -f` exit `0`, zero subnet/port collisions, `go test ./...` `11/11 OK`, `unittest` `98 OK` (`6` skipped), `/ponytail-review` PASS across all 4 sequential PRs (each `< 15,000` bytes).
+
 ### ACT-182 -- Harden HAProxy InnoDB Stats Socket/Healthcheck & Update `test_db` Submodule (`#562`)
 - **Timestamp / Issue / Branch**: `2026-12-01T13:45Z` | Issue `#562` | `fix/issue-562-haproxy-stats-test-db`
 - **Request**: Diagnose Windows `http://127.0.0.1:8407/` timeout on `haproxy_innodb`, harden HAProxy InnoDB stats/healthcheck, update `test_db` submodule to `origin/master` (`86b3a0f`), and record `RCA-146`.
