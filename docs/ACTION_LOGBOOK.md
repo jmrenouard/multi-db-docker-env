@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-193 -- Harden Web UI Proxy/CSRF/Secret Hygiene & Fix Live Chrome E2E Defects (`#712`, `#714`)
+- **Timestamp / Issue / Branch**: `2026-12-01T16:51Z` | Issues `#712`, `#714` | `fix/issue-712-e2e-webui-hardening`, `docs/issue-714-e2e-webui-hardening-registers`
+- **Request**: Remediate all 7 security and browser UI findings discovered during the live interactive Chrome E2E and negative-path security API campaign (`opsPasswordHint` literal password leak, `/haproxy-stats` Origin guard, `/favicon.ico` 404, proxy ownership allowlist + `/raw` `<script>` stripping, Chrome `/v` RegExp `pattern` SyntaxError, `#adm-confirm` vertical height stretch, empty `role=` badge, and `#adm-refresh` busy state).
+- **Changes**: Merged PR `#713` (`d5cbf28`, `11,862` B) updating `pkg/webui/{ops_access_proxy.go,server.go,ops_test.go,status_test.go}` and `pkg/webui/assets/{index.html,admin_panel.html,admin.css,admin.js,catalog.js}`; documented `RCA-148` in `docs/RCA_REGISTER.md` (Issue `#714`).
+- **Result**: `go vet ./...`, `go test -count=1 ./...` (`12/12` PASS), `python -m unittest discover -s tests -v` (`105` OK, `6` skipped), `node --check` + Node `/v` pattern checks (`2/2` PASS), `/ponytail-review` PASS (`@verifier-3`) across both sub-15K PRs.
+
 ### ACT-192 -- Add 3-Layer Web UI Reachability Clarity, Viewport-Clamped Tooltip Portal & Comprehensive Tooltips (`#692`-`#710`)
 - **Timestamp / Issue / Branch**: `2026-12-01T16:07Z` | Issues `#692`-`#710` (even) | `feat/issue-710-webui-ops-dynamic-tooltips-logbook`
 - **Request**: Show 3-layer server/GR/HAProxy routing clarity on Overview cards (highlighting `MYSQL UP` + `GR OFFLINE` + `NOT ROUTABLE`), fix Multi-Primary grid balance and HAProxy table clipping, and add hideable viewport-clamped explanatory tooltips across every Web UI view.
