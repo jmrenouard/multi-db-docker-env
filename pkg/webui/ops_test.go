@@ -306,3 +306,23 @@ func TestOpsBackupRestorePrimaryGzipAndGuards(t *testing.T) {
 		t.Fatalf("mongo restore failed: job=%+v cmd=%q stdin=%q", done, gotCmd, gotStdin)
 	}
 }
+
+func TestOpsTopologySpecsAndPortParser(t *testing.T) {
+	ports := opsParsePublishedPorts("0.0.0.0:6446->6446/tcp, [::]:6446->6446/tcp, 127.0.0.1:8405->8404/tcp, 33060/tcp")
+	if ports[6446] != 6446 || ports[8404] != 8405 || ports[33060] != 0 {
+		t.Fatalf("unexpected parsed ports: %+v", ports)
+	}
+	if !opsSpecMatchesContainer("innodb97", "mysql97_node2", "") || opsSpecMatchesContainer("innodb", "mysql97_node2", "") {
+		t.Fatalf("innodb97 container matching failed")
+	}
+	envs := opsCatalogEnvs()
+	if len(envs) < 32 {
+		t.Fatalf("expected >= 32 active catalog solutions including innodb97, got %d", len(envs))
+	}
+	for _, e := range envs {
+		sp := opsSpecForEnv(e)
+		if len(sp.pods) == 0 {
+			t.Fatalf("env %s missing pod specs", e.ID)
+		}
+	}
+}
