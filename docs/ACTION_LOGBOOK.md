@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-190 -- Switch InnoDB 8.4/9.7 HAProxy to Layer-7 GR Healthchecks & Enrich Web UI Backend (`#666`-`#674`)
+- **Timestamp / Issue / Branch**: `2026-12-01T15:50Z` | Issues `#666`, `#668`, `#670`, `#672`, `#674` | `fix/issue-674-webui-gr-admin-haproxy-match`
+- **Request**: Replace HAProxy L4 TCP checks on `innodb` (8.4) and `innodb97` (9.7) with Group Replication Layer-7 HTTP healthchecks, expose per-node HAProxy routing state in `GET /api/status`, and match `GET /api/admin/gr/details` against live HAProxy `mysql_primary` `UP` servers.
+- **Changes**: Added non-root Python stdlib responder `scripts/innodb/gr_healthcheck.py` + `tests/test_gr_healthcheck.py`, `gr_healthcheck_innodb*` sidecars (`:9200`) and `option httpchk` `/rw/%[srv_name]` & `/ro/%[srv_name]` across all 3 nodes (`conf/haproxy-innodb*.cfg`, `docker-compose-innodb*-cluster.yml`), `proxy_rw_status`/`proxy_ro_status`/`proxy_routable` + `infra` classification (`pkg/webui/{status.go,engine_exec.go}`), live HAProxy primary matching (`pkg/webui/admin_gr.go`), and `RCA-147` (PRs `#667`, `#669`, `#671`, `#673`, Issue `#674`).
+- **Result**: `go test -count=1 ./...` `12/12 OK`, `python -m unittest discover -s tests -v` `105 OK` (`6` skipped), `haproxy -c -V` valid, `mdb lint` PASS, `/ponytail-review` PASS (`@verifier-2`, swarm `#112`) across all 5 PRs (each `< 15,000` bytes).
+
 ### ACT-189 -- Add French Documentation for Web UI, MySQL 9.7 GR, and L7 GR Healthchecks (`#656`-`#664`)
 - **Timestamp / Issue / Branch**: `2026-12-01T15:43Z` | Issues `#656`, `#658`, `#660`, `#662`, `#664` | `docs/issue-664-fr-innodb-guide-logbook`
 - **Request**: Author complete French documentation covering the Go Web UI (`./mdb ui`), MySQL 9.7 Group Replication (`innodb97`), and Layer-7 GR HAProxy healthchecks with strict ASD-STF100 compliance and FR/EN portal isolation.
