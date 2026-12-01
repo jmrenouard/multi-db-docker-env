@@ -38,13 +38,19 @@ Refer to the [Topology and Port Matrix](../../03-reference/architecture-specs/to
 ./mdb setup <env>
 ```
 
-5. If you deploy Galera, run the sequential bootstrap target:
+5. If you deploy MySQL 9.7 Group Replication, start the `innodb97` stack:
+
+```bash
+./mdb up innodb97
+```
+
+6. If you deploy Galera, run the sequential bootstrap target:
 
 ```bash
 make bootstrap-galera
 ```
 
-**NOTE:** The `./mdb up` command generates missing TLS certificates automatically before container startup.
+**NOTE:** The `./mdb up` command generates missing TLS certificates automatically and creates `ssl/innodb97/` for `innodb97`.
 
 ## Verification Check
 
