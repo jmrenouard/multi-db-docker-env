@@ -533,6 +533,303 @@
   });
   root.querySelectorAll('.cat-tab').forEach((b) => b.addEventListener('click', () => switchWsTab(b.dataset.wtab)));
 
+  // --- Per-Node Multi-Tab Query Console, Sessions/Admin, Test DBs, and Live Logs ---
+
+  const PRESETS = {
+    sql: [
+      ['Identity', 'SELECT @@hostname AS host, @@version AS version, @@read_only AS ro;'],
+      ['Databases', 'SHOW DATABASES;'],
+      ['Sessions', 'SHOW PROCESSLIST;'],
+      ['Threads', "SHOW GLOBAL STATUS LIKE 'Threads_connected';"],
+    ],
+    postgres: [
+      ['Identity', 'SELECT version(), pg_is_in_recovery() AS in_recovery;'],
+      ['Databases', 'SELECT datname, pg_size_pretty(pg_database_size(datname)) AS size FROM pg_database WHERE NOT datistemplate;'],
+      ['Activity', 'SELECT pid, usename, state, left(query, 80) AS query FROM pg_stat_activity;'],
+    ],
+    cockroachdb: [
+      ['Version', 'SELECT version();'],
+      ['Databases', 'SHOW DATABASES;'],
+      ['Queries', 'SHOW QUERIES;'],
+    ],
+    yugabytedb: [
+      ['Version', 'SELECT version();'],
+      ['Databases', 'SELECT datname FROM pg_database;'],
+      ['Servers', 'SELECT host, node_type, status FROM yb_servers();'],
+    ],
+    mongodb: [
+      ['Databases', 'db.adminCommand({ listDatabases: 1 })'],
+      ['ReplicaSet', 'rs.status()'],
+      ['Connections', 'db.serverStatus().connections'],
+    ],
+  };
+
+  function mkTable(headers, rows, emptyMsg) {
+    if (!rows || !rows.length) return el('div', { cls: 'cat-mut', text: emptyMsg || tr('noRows') });
+    const thead = el('thead', null, el('tr', null, ...headers.map((h) => el('th', { text: h }))));
+    const tbody = el('tbody', null, ...rows.map((r) => el('tr', null, ...r.map((cell) => {
+      if (cell === null) return el('td', null, el('span', { cls: 'cat-mut', text: 'NULL' }));
+      return el('td', { cls: 'cat-num' }, cell === undefined ? '' : cell);
+    }))));
+    return el('table', { cls: 'tbl' }, thead, tbody);
+  }
+
+  renderConsole = function (ws) {
+    const targets = getTargets(ws);
+    if (!targets.length) {
+      clear($('cat-q-tabs'));
+      clear($('cat-q-out'));
+      return;
+    }
+    if (!state.qTarget || !targets.some((t) => t.container === state.qTarget)) {
+      state.qTarget = targets[0].container;
+    }
+    const tabs = $('cat-q-tabs');
+    clear(tabs);
+    targets.forEach((t) => {
+      tabs.appendChild(el('button', {
+        type: 'button', role: 'tab',
+        cls: 'cat-ntab' + (t.container === state.qTarget ? ' on' : ''),
+        text: t.label || t.container,
+        on: {
+          click: () => {
+            state.qDrafts[state.qTarget] = $('cat-q-sql').value;
+            state.qTarget = t.container;
+            renderConsole(ws);
+          },
+        },
+      }));
+    });
+
+    const node = (ws.nodes || []).find((n) => n.container === state.qTarget);
+    const dl = $('cat-q-dblist');
+    clear(dl);
+    (node && node.databases || []).forEach((d) => dl.appendChild(el('option', { value: d })));
+    if (!$('cat-q-db').value && ws.default_db) $('cat-q-db').value = ws.default_db;
+
+    const presets = PRESETS[ws.engine] || PRESETS.sql;
+    const pbox = $('cat-q-presets');
+    clear(pbox);
+    presets.forEach(([name, sql]) => {
+      pbox.appendChild(el('button', {
+        type: 'button', cls: 'cat-pill', text: name,
+        on: { click: () => { $('cat-q-sql').value = sql; state.qDrafts[state.qTarget] = sql; $('cat-q-sql').focus(); } },
+      }));
+    });
+
+    const sqlBox = $('cat-q-sql');
+    sqlBox.value = state.qDrafts[state.qTarget] ?? presets[0][1];
+    renderQueryResult(state.qResults[state.qTarget]);
+  };
+
+  function renderQueryResult(res) {
+    const meta = $('cat-q-meta');
+    const out = $('cat-q-out');
+    clear(meta);
+    clear(out);
+    setErr('cat-q-err', '');
+    if (!res) return;
+    if (!res.ok || res.error) setErr('cat-q-err', res.error || 'Query error');
+    meta.append(
+      el('span', { text: (res.container || '') + ' (' + (res.engine || '') + ')' }),
+      el('span', { text: (res.elapsed_ms ?? 0) + ' ms' }),
+      el('span', { text: (res.row_count ?? 0) + ' ' + tr('rows') }),
+    );
+    if (res.truncated) meta.append(el('span', { cls: 'badge amb', text: tr('truncated') }));
+    if (res.columns && res.columns.length) {
+      out.appendChild(mkTable(res.columns, res.rows || []));
+    } else if (res.raw_output) {
+      out.appendChild(el('pre', { cls: 'cat-log', text: res.raw_output }));
+    }
+  }
+
+  async function runQuery() {
+    if (!state.wsEnv || !state.qTarget) return;
+    const query = $('cat-q-sql').value.trim();
+    if (!query) return;
+    state.qDrafts[state.qTarget] = query;
+    const btn = $('cat-q-run');
+    btn.disabled = true;
+    setErr('cat-q-err', '');
+    try {
+      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/query', {
+        method: 'POST',
+        body: { container: state.qTarget, database: $('cat-q-db').value.trim(), query },
+      });
+      state.qResults[state.qTarget] = res;
+      renderQueryResult(res);
+    } catch (err) {
+      setErr('cat-q-err', err.message || 'Query execution failed');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  renderAdminData = function (res) {
+    if (!res) return;
+    const ctr = res.container || $('cat-adm-ctr').value;
+    const replBox = $('cat-adm-repl');
+    clear(replBox);
+    const replEntries = res.replication ? Object.entries(res.replication) : [];
+    replBox.hidden = !replEntries.length;
+    if (replEntries.length) {
+      const row = el('div', { cls: 'cat-row' }, el('span', { cls: 'cat-kicker', text: 'Replication' }));
+      replEntries.forEach(([k, v]) => row.appendChild(el('span', { cls: 'badge cyan cat-mono', text: k + '=' + v })));
+      replBox.appendChild(row);
+    }
+
+    const sessHeaders = ['PID', 'User', 'Host', 'DB', 'Cmd', 'Time(s)', 'State', 'Query'];
+    if (res.supports_kill) sessHeaders.push('Actions');
+    const sessRows = (res.sessions || []).map((s) => {
+      const row = [s.id, s.user, s.host, s.db, s.command, s.time_sec, s.state, s.info];
+      if (res.supports_kill) {
+        const pid = Number(s.id);
+        const cell = el('div', { cls: 'cat-row' });
+        if (Number.isInteger(pid) && pid > 0) {
+          cell.append(
+            mkBtn(tr('killQ'), 'cat-btn-warn', TIPS.killQ, () => killSession(ctr, pid, 'query')),
+            confirmBtn(tr('killC'), 'cat-btn-err', TIPS.killC, () => killSession(ctr, pid, 'connection')),
+          );
+        }
+        row.push(cell);
+      }
+      return row;
+    });
+    clear($('cat-adm-sess'));
+    $('cat-adm-sess').appendChild(mkTable(sessHeaders, sessRows));
+
+    clear($('cat-adm-dbs'));
+    $('cat-adm-dbs').appendChild(mkTable(['Database', 'Size (MB)', 'Tables'], (res.databases || []).map((d) => [d.name, d.size_mb, d.tables])));
+
+    clear($('cat-adm-users'));
+    $('cat-adm-users').appendChild(mkTable(['User', 'Role'], (res.users || []).map((u) => [u.name, u.role])));
+  };
+
+  loadAdmin = async function () {
+    if (!state.wsEnv) return;
+    const ctr = $('cat-adm-ctr').value;
+    setErr('cat-ws-err', '');
+    try {
+      const q = ctr ? '?container=' + encodeURIComponent(ctr) : '';
+      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/admin' + q);
+      state.admData = res;
+      if (res.error) setErr('cat-ws-err', res.error);
+      renderAdminData(res);
+    } catch (err) {
+      setErr('cat-ws-err', err.message || 'Failed to load admin snapshot');
+    }
+  };
+
+  async function killSession(container, pid, mode) {
+    try {
+      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/admin/kill', {
+        method: 'POST', body: { container, pid, mode },
+      });
+      toast(res.message || ('Kill ' + mode + ' #' + pid), res.ok ? 'ok' : 'err');
+      loadAdmin();
+    } catch (err) {
+      toast(err.message || 'Kill failed', 'err');
+    }
+  }
+
+  renderDatasetsData = function (res) {
+    const grid = $('cat-ds-grid');
+    const empty = $('cat-ds-empty');
+    clear(grid);
+    empty.hidden = true;
+    if (!res) return;
+    if (!res.supported) {
+      empty.textContent = tr('dsUnsupported');
+      empty.hidden = false;
+      return;
+    }
+    const list = res.datasets || [];
+    if (!list.length) {
+      empty.textContent = tr('noRows');
+      empty.hidden = false;
+      return;
+    }
+    list.forEach((d) => {
+      const stCls = d.installed ? 'grn' : d.available ? 'cyan' : 'mut';
+      const stTxt = d.installed ? tr('installed') : d.available ? tr('available') : tr('missing');
+      const acts = el('div', { cls: 'cat-sol-act' });
+      if (d.available) {
+        acts.appendChild(d.installed
+          ? confirmBtn(tr('reinject'), 'cat-btn-warn', TIPS.inject, () => injectDataset(d.id))
+          : mkBtn(tr('inject'), 'pri', TIPS.inject, () => injectDataset(d.id)));
+      }
+      grid.appendChild(el('article', { cls: 'card cat-node' },
+        el('div', { cls: 'cat-sol-hd' },
+          el('strong', { cls: 'cat-sol-id', text: d.name || d.id }),
+          el('span', { cls: 'badge ' + stCls, text: stTxt }),
+        ),
+        el('div', { cls: 'cat-sol-meta' }, el('span', { cls: 'cat-mono', text: d.schema || d.id })),
+        el('p', { cls: 'cat-sol-desc', text: d.description || '' }),
+        acts,
+      ));
+    });
+  };
+
+  loadDatasets = async function () {
+    if (!state.wsEnv) return;
+    setErr('cat-ws-err', '');
+    try {
+      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/datasets');
+      state.dsData = res;
+      renderDatasetsData(res);
+    } catch (err) {
+      setErr('cat-ws-err', err.message || 'Failed to load datasets');
+    }
+  };
+
+  async function injectDataset(dataset) {
+    try {
+      const job = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/datasets/inject', {
+        method: 'POST', body: { dataset, container: $('cat-ds-ctr').value || '' },
+      });
+      attachJob(job);
+    } catch (err) {
+      toast(err.message || 'Dataset injection failed', 'err');
+    }
+  }
+
+  loadLogs = async function () {
+    if (!state.wsEnv) return;
+    const ctr = $('cat-log-ctr').value;
+    if (!ctr) return;
+    const tail = $('cat-log-tail').value || '100';
+    const out = $('cat-log-out');
+    out.textContent = 'Loading...';
+    try {
+      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/logs?container=' + encodeURIComponent(ctr) + '&tail=' + encodeURIComponent(tail));
+      out.textContent = (res.lines && res.lines.length) ? res.lines.join('\n') : '(empty)';
+      out.scrollTop = out.scrollHeight;
+    } catch (err) {
+      out.textContent = err.message || 'Failed to fetch logs';
+    }
+  };
+
+  $('cat-q-run').addEventListener('click', runQuery);
+  $('cat-q-sql').addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); }
+  });
+  $('cat-adm-ctr').addEventListener('change', loadAdmin);
+  $('cat-adm-refresh').addEventListener('click', loadAdmin);
+  $('cat-ds-refresh').addEventListener('click', loadDatasets);
+  $('cat-log-ctr').addEventListener('change', loadLogs);
+  $('cat-log-tail').addEventListener('change', loadLogs);
+  $('cat-log-refresh').addEventListener('click', loadLogs);
+
+  // Cross-panel integration hook for Ops "Open SQL Tab" button (#36, #39).
+  window.addEventListener('mdb:open-sql', (e) => {
+    const d = (e && e.detail) || {};
+    if (!d.env) return;
+    const wb = document.getElementById('view-workbench');
+    if (M().status && M().status.env === d.env && wb && !wb.hidden) return;
+    if (typeof M().showView === 'function') M().showView('catalog');
+    openWorkspace(d.env, 'console', d.container || d.target || '');
+  });
+
   // --- Base Event Wiring ---
 
   function bindPillGroup(id, attr, key) {
