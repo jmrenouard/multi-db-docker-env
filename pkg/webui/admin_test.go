@@ -145,6 +145,158 @@ func TestAdminGRDetailsHealthyAndMismatch(t *testing.T) {
 	})
 }
 
+func TestAdminGRDetailsLiveHAProxyMatch(t *testing.T) {
+	newLiveSrv := func(t *testing.T, env, csvBody string, fn func(ctr, sql string) (string, string, int, error)) *Server {
+		prof := DefaultProfiles()[env]
+		mr := &adminMockRunner{t: t, fn: fn}
+		return NewServer(Config{
+			Env:      env,
+			Password: "test_secret_pwd",
+			Profile:  &prof,
+			Runner:   mr,
+			StatsFetcher: func(_ context.Context, _ string) (string, error) {
+				return csvBody, nil
+			},
+		})
+	}
+
+	t.Run("single_primary_failover_to_node2_aligned", func(t *testing.T) {
+		csv := "# pxname,svname,status,check_status,\n" +
+			"mysql_primary,mysql_node1,DOWN,L7STS,\n" +
+			"mysql_primary,mysql_node2,UP,L7OK,\n" +
+			"mysql_primary,mysql_node3,DOWN,L7STS,\n"
+		srv := newLiveSrv(t, "innodb", csv, func(ctr, sql string) (string, string, int, error) {
+			switch {
+			case strings.Contains(sql, "SELECT @@read_only;"):
+				return roReply("mysql_node2", ctr)
+			case strings.Contains(sql, "@@server_uuid"):
+				ro := "1\t1"
+				if ctr == "mysql_node2" {
+					ro = "0\t0"
+				}
+				return "u\tv\tr\ts\nuuid-" + ctr + "\t8.4.11\t" + ro + "\n", "", 0, nil
+			case strings.Contains(sql, "@@group_replication_group_name"):
+				return "g\ts\tf\tc\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\t1\tQUOTA\tEVENTUAL\n", "", 0, nil
+			case strings.Contains(sql, "replication_group_members m"):
+				return "id\th\tp\tst\tr\tv\tq\tc\tcf\trv\tra\n" +
+					"11111111-1111-1111-1111-111111111111\tmysql_node1\t3306\tONLINE\tSECONDARY\t8.4.11\t0\t10\t0\t0\t0\n" +
+					"22222222-2222-2222-2222-222222222222\tmysql_node2\t3306\tONLINE\tPRIMARY\t8.4.11\t0\t10\t0\t0\t0\n" +
+					"33333333-3333-3333-3333-333333333333\tmysql_node3\t3306\tONLINE\tSECONDARY\t8.4.11\t0\t10\t0\t0\t0\n", "", 0, nil
+			}
+			return "", "", 0, nil
+		})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusOK)
+		var resp GRDetailsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if !resp.HAProxyPrimaryMatch || resp.HAProxyPrimary != "mysql_node2" || resp.PrimaryHost != "mysql_node2" || resp.Warning != "" {
+			t.Fatalf("expected failover aligned to mysql_node2: %+v", resp)
+		}
+	})
+
+	t.Run("multi_primary_node1_offline_aligned", func(t *testing.T) {
+		csv := "# pxname,svname,status,check_status,\n" +
+			"mysql_primary,mysql_node1,DOWN,L7STS,\n" +
+			"mysql_primary,mysql_node2,UP,L7OK,\n" +
+			"mysql_primary,mysql_node3,UP,L7OK,\n"
+		srv := newLiveSrv(t, "innodb", csv, func(ctr, sql string) (string, string, int, error) {
+			switch {
+			case strings.Contains(sql, "SELECT @@read_only;"):
+				return roReply("mysql_node2", ctr)
+			case strings.Contains(sql, "@@server_uuid"):
+				ro := "0\t0"
+				if ctr == "mysql_node1" {
+					ro = "1\t1"
+				}
+				return "u\tv\tr\ts\nuuid-" + ctr + "\t8.4.11\t" + ro + "\n", "", 0, nil
+			case strings.Contains(sql, "@@group_replication_group_name"):
+				return "g\ts\tf\tc\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\t0\tQUOTA\tEVENTUAL\n", "", 0, nil
+			case strings.Contains(sql, "replication_group_members m"):
+				return "id\th\tp\tst\tr\tv\tq\tc\tcf\trv\tra\n" +
+					"22222222-2222-2222-2222-222222222222\tmysql_node2\t3306\tONLINE\tPRIMARY\t8.4.11\t0\t10\t0\t0\t0\n" +
+					"33333333-3333-3333-3333-333333333333\tmysql_node3\t3306\tONLINE\tPRIMARY\t8.4.11\t0\t10\t0\t0\t0\n", "", 0, nil
+			}
+			return "", "", 0, nil
+		})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusOK)
+		var resp GRDetailsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.SinglePrimaryMode || !resp.HAProxyPrimaryMatch || resp.HAProxyPrimary != "mysql_node2, mysql_node3" || resp.Warning != "" {
+			t.Fatalf("expected multi-primary aligned to node2+node3: %+v", resp)
+		}
+	})
+
+	t.Run("multi_primary_stale_offline_node1_up_in_haproxy_mismatches", func(t *testing.T) {
+		csv := "# pxname,svname,status,check_status,\n" +
+			"mysql_primary,mysql_node1,UP,L4OK,\n" +
+			"mysql_primary,mysql_node2,DOWN,L7STS,\n" +
+			"mysql_primary,mysql_node3,DOWN,L7STS,\n"
+		srv := newLiveSrv(t, "innodb", csv, func(ctr, sql string) (string, string, int, error) {
+			switch {
+			case strings.Contains(sql, "SELECT @@read_only;"):
+				return roReply("mysql_node2", ctr)
+			case strings.Contains(sql, "@@server_uuid"):
+				ro := "0\t0"
+				if ctr == "mysql_node1" {
+					ro = "1\t1"
+				}
+				return "u\tv\tr\ts\nuuid-" + ctr + "\t8.4.11\t" + ro + "\n", "", 0, nil
+			case strings.Contains(sql, "@@group_replication_group_name"):
+				return "g\ts\tf\tc\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\t0\tQUOTA\tEVENTUAL\n", "", 0, nil
+			case strings.Contains(sql, "replication_group_members m"):
+				return "id\th\tp\tst\tr\tv\tq\tc\tcf\trv\tra\n" +
+					"22222222-2222-2222-2222-222222222222\tmysql_node2\t3306\tONLINE\tPRIMARY\t8.4.11\t0\t10\t0\t0\t0\n" +
+					"33333333-3333-3333-3333-333333333333\tmysql_node3\t3306\tONLINE\tPRIMARY\t8.4.11\t0\t10\t0\t0\t0\n", "", 0, nil
+			}
+			return "", "", 0, nil
+		})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusOK)
+		var resp GRDetailsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.HAProxyPrimaryMatch || resp.Warning == "" {
+			t.Fatalf("expected mismatch warning when offline node1 is UP in HAProxy: %+v", resp)
+		}
+	})
+
+	t.Run("zero_up_backends_in_haproxy_mismatches", func(t *testing.T) {
+		csv := "# pxname,svname,status,check_status,\n" +
+			"mysql_primary,mysql_node1,DOWN,L7STS,\n" +
+			"mysql_primary,mysql_node2,DOWN,L7STS,\n" +
+			"mysql_primary,mysql_node3,DOWN,L7STS,\n"
+		srv := newLiveSrv(t, "innodb", csv, func(ctr, sql string) (string, string, int, error) {
+			switch {
+			case strings.Contains(sql, "SELECT @@read_only;"):
+				return roReply("mysql_node1", ctr)
+			case strings.Contains(sql, "@@server_uuid"):
+				ro := "1\t1"
+				if ctr == "mysql_node1" {
+					ro = "0\t0"
+				}
+				return "u\tv\tr\ts\nuuid-" + ctr + "\t8.4.11\t" + ro + "\n", "", 0, nil
+			case strings.Contains(sql, "@@group_replication_group_name"):
+				return "g\ts\tf\tc\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\t1\tQUOTA\tEVENTUAL\n", "", 0, nil
+			case strings.Contains(sql, "replication_group_members m"):
+				return "id\th\tp\tst\tr\tv\tq\tc\tcf\trv\tra\n" +
+					"11111111-1111-1111-1111-111111111111\tmysql_node1\t3306\tONLINE\tPRIMARY\t8.4.11\t0\t10\t0\t0\t0\n", "", 0, nil
+			}
+			return "", "", 0, nil
+		})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusOK)
+		var resp GRDetailsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.HAProxyPrimaryMatch || resp.HAProxyPrimary != "" || !strings.Contains(resp.Warning, "no UP backend") {
+			t.Fatalf("expected no UP backend warning: %+v", resp)
+		}
+	})
+}
+
 func TestAdminGRActionsAndQuorumGuard(t *testing.T) {
 	online := "2"
 	srv, mr := newAdminTestSrv(t, "innodb", func(ctr, sql string) (string, string, int, error) {

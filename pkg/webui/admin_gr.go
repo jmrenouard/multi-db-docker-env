@@ -220,6 +220,39 @@ func (s *Server) probeNodes(ctx context.Context) map[string]nodeProbe {
 	return res
 }
 
+// liveHAProxyPrimaryServers returns sorted UP server names in HAProxy mysql_primary when stats are reachable.
+func (s *Server) liveHAProxyPrimaryServers(ctx context.Context) ([]string, bool) {
+	if s.cfg.StatsFetcher == nil {
+		if ctrs := s.dockerContainers(ctx); ctrs[s.profile.ProxyContainer].state != "running" {
+			return nil, false
+		}
+	}
+	raw, err := s.fetchHAProxyPath(ctx, "/;csv")
+	if err != nil {
+		return nil, false
+	}
+	_, backends, err := parseHAProxyCSV(raw)
+	if err != nil {
+		return nil, false
+	}
+	var up []string
+	hasPrimaryBackend := false
+	for _, b := range backends {
+		if b.Proxy != "mysql_primary" {
+			continue
+		}
+		hasPrimaryBackend = true
+		if isHAProxyBackendUp(b.Status) {
+			up = append(up, b.Server)
+		}
+	}
+	if !hasPrimaryBackend {
+		return nil, false
+	}
+	slices.Sort(up)
+	return up, true
+}
+
 func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
@@ -231,7 +264,22 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 	if len(s.profile.Nodes) > 0 {
 		resp.HAProxyPrimary = s.profile.Nodes[0].ID
 	}
-	probes := s.probeNodes(ctx)
+	var (
+		probes        map[string]nodeProbe
+		livePrimaryUp []string
+		livePrimaryOK bool
+		wg            sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		probes = s.probeNodes(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		livePrimaryUp, livePrimaryOK = s.liveHAProxyPrimaryServers(ctx)
+	}()
+	wg.Wait()
 	const qGlobals = "SELECT IFNULL(@@group_replication_group_name,''),IFNULL(@@group_replication_single_primary_mode,0),IFNULL(@@group_replication_flow_control_mode,''),IFNULL(@@group_replication_consistency,'');"
 	const qMembers = "SELECT m.MEMBER_ID,m.MEMBER_HOST,IFNULL(m.MEMBER_PORT,3306),m.MEMBER_STATE,m.MEMBER_ROLE,m.MEMBER_VERSION,IFNULL(s.COUNT_TRANSACTIONS_IN_QUEUE,0),IFNULL(s.COUNT_TRANSACTIONS_CHECKED,0),IFNULL(s.COUNT_CONFLICTS_DETECTED,0),IFNULL(s.COUNT_TRANSACTIONS_ROWS_VALIDATING,0),IFNULL(s.COUNT_TRANSACTIONS_REMOTE_IN_APPLIER_QUEUE,0) FROM performance_schema.replication_group_members m LEFT JOIN performance_schema.replication_group_member_stats s ON m.MEMBER_ID=s.MEMBER_ID AND s.CHANNEL_NAME='group_replication_applier' ORDER BY m.MEMBER_HOST;"
 
@@ -266,11 +314,11 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, lastErr.Error())
 		return
 	}
-	s.mergeGRMembers(&resp, memberRows, probes)
+	s.mergeGRMembers(&resp, memberRows, probes, livePrimaryUp, livePrimaryOK)
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func (s *Server) mergeGRMembers(resp *GRDetailsResponse, memberRows [][]string, probes map[string]nodeProbe) {
+func (s *Server) mergeGRMembers(resp *GRDetailsResponse, memberRows [][]string, probes map[string]nodeProbe, livePrimaryUp []string, livePrimaryOK bool) {
 	byHost := make(map[string]GRMember, len(memberRows))
 	order := make([]string, 0, len(memberRows))
 	for _, r := range memberRows {
@@ -316,16 +364,43 @@ func (s *Server) mergeGRMembers(resp *GRDetailsResponse, memberRows [][]string, 
 		}
 	}
 	hpOnline := false
+	var onlinePrimaries []string
 	for _, m := range resp.Members {
 		if m.MemberState == "ONLINE" {
 			resp.OnlineMembers++
 			if m.MemberRole == "PRIMARY" {
-				if resp.PrimaryHost == "" {
-					resp.PrimaryHost = m.MemberHost
+				if !m.ReadOnly && !m.SuperReadOnly {
+					id := m.ID
+					if id == "" {
+						id = m.MemberHost
+					}
+					onlinePrimaries = append(onlinePrimaries, id)
 				}
 				hpOnline = hpOnline || m.MemberHost == resp.HAProxyPrimary || m.ID == resp.HAProxyPrimary
 			}
 		}
+	}
+	slices.Sort(onlinePrimaries)
+	if len(onlinePrimaries) > 0 {
+		resp.PrimaryHost = strings.Join(onlinePrimaries, ", ")
+	}
+	if livePrimaryOK {
+		resp.HAProxyPrimary = strings.Join(livePrimaryUp, ", ")
+		if len(onlinePrimaries) == 0 {
+			resp.HAProxyPrimaryMatch = false
+			resp.Warning = "No ONLINE writable PRIMARY member in Group Replication."
+			return
+		}
+		if len(livePrimaryUp) == 0 {
+			resp.HAProxyPrimaryMatch = false
+			resp.Warning = fmt.Sprintf("HAProxy mysql_primary has no UP backend (GR primary: %s).", resp.PrimaryHost)
+			return
+		}
+		resp.HAProxyPrimaryMatch = slices.Equal(livePrimaryUp, onlinePrimaries)
+		if !resp.HAProxyPrimaryMatch {
+			resp.Warning = fmt.Sprintf("HAProxy mysql_primary (%s) does not match GR primary (%s); RW writes may fail.", resp.HAProxyPrimary, resp.PrimaryHost)
+		}
+		return
 	}
 	if resp.HAProxyPrimary == "" {
 		return
