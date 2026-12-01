@@ -12,7 +12,29 @@ fi
 
 DB_USER="root"
 DB_PASS="${DB_ROOT_PASSWORD:-rootpass}"
-NETWORK="multi-db-docker-env_backend_innodb"
+if [ $# -ge 3 ]; then
+    INNODB_NODES="$1 $2 $3"
+fi
+NODE1="${INNODB_NODE1:-mysql_node1}"
+NODE2="${INNODB_NODE2:-mysql_node2}"
+NODE3="${INNODB_NODE3:-mysql_node3}"
+HAPROXY_HOST="${INNODB_HAPROXY:-haproxy_innodb}"
+RW_PORT="${INNODB_RW_PORT:-6446}"
+RO_PORT="${INNODB_RO_PORT:-6447}"
+MYSQL_IMG="${INNODB_IMAGE:-mysql:8.4}"
+DEFAULT_NET="multi-db-docker-env_backend_innodb"
+if [ -n "${INNODB_NODES:-}" ]; then
+    read -r NODE1 NODE2 NODE3 <<< "$INNODB_NODES"
+    if [[ "$NODE1" == mysql97* ]]; then
+        HAPROXY_HOST="${INNODB_HAPROXY:-haproxy_innodb97}"
+        RW_PORT="${INNODB_RW_PORT:-6946}"
+        RO_PORT="${INNODB_RO_PORT:-6947}"
+        MYSQL_IMG="${INNODB_IMAGE:-mysql:9.7}"
+        DEFAULT_NET="multi-db-docker-env_backend_innodb97"
+    fi
+fi
+DETECTED_NET=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$NODE1" 2>/dev/null | awk '{print $1}' || true)
+NETWORK="${INNODB_NETWORK:-${DETECTED_NET:-$DEFAULT_NET}}"
 
 # Create reports directory
 REPORT_DIR="./reports"
@@ -32,13 +54,23 @@ write_report() {
     echo -e "$1" >> "$REPORT_MD"
 }
 
-# Helper: run mysql via docker
+# Helper: run mysql via docker (maps default 8.4 host/port aliases to active profile)
 run_mysql() {
     local host="$1"
     local port="$2"
     shift 2
+    case "$host" in
+        mysql_node1) host="$NODE1" ;;
+        mysql_node2) host="$NODE2" ;;
+        mysql_node3) host="$NODE3" ;;
+        haproxy_innodb) host="$HAPROXY_HOST" ;;
+    esac
+    case "$port" in
+        6446) port="$RW_PORT" ;;
+        6447) port="$RO_PORT" ;;
+    esac
     docker run --rm --network "$NETWORK" -e MYSQL_PWD="$DB_PASS" \
-        mysql:8.4 mysql -h "$host" -P "$port" -u "$DB_USER" --connect-timeout=5 "$@" 2>/dev/null
+        "$MYSQL_IMG" mysql -h "$host" -P "$port" -u "$DB_USER" --connect-timeout=5 "$@" 2>/dev/null
 }
 
 # Initialize report

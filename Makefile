@@ -106,6 +106,30 @@ innodb-ps: ## Show InnoDB Cluster running containers
 test-innodb: ## Run functional tests on the InnoDB Cluster
 	@bash ./tests/test_innodb_cluster.sh
 
+# --- MYSQL 9.7 INNODB CLUSTER ---
+INNODB97_COMPOSE = docker-compose-innodb97-cluster.yml
+
+innodb97-up: gen-ssl-innodb ## Start MySQL 9.7 InnoDB Cluster (3 nodes + HAProxy)
+	@if $(MDB_CHECK); then ./mdb up innodb97; else \
+		docker compose -f $(INNODB97_COMPOSE) up -d && \
+		INNODB_NODES="mysql97_node1 mysql97_node2 mysql97_node3" INNODB_PRIMARY="mysql97_node1" bash ./conf/innodb-cluster/setup_cluster.sh; \
+	fi
+
+innodb97-down: ## Stop MySQL 9.7 InnoDB Cluster and remove volumes
+	docker compose -f $(INNODB97_COMPOSE) down -v
+
+innodb97-status: ## Show MySQL 9.7 InnoDB Cluster Group Replication status
+	@docker exec -i -e MYSQL_PWD="$${DB_ROOT_PASSWORD:-rootpass}" mysql97_node1 mysql -uroot <<< "SELECT MEMBER_HOST, MEMBER_STATE, MEMBER_ROLE FROM performance_schema.replication_group_members;" 2>/dev/null
+
+innodb97-logs: ## Follow MySQL 9.7 InnoDB Cluster logs
+	docker compose -f $(INNODB97_COMPOSE) logs -f
+
+innodb97-ps: ## Show MySQL 9.7 InnoDB Cluster running containers
+	docker compose -f $(INNODB97_COMPOSE) ps
+
+test-innodb97: ## Run functional tests on the MySQL 9.7 InnoDB Cluster
+	@if $(MDB_CHECK); then ./mdb test innodb97 --suite; else INNODB_NODES="mysql97_node1 mysql97_node2 mysql97_node3" bash ./tests/test_innodb_cluster.sh; fi
+
 # --- MONGODB REPLICASET ---
 MONGO_COMPOSE = docker-compose-mongo-rs.yml
 
@@ -417,6 +441,7 @@ clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-dow
         pg17-baseline-up pg17-baseline-down pg17-baseline-status pg17-baseline-logs pg17-baseline-ps test-pg17-baseline pg17-baseline-test \
         pgpool-up pgpool-down pgpool-status pgpool-logs pgpool-ps test-pgpool \
         innodb-up innodb-down innodb-status innodb-logs innodb-ps test-innodb \
+        innodb97-up innodb97-down innodb97-status innodb97-logs innodb97-ps test-innodb97 \
         mongo-up mongo-down mongo-status mongo-logs mongo-ps test-mongo \
         mongo8-up mongo8-down mongo8-status mongo8-logs mongo8-ps test-mongo8 \
         pg-streaming-up pg-streaming-down pg-streaming-status pg-streaming-logs pg-streaming-ps test-pg-streaming pg-streaming-test \
@@ -459,14 +484,14 @@ help:
 		printf "\nMake Compatibility Wrappers:\n"; \
 		printf "  General:    make start | stop | status | info | logs | client | mycnf | catalog | doctor | interactive | lint | test\n"; \
 		printf "  Standalone: make mysql97 | mysql84 | mariadb123 | mariadb118 | mariadb114 | mariadb1011 | percona84 | postgres18..15\n"; \
-		printf "  Clusters:   make <topo>-up | <topo>-down | <topo>-status | <topo>-logs (galera, repli, innodb, patroni, pgpool, mongo, mongo8, pg-*, citus, cockroach, yugabyte, yt-cluster)\n"; \
+		printf "  Clusters:   make <topo>-up | <topo>-down | <topo>-status | <topo>-logs (galera, repli, innodb, innodb97, patroni, pgpool, mongo, mongo8, pg-*, citus, cockroach, yugabyte, yt-cluster)\n"; \
 		printf "  PG Stacks:  make up-<stack> | setup-<stack> | test-<stack> | down-<stack> (13 stacks incl. pg17-baseline, pg-*, pgedge, bucardo, citus, cockroach, yugabyte, pg18-*, yt-cluster)\n"; \
 		printf "  CI/Tests:   make gen-ssl-all | check-ssl-all | test-config | test-backup-restore | test-failover | mysqltuner-galera | test-all-report\n"; \
 	else \
 		printf "Usage: make <target> (build bin/mdb or install Go to use unified ./mdb CLI)\n"; \
 		printf "  General:    stop status info logs mycnf client catalog doctor interactive lint test\n"; \
 		printf "  Standalone: mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15\n"; \
-		printf "  Clusters:   galera-up repli-up innodb-up patroni-up pgpool-up mongo-up mongo8-up pg17-baseline-up pg-streaming-up pg-logical-up pg-birep-up pgedge-up bucardo-up citus-up cockroach-up yugabyte-up pg18-streaming-up pg18-logical-up pg18-birep-up yt-cluster-up\n"; \
+		printf "  Clusters:   galera-up repli-up innodb-up innodb97-up patroni-up pgpool-up mongo-up mongo8-up pg17-baseline-up pg-streaming-up pg-logical-up pg-birep-up pgedge-up bucardo-up citus-up cockroach-up yugabyte-up pg18-streaming-up pg18-logical-up pg18-birep-up yt-cluster-up\n"; \
 		printf "  PG Stacks:  up-<stack> setup-<stack> test-<stack> down-<stack>\n"; \
 		printf "  Testing:    lint test test-config test-galera test-repli test-all test-all-topologies\n"; \
 	fi
@@ -474,7 +499,7 @@ help:
 catalog: ## List all supported database environments and clusters via mdb
 	@if $(MDB_CHECK); then ./mdb catalog; else \
 		echo "Standalone: mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15"; \
-		echo "Clusters:   galera repli innodb patroni pgpool mongo mongo8 pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte pg18-streaming pg18-logical pg18-birep yt-cluster"; \
+		echo "Clusters:   galera repli innodb innodb97 patroni pgpool mongo mongo8 pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte pg18-streaming pg18-logical pg18-birep yt-cluster"; \
 	fi
 
 doctor: ## Run environment and dependency diagnostics via mdb
@@ -1195,7 +1220,7 @@ check-ssl-all: ## Verify TLS certificate validity for all products
 		go run ./cmd/mdb pki verify all; \
 	fi
 	@RET=0; \
-	for d in ssl ssl/innodb ssl/pgpool ssl/mongo ssl/certs/mongo8 ssl/patroni; do \
+	for d in ssl ssl/innodb ssl/innodb97 ssl/pgpool ssl/mongo ssl/certs/mongo8 ssl/patroni; do \
 		if [ -d "$$d" ]; then \
 			CA=$$(ls $$d/ca-cert.pem $$d/ca.pem 2>/dev/null | head -1); \
 			CERT=$$(ls $$d/server-cert.pem $$d/server.crt 2>/dev/null | head -1); \
