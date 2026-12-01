@@ -1,116 +1,160 @@
-# MySQL InnoDB Cluster
+# MySQL InnoDB Cluster (8.4 LTS et 9.7 LTS)
 
-Cluster MySQL 8.4 LTS avec Group Replication et HAProxy pour le routage transparent des connexions.
+Clusters MySQL 8.4 LTS (`innodb`) et MySQL 9.7 LTS (`innodb97`) avec Group
+Replication et TLS obligatoire. HAProxy route les connexions avec des sondes de
+niveau 7.
 
 ## Architecture
 
 ```mermaid
 graph TD
-    Client_W[Client Écriture] -->|Port 6446| LB[HAProxy LB<br/>10.9.0.20]
-    Client_R[Client Lecture] -->|Port 6447| LB
-    
-    subgraph InnoDB_Cluster [Cluster InnoDB : 10.9.0.0/24]
-        LB -->|Écritures| N1["mysql_node1 (Primaire)<br/>10.9.0.11:3306"]
-        LB -->|Lectures RR| N2["mysql_node2 (Secondaire)<br/>10.9.0.12:3306"]
-        LB -->|Lectures RR| N3["mysql_node3 (Secondaire)<br/>10.9.0.13:3306"]
-        
-        N1 <-->|Group Replication| N2
-        N2 <-->|Group Replication| N3
-        N3 <-->|Group Replication| N1
+    Client_W["Client Écriture"] -->|"Port 6446 / 6946"| LB["HAProxy LB\n10.9.0.20 / 10.12.0.20"]
+    Client_R["Client Lecture"] -->|"Port 6447 / 6947"| LB
+    WebUI["Console Web ./mdb ui\n127.0.0.1:8090"] -->|"/haproxy-stats + SQL"| LB
+
+    subgraph InnoDB_Cluster ["Cluster InnoDB : 10.9.0.0/24 (8.4) ou 10.12.0.0/24 (9.7)"]
+        LB -->|"Sondes HTTP /rw et /ro"| HC["Sidecar gr_healthcheck\n.21:9200"]
+        LB -->|"Trafic RW / RO"| N1["mysql_node1 / mysql97_node1\n.11:3306"]
+        LB -->|"Trafic RW / RO"| N2["mysql_node2 / mysql97_node2\n.12:3306"]
+        LB -->|"Trafic RW / RO"| N3["mysql_node3 / mysql97_node3\n.13:3306"]
+        HC -->|"TLS VERIFY_CA"| N1
+        HC -->|"TLS VERIFY_CA"| N2
+        HC -->|"TLS VERIFY_CA"| N3
+
+        N1 <-->|"Group Replication TLS"| N2
+        N2 <-->|"Group Replication TLS"| N3
+        N3 <-->|"Group Replication TLS"| N1
     end
 ```
 
-### Composants
+### Comparaison des deux topologies (`innodb` vs `innodb97`)
 
-| Composant | Image | IP | Rôle |
-| :--- | :--- | :--- | :--- |
-| `mysql_node1` | `mysql:8.4` | `10.9.0.11` | Primaire (lecture/écriture) |
-| `mysql_node2` | `mysql:8.4` | `10.9.0.12` | Secondaire (lecture seule) |
-| `mysql_node3` | `mysql:8.4` | `10.9.0.13` | Secondaire (lecture seule) |
-| `haproxy_innodb` | `haproxy:lts` | `10.9.0.20` | Routage des connexions (RW/RO) |
+| Attribut | `innodb` (MySQL 8.4 LTS) | `innodb97` (MySQL 9.7 LTS) |
+| :--- | :--- | :--- |
+| Fichier Compose | `docker-compose-innodb-cluster.yml` | `docker-compose-innodb97-cluster.yml` |
+| Image Docker | `mysql:8.4` | `mysql:9.7` |
+| Sous-réseau Docker | `10.9.0.0/24` | `10.12.0.0/24` |
+| Nœuds MySQL (IP / Ports) | `mysql_node1..3` (`10.9.0.11..13`, `4411`–`4413`) | `mysql97_node1..3` (`10.12.0.11..13`, `4911`–`4913`) |
+| Proxy HAProxy (IP) | `haproxy_innodb` (`10.9.0.20`) | `haproxy_innodb97` (`10.12.0.20`) |
+| Sidecar sonde L7 GR (IP:Port) | `gr_healthcheck_innodb` (`10.9.0.21:9200`) | `gr_healthcheck_innodb97` (`10.12.0.21:9200`) |
+| Ports HAProxy (RW / RO / Stats) | `6446` / `6447` / `8407` | `6946` / `6947` / `8410` |
+| Certificats TLS (SAN dédiés) | `ssl/innodb/` | `ssl/innodb97/` |
+| Configuration HAProxy | `conf/haproxy-innodb.cfg` | `conf/haproxy-innodb97.cfg` |
 
-## Démarrage Rapide
+## Démarrage rapide
 
-### 1. Démarrer le Cluster
+### 1. Démarrer le cluster MySQL 8.4 ou MySQL 9.7
 
 ```bash
+# MySQL 8.4 LTS (recommandé avec ./mdb ou Makefile)
+./mdb up innodb
 make innodb-up
+
+# MySQL 9.7 LTS
+./mdb up innodb97
+make innodb97-up
 ```
 
-Cette commande :
-- Démarre 3 nœuds MySQL 8.4 LTS + HAProxy
-- Attend l'initialisation de tous les nœuds
-- Configure Group Replication (crée l'utilisateur de réplication, amorce le primaire, joint les secondaires)
-- HAProxy s'amorce automatiquement contre le cluster
+Le déploiement exécute automatiquement :
 
-### 2. Vérifier le Statut
+- La génération des certificats TLS SAN dans `ssl/innodb/` et `ssl/innodb97/` (`scripts/gen_ssl_innodb.sh`).
+- Le démarrage des trois nœuds MySQL, du sidecar de sonde L7 (`gr_healthcheck_*`) et de HAProxy.
+- L'initialisation Group Replication (utilisateur de réplication, amorçage du primaire et jonction des secondaires).
+
+### 2. Vérifier le statut et ouvrir la console Web
 
 ```bash
+# Statut MySQL 8.4
 make innodb-status
 make innodb-ps
 make innodb-logs
+
+# Statut MySQL 9.7
+make innodb97-status
+make innodb97-ps
+make innodb97-logs
+
+# Console Web locale (Vue d'ensemble, Workbench SQL, test_db, Admin GR, Ops)
+./mdb ui innodb --port 8090
+./mdb ui innodb97 --port 8090
 ```
 
-## Détails de Connexion
+Ouvrez `http://127.0.0.1:8090/` dans votre navigateur. Le bouton **Stats**
+expose `/haproxy-stats` avec repli automatique `socat`, ce qui évite les
+expirations TCP `127.0.0.1:8407` ou `8410` sous Windows WSL2 en mode
+`mirrored`.
 
-| Rôle | Port | Description |
-| :--- | :--- | :--- |
-| HAProxy Lecture-Écriture | `6446` | Trafic d'écriture routé vers le primaire. |
-| HAProxy Lecture Seule | `6447` | Trafic de lecture réparti entre les secondaires. |
-| Stats HAProxy | `8407` | Tableau de bord statistiques HAProxy. |
-| MySQL Nœud 1 (Primaire) | `4411` | Accès direct au nœud primaire. |
-| MySQL Nœud 2 (Secondaire) | `4412` | Accès direct au nœud secondaire 2. |
-| MySQL Nœud 3 (Secondaire) | `4413` | Accès direct au nœud secondaire 3. |
+## Sondes HAProxy de niveau 7 conscientes de Group Replication
 
-### Exemple de Connexion
+Les backends `mysql_primary` (RW) et `mysql_secondaries` (RO) listent les
+trois nœuds en `balance roundrobin`. Ils interrogent le sidecar interne
+`gr_healthcheck_innodb` (`10.9.0.21:9200`) ou `gr_healthcheck_innodb97`
+(`10.12.0.21:9200`) toutes les `2 s` (`rise 2`, `fall 2`,
+`on-marked-down shutdown-sessions`) :
+
+- **`GET /rw/<node>` (`mysql_primary`)** : renvoie `HTTP 200` (`L7OK` -> `UP`)
+  uniquement si `MEMBER_STATE = 'ONLINE'`, `MEMBER_ROLE = 'PRIMARY'`,
+  `@@read_only = 0` et `@@super_read_only = 0`.
+- **`GET /ro/<node>` (`mysql_secondaries`)** : renvoie `HTTP 200` (`L7OK` ->
+  `UP`) si `MEMBER_STATE = 'ONLINE'` et si le nœud est `SECONDARY` en mode
+  Single-Primary ou `PRIMARY` actif en mode Multi-Primary.
+- **Exclusion automatique des nœuds `OFFLINE`** : un nœud arrêté côté Group
+  Replication (`STOP GROUP_REPLICATION`) ou en `super_read_only = ON` renvoie
+  `HTTP 503` (`L7STS` -> `DOWN`) dans les deux backends.
+- **`GET /health`** : contrôle la vivacité du sidecar interne sur le port
+  `9200` (non publié sur l'hôte).
+
+Consultez [l'architecture de la console Web et des sondes GR](../docs/04-explications/architecture-webui-et-healthchecks-gr.md)
+pour l'analyse détaillée et le diagnostic WSL2.
+
+## Détails de connexion
 
 ```bash
-# Via HAProxy Lecture-Écriture (recommandé)
-mysql -h 127.0.0.1 -P 6446 -uroot -p"$DB_ROOT_PASSWORD"
+# MySQL 8.4 — HAProxy Lecture-Écriture (6446) et Lecture Seule (6447)
+MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 6446 -uroot
+MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 6447 -uroot
 
-# Via HAProxy Lecture Seule
-mysql -h 127.0.0.1 -P 6447 -uroot -p"$DB_ROOT_PASSWORD"
+# MySQL 9.7 — HAProxy Lecture-Écriture (6946) et Lecture Seule (6947)
+MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 6946 -uroot
+MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 6947 -uroot
 
-# Directement au nœud primaire
-mysql -h 127.0.0.1 -P 4411 -uroot -p"$DB_ROOT_PASSWORD"
+# Accès direct aux nœuds (8.4 : 4411-4413, 9.7 : 4911-4913)
+MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 4911 -uroot
 ```
 
 ## Configuration Group Replication
 
-| Paramètre | Valeur |
-| :--- | :--- |
-| `gtid-mode` | ON |
-| `enforce-gtid-consistency` | ON |
-| `binlog-format` | ROW |
-| `group-replication-group-seeds` | `mysql_node1:33061,mysql_node2:33061,mysql_node3:33061` |
+| Paramètre | Valeur (`innodb` 8.4) | Valeur (`innodb97` 9.7) |
+| :--- | :--- | :--- |
+| `gtid-mode` | `ON` | `ON` |
+| `enforce-gtid-consistency` | `ON` | `ON` |
+| `binlog-format` | `ROW` | `ROW` |
+| `require_secure_transport` | `ON` | `ON` |
+| `group-replication-group-seeds` | `mysql_node1..3:33061` | `mysql97_node1..3:33061` |
 
-## Tests Automatisés
+## Tests automatisés
 
 ```bash
+# Suite fonctionnelle MySQL 8.4
 make test-innodb
+
+# Suite fonctionnelle MySQL 9.7
+make test-innodb97
+./mdb test innodb97 --suite
 ```
 
-La suite de tests valide **15 vérifications réparties en 10 groupes** :
-
-| # | Test | Description |
-| :--- | :--- | :--- |
-| 1 | Statut des Nœuds | 3 nœuds MySQL UP avec info version |
-| 2 | Group Replication | 3 membres ONLINE |
-| 3 | HAProxy | Connectivité RW (6446) et RO (6447) |
-| 4 | Réplication Écriture | Écriture sur primaire, vérification sur secondaires |
-| 5 | Isolation Écriture | Les secondaires rejettent les écritures |
-| 6 | Réplication DDL | ALTER TABLE répliqué |
-| 7 | Cohérence Version | Même version MySQL sur tous les nœuds |
-| 8 | Écritures Concurrentes | 30 lignes via HAProxy |
-| 9 | Routage HAProxy | Le port RW route vers le primaire |
-| 10 | Cohérence GTID | GTID actif sur le cluster |
-
-Rapports générés dans `./reports/` (Markdown + HTML).
+La suite valide les 10 groupes de contrôle (statut des 3 nœuds, 3 membres
+`ONLINE`, connectivité HAProxy RW/RO, réplication écriture et DDL, isolation
+d'écriture sur secondaires, cohérence de version, écritures concurrentes,
+routage primaire et cohérence GTID). Les rapports Markdown et HTML sont écrits
+dans `./reports/`.
 
 ## Nettoyage
 
 ```bash
 make innodb-down
+make innodb97-down
 ```
 
-Supprime tous les conteneurs, réseaux et volumes pour un redémarrage propre.
+Ces commandes suppriment les conteneurs, les réseaux et les volumes locaux du
+cluster ciblé.
