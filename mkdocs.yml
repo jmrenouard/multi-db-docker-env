@@ -73,11 +73,12 @@ nav:
     - 01-tutorials/01-local-sandbox-setup.md
     - 01-tutorials/02-first-ha-failover-lab.md
     - 01-tutorials/03-postgres-multimaster-lab.md
+    - 01-tutorials/04-webui-and-mysql97-gr-lab.md
     - Indexes: [documentation/INDEX.md]
   - How-To Guides:
     - 02-how-to-guides/index.md
     - Deployment: [02-how-to-guides/deployment/deploy-standalone-and-clusters.md]
-    - Operations: [02-how-to-guides/operations/backup-restore-and-switch-engines.md]
+    - Operations: [02-how-to-guides/operations/administer-clusters-with-webui.md, 02-how-to-guides/operations/backup-restore-and-switch-engines.md]
     - Incidents: [02-how-to-guides/incident-response/remediate-cluster-failover-and-quorum.md]
     - Security: [02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md]
     - Guides:
@@ -95,7 +96,7 @@ nav:
     - 03-reference/index.md
     - Specs: [03-reference/architecture-specs/topology-and-port-matrix.md]
     - Configuration: [03-reference/configuration/environment-and-tls-matrix.md]
-    - CLI: [03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md]
+    - CLI: [03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md, 03-reference/cli-and-scripts/webui-api-and-admin-reference.md]
     - Troubleshooting: [03-reference/troubleshooting-codes/error-and-alert-matrix.md]
     - Guides:
       - documentation/makefile.md
@@ -106,7 +107,7 @@ nav:
   - Explanation:
     - 04-explanation/index.md
     - Architecture: [04-explanation/architecture-overview/global-topology-and-routing.md, documentation/architecture.md]
-    - Decisions: [04-explanation/design-decisions/adr-001-unified-mdb-cli.md, 04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md]
+    - Decisions: [04-explanation/design-decisions/adr-001-unified-mdb-cli.md, 04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md, 04-explanation/design-decisions/adr-003-go-webui-and-gr-healthchecks.md]
     - Deep Dives: [04-explanation/deep-dives/quorum-replication-and-tls.md]
     - Overviews:
       - Overview (EN): overview-en.md
