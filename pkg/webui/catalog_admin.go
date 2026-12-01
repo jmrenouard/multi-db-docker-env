@@ -1,0 +1,414 @@
+package webui
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
+)
+
+const (
+	catMaxQueryBytes = 64 << 10
+	catMaxJobLogs    = 200
+	catMaxStoredJobs = 50
+	catJobTimeout    = 10 * time.Minute
+)
+
+var (
+	errCatJobBusy = errors.New("job already running for environment")
+	catStores     sync.Map // map[*Server]*catJobStore
+	catMDBBinary  = defaultMDBBinary
+)
+
+func init() {
+	catalogRouteRegistrar = (*Server).registerCatalogRoutes
+}
+
+func defaultMDBBinary() string {
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		return exe
+	}
+	return "mdb"
+}
+
+// CatalogContainerSummary describes a container attached to a catalog solution.
+type CatalogContainerSummary struct {
+	Name    string `json:"name"`
+	Service string `json:"service"`
+	State   string `json:"state"`
+	Status  string `json:"status"`
+	Ports   string `json:"ports"`
+	Kind    string `json:"kind"`
+}
+
+// CatalogSolution describes one active catalog environment and its live state.
+type CatalogSolution struct {
+	ID                 string                    `json:"id"`
+	Category           string                    `json:"category"`
+	Engine             string                    `json:"engine"`
+	Version            string                    `json:"version"`
+	Description        string                    `json:"description"`
+	DefaultPort        int                       `json:"default_port"`
+	ComposeFiles       []string                  `json:"compose_files"`
+	Running            bool                      `json:"running"`
+	RunningContainers  int                       `json:"running_containers"`
+	Containers         []CatalogContainerSummary `json:"containers"`
+	SupportsGRAdmin    bool                      `json:"supports_gr_admin"`
+	SupportsSwitchover bool                      `json:"supports_switchover"`
+}
+
+// CatalogSolutionsResp is the payload for GET /api/catalog/solutions.
+type CatalogSolutionsResp struct {
+	Total            int               `json:"total"`
+	RunningCount     int               `json:"running_count"`
+	ActiveContainers int               `json:"active_containers"`
+	Engines          []string          `json:"engines"`
+	Solutions        []CatalogSolution `json:"solutions"`
+}
+
+// CatalogJob tracks an asynchronous lifecycle or dataset job.
+type CatalogJob struct {
+	ID         string   `json:"id"`
+	Env        string   `json:"env"`
+	Action     string   `json:"action"`
+	Status     string   `json:"status"`
+	StartedAt  string   `json:"started_at"`
+	FinishedAt string   `json:"finished_at"`
+	ExitCode   int      `json:"exit_code"`
+	Logs       []string `json:"logs"`
+	Error      string   `json:"error"`
+}
+
+// SolutionTarget identifies a queryable container for a solution.
+type SolutionTarget struct {
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	Container string `json:"container"`
+	Kind      string `json:"kind"`
+}
+
+// SolutionStatusResp is the payload for GET /api/solution/{env}/status.
+type SolutionStatusResp struct {
+	Env                string           `json:"env"`
+	Engine             string           `json:"engine"`
+	Version            string           `json:"version"`
+	Category           string           `json:"category"`
+	Description        string           `json:"description"`
+	DefaultDB          string           `json:"default_db"`
+	Running            bool             `json:"running"`
+	SupportsGRAdmin    bool             `json:"supports_gr_admin"`
+	SupportsKill       bool             `json:"supports_kill"`
+	SupportsSwitchover bool             `json:"supports_switchover"`
+	Nodes              []SolutionNode   `json:"nodes"`
+	Targets            []SolutionTarget `json:"targets"`
+}
+
+type catJobStore struct {
+	mu     sync.Mutex
+	seq    int
+	jobs   []*CatalogJob
+	jobMap map[string]*CatalogJob
+}
+
+func (s *Server) catStore() *catJobStore {
+	if v, ok := catStores.Load(s); ok {
+		return v.(*catJobStore)
+	}
+	actual, _ := catStores.LoadOrStore(s, &catJobStore{jobMap: make(map[string]*CatalogJob)})
+	return actual.(*catJobStore)
+}
+
+func cloneCatJob(j *CatalogJob) CatalogJob {
+	c := *j
+	c.Logs = slices.Clone(j.Logs)
+	if c.Logs == nil {
+		c.Logs = []string{}
+	}
+	return c
+}
+
+func (st *catJobStore) start(envID, action, firstLog string) (*CatalogJob, CatalogJob, error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, j := range st.jobs {
+		if j.Env == envID && j.Status == "running" {
+			return nil, CatalogJob{}, errCatJobBusy
+		}
+	}
+	st.seq++
+	j := &CatalogJob{
+		ID: fmt.Sprintf("catjob-%d", st.seq), Env: envID, Action: action, Status: "running",
+		StartedAt: time.Now().UTC().Format(time.RFC3339), Logs: []string{firstLog},
+	}
+	st.jobs = append(st.jobs, j)
+	st.jobMap[j.ID] = j
+	if len(st.jobs) > catMaxStoredJobs {
+		delete(st.jobMap, st.jobs[0].ID)
+		st.jobs = st.jobs[1:]
+	}
+	return j, cloneCatJob(j), nil
+}
+
+func (st *catJobStore) appendLog(s *Server, j *CatalogJob, lines ...string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, l := range lines {
+		if t := strings.TrimSpace(s.redact(l)); t != "" {
+			j.Logs = append(j.Logs, t)
+		}
+	}
+	if len(j.Logs) > catMaxJobLogs {
+		j.Logs = j.Logs[len(j.Logs)-catMaxJobLogs:]
+	}
+}
+
+func (st *catJobStore) finish(s *Server, j *CatalogJob, status string, code int, msg string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	j.Status, j.ExitCode, j.Error = status, code, s.redact(msg)
+	j.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+}
+
+func (st *catJobStore) snapshot() []CatalogJob {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	out := make([]CatalogJob, 0, len(st.jobs))
+	for i := len(st.jobs) - 1; i >= 0; i-- {
+		out = append(out, cloneCatJob(st.jobs[i]))
+	}
+	return out
+}
+
+func (st *catJobStore) get(id string) (CatalogJob, bool) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	j, ok := st.jobMap[id]
+	if !ok {
+		return CatalogJob{}, false
+	}
+	return cloneCatJob(j), true
+}
+
+func writeCatErr(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
+}
+
+func decodeCatJSON(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		writeCatErr(w, http.StatusBadRequest, "invalid JSON request")
+		return false
+	}
+	return true
+}
+
+func findEnvContainer(ctrs []catContainer, name string) (catContainer, bool) {
+	for _, c := range ctrs {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return catContainer{}, false
+}
+
+func (s *Server) envContainers(w http.ResponseWriter, ctx context.Context, env catalog.Environment) ([]catContainer, bool) {
+	all, err := s.listDockerContainers(ctx)
+	if err != nil {
+		writeCatErr(w, http.StatusBadGateway, err.Error())
+		return nil, false
+	}
+	return matchEnvContainers(env, all), true
+}
+
+func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/catalog/solutions", s.guardAPI(s.handleCatalogSolutions))
+	mux.HandleFunc("/api/catalog/lifecycle", s.guardAPI(s.handleCatalogLifecycle))
+	mux.HandleFunc("/api/catalog/jobs", s.guardAPI(s.handleCatalogJobs))
+	mux.HandleFunc("/api/catalog/jobs/", s.guardAPI(s.handleCatalogJobByID))
+}
+
+func (s *Server) handleCatalogSolutions(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
+	defer cancel()
+	envs := catalog.DefaultCatalog().Filter("", "", true, false)
+	allCtrs, _ := s.listDockerContainers(ctx)
+	seenEng, engines := map[string]bool{}, []string{}
+	solutions := make([]CatalogSolution, 0, len(envs))
+	runningCount, activeCtrs := 0, 0
+	for _, env := range envs {
+		if !seenEng[env.Engine] {
+			seenEng[env.Engine] = true
+			engines = append(engines, env.Engine)
+		}
+		matched := matchEnvContainers(env, allCtrs)
+		summaries := make([]CatalogContainerSummary, 0, len(matched))
+		runN := 0
+		for _, c := range matched {
+			if c.State == "running" {
+				runN++
+			}
+			summaries = append(summaries, CatalogContainerSummary{c.Name, c.Service, c.State, c.Status, c.Ports, c.Kind})
+		}
+		if runN > 0 {
+			runningCount++
+			activeCtrs += runN
+		}
+		cf := env.ComposeFiles
+		if cf == nil {
+			cf = []string{}
+		}
+		solutions = append(solutions, CatalogSolution{
+			ID: env.ID, Category: env.Category, Engine: env.Engine, Version: env.Version,
+			Description: env.Description, DefaultPort: env.DefaultPort, ComposeFiles: cf,
+			Running: runN > 0, RunningContainers: runN, Containers: summaries,
+			SupportsGRAdmin: envSupportsGRAdmin(env.ID), SupportsSwitchover: envSupportsSwitchover(env.ID),
+		})
+	}
+	writeJSON(w, http.StatusOK, CatalogSolutionsResp{len(solutions), runningCount, activeCtrs, engines, solutions})
+}
+
+func buildLifecycleCommand(env catalog.Environment, action string) (string, []string) {
+	if action == "up" || action == "down" || action == "test" {
+		return catMDBBinary(), []string{action, env.ID}
+	}
+	args := []string{"compose"}
+	files := env.ComposeFiles
+	if len(files) == 0 {
+		files = []string{"docker-compose.yml"}
+	}
+	for _, f := range files {
+		args = append(args, "-f", f)
+	}
+	if env.Category == catalog.CategoryStandalone && env.Profile != "" {
+		args = append(args, "--profile", env.Profile)
+	}
+	if action == "delete" {
+		return "docker", append(args, "down", "-v", "--remove-orphans")
+	}
+	args = append(args, action)
+	if env.Category == catalog.CategoryStandalone {
+		args = append(args, env.ID)
+	}
+	return "docker", args
+}
+
+func (s *Server) handleCatalogLifecycle(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Env     string `json:"env"`
+		Action  string `json:"action"`
+		Confirm bool   `json:"confirm"`
+	}
+	if !decodeCatJSON(w, r, 4<<10, &req) {
+		return
+	}
+	env, ok := catalog.DefaultCatalog().Lookup(req.Env)
+	if !ok || env.Status != catalog.StatusActive {
+		writeCatErr(w, http.StatusBadRequest, "unknown or EOL environment")
+		return
+	}
+	act := strings.ToLower(strings.TrimSpace(req.Action))
+	switch act {
+	case "up", "stop", "restart", "down", "delete", "test":
+	default:
+		writeCatErr(w, http.StatusBadRequest, "invalid lifecycle action")
+		return
+	}
+	if (act == "down" || act == "delete") && !req.Confirm {
+		writeCatErr(w, http.StatusBadRequest, "confirmation required for "+act)
+		return
+	}
+	st := s.catStore()
+	job, snap, err := st.start(env.ID, act, fmt.Sprintf("Starting %s for %s...", act, env.ID))
+	if err != nil {
+		writeCatErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	go s.runLifecycleJob(st, job, env, act)
+	writeJSON(w, http.StatusAccepted, snap)
+}
+
+func (s *Server) runLifecycleJob(st *catJobStore, job *CatalogJob, env catalog.Environment, action string) {
+	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, catJobTimeout)
+	defer cancel()
+	bin, args := buildLifecycleCommand(env, action)
+	if _, isReal := s.cfg.Runner.(*realRunner); isReal {
+		cmd := exec.CommandContext(ctx, bin, args...)
+		pr, pw := io.Pipe()
+		cmd.Stdout, cmd.Stderr = pw, pw
+		if err := cmd.Start(); err != nil {
+			_ = pw.Close()
+			_ = pr.Close()
+			st.appendLog(s, job, err.Error())
+			st.finish(s, job, "failed", 1, err.Error())
+			return
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			sc := bufio.NewScanner(pr)
+			sc.Buffer(make([]byte, 4096), 64<<10)
+			for sc.Scan() {
+				st.appendLog(s, job, sc.Text())
+			}
+			_, _ = io.Copy(io.Discard, pr)
+		}()
+		waitErr := cmd.Wait()
+		_ = pw.Close()
+		<-done
+		_ = pr.Close()
+		code := 0
+		if cmd.ProcessState != nil {
+			code = cmd.ProcessState.ExitCode()
+		} else if waitErr != nil {
+			code = 1
+		}
+		if waitErr != nil || code != 0 {
+			st.finish(s, job, "failed", max(code, 1), errMsg(nil, waitErr))
+			return
+		}
+		st.finish(s, job, "succeeded", 0, "")
+		return
+	}
+	out, se, code, err := s.cfg.Runner.Run(ctx, nil, bin, args...)
+	st.appendLog(s, job, splitNonEmptyLines(string(out))...)
+	st.appendLog(s, job, splitNonEmptyLines(string(se))...)
+	if err != nil || code != 0 {
+		st.finish(s, job, "failed", max(code, 1), errMsg(se, err))
+		return
+	}
+	st.finish(s, job, "succeeded", 0, "")
+}
+
+func (s *Server) handleCatalogJobs(w http.ResponseWriter, r *http.Request) {
+	if allowMethod(w, r, http.MethodGet) {
+		writeJSON(w, http.StatusOK, map[string][]CatalogJob{"jobs": s.catStore().snapshot()})
+	}
+}
+
+func (s *Server) handleCatalogJobByID(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	if job, ok := s.catStore().get(strings.TrimPrefix(r.URL.Path, "/api/catalog/jobs/")); ok {
+		writeJSON(w, http.StatusOK, job)
+		return
+	}
+	writeCatErr(w, http.StatusNotFound, "job not found")
+}
