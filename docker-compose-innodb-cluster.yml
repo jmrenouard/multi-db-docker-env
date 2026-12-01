@@ -88,6 +88,12 @@ services:
       - "8407:8407"
     volumes:
       - ./conf/haproxy-innodb.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'GET /;csv HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' | socat - TCP:127.0.0.1:8407 | grep -q '^# pxname'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
       - mysql_node1
       - mysql_node2
