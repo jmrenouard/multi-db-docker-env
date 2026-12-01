@@ -1,11 +1,17 @@
 package webui
 
 import (
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
@@ -17,6 +23,8 @@ const (
 
 var (
 	opsPortMapRe      = regexp.MustCompile(`(?:[0-9.]+|\[::\]):(\d+)->(\d+)/tcp`)
+	opsValidCtrRe     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	opsHTTPGet        = defaultOpsHTTPGet
 	opsProxyRegistrar func(*Server, *http.ServeMux)
 )
 
@@ -144,6 +152,8 @@ var opsClusterSpecs = map[string]opsTopoSpec{
 
 func (s *Server) registerOpsAccessProxyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/access", s.guardAPI(s.handleOpsAccess))
+	mux.HandleFunc("/api/ops/proxies", s.guardAPI(s.handleOpsProxies))
+	mux.HandleFunc("/api/ops/proxies/", s.guardAPI(s.handleOpsProxyRaw))
 	if opsProxyRegistrar != nil {
 		opsProxyRegistrar(s, mux)
 	}
@@ -395,4 +405,365 @@ func (s *Server) handleOpsAccess(w http.ResponseWriter, r *http.Request) {
 		"proxy_endpoints": selected.ProxyEndpoints, "pod_endpoints": selected.PodEndpoints,
 		"environments": envsOut, "available_envs": avail,
 	})
+}
+
+// OpsProxyStat represents one frontend or backend server row from a proxy.
+type OpsProxyStat struct {
+	PxName      string `json:"pxname"`
+	SvName      string `json:"svname"`
+	Status      string `json:"status"`
+	CheckStatus string `json:"check_status"`
+	SCur        int64  `json:"scur"`
+	SMax        int64  `json:"smax"`
+	STot        int64  `json:"stot"`
+	Bin         int64  `json:"bin"`
+	Bout        int64  `json:"bout"`
+	Downtime    int64  `json:"downtime"`
+}
+
+// OpsTraefikInfo holds Traefik API overview, router, and service metadata.
+type OpsTraefikInfo struct {
+	Overview    any `json:"overview"`
+	TCPRouters  any `json:"tcp_routers"`
+	TCPServices any `json:"tcp_services"`
+	HTTPRouters any `json:"http_routers"`
+}
+
+// OpsPgPoolInfo holds parsed PgPool-II pool nodes and status parameters.
+type OpsPgPoolInfo struct {
+	Nodes  []map[string]string `json:"nodes"`
+	Status []map[string]string `json:"status"`
+}
+
+// OpsProxyInfo describes one live proxy container and its telemetry.
+type OpsProxyInfo struct {
+	Container   string          `json:"container"`
+	ProxyType   string          `json:"proxy_type"`
+	Env         string          `json:"env"`
+	Image       string          `json:"image"`
+	Status      string          `json:"status"`
+	Ports       string          `json:"ports"`
+	StatsPort   int             `json:"stats_port"`
+	StatsURI    string          `json:"stats_uri"`
+	RawStatsURL string          `json:"raw_stats_url"`
+	Source      string          `json:"source"`
+	Error       string          `json:"error"`
+	Frontends   []OpsProxyStat  `json:"frontends"`
+	Backends    []OpsProxyStat  `json:"backends"`
+	Traefik     *OpsTraefikInfo `json:"traefik"`
+	PgPool      *OpsPgPoolInfo  `json:"pgpool"`
+}
+
+func defaultOpsHTTPGet(ctx context.Context, rawURL string) (string, error) {
+	c := &http.Client{Timeout: 1200 * time.Millisecond}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	return string(b), err
+}
+
+func opsStripHTTPHeaders(raw string) string {
+	if i := strings.Index(raw, "\r\n\r\n"); i >= 0 {
+		return raw[i+4:]
+	}
+	if i := strings.Index(raw, "\n\n"); i >= 0 {
+		return raw[i+2:]
+	}
+	return raw
+}
+
+func opsClassifyProxy(c opsLiveCtr) string {
+	low := strings.ToLower(c.Name + " " + c.Service)
+	switch {
+	case strings.Contains(low, "haproxy"):
+		return "haproxy"
+	case strings.Contains(low, "traefik"):
+		return "traefik"
+	case strings.Contains(low, "pgpool"):
+		return "pgpool"
+	default:
+		return ""
+	}
+}
+
+func opsResolveHAProxyMeta(c opsLiveCtr) (envID string, hostPort, intPort int, uri string, isTLS bool) {
+	ports := opsParsePublishedPorts(c.Ports)
+	for id, sp := range opsClusterSpecs {
+		for _, px := range sp.proxies {
+			if px.role == "Stats" && (c.Name == px.ctr || c.Service == px.ctr || strings.HasSuffix(c.Name, "-"+px.ctr+"-1")) {
+				hp := px.hostPort
+				if liveHP := ports[px.intPort]; liveHP > 0 {
+					hp = liveHP
+				}
+				return id, hp, px.intPort, px.statsURI, px.tls
+			}
+		}
+	}
+	for _, cand := range []int{8407, 8410, 8408, 8409, 8404, 7000} {
+		if hp := ports[cand]; hp > 0 {
+			u := "/"
+			if cand == 8404 {
+				u = "/stats"
+			}
+			return "", hp, cand, u, cand == 7000
+		}
+	}
+	return "", 8404, 8404, "/stats", false
+}
+
+func (s *Server) opsFetchHAProxy(ctx context.Context, ctr string, hostPort, intPort int, uri string, isTLS, csvMode bool) (string, string, error) {
+	path := uri
+	if csvMode {
+		path += ";csv"
+	}
+	if !isTLS && hostPort > 0 {
+		if body, err := opsHTTPGet(ctx, fmt.Sprintf("http://127.0.0.1:%d%s", hostPort, path)); err == nil && body != "" {
+			if !csvMode || strings.Contains(body, "pxname") {
+				return body, "http", nil
+			}
+		}
+	}
+	if !isTLS && intPort > 0 {
+		req := fmt.Sprintf("GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n", path)
+		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte(req), "docker", "exec", "-i", ctr, "socat", "-", fmt.Sprintf("TCP:127.0.0.1:%d", intPort)); err == nil && code == 0 {
+			body := opsStripHTTPHeaders(string(out))
+			if body != "" && (!csvMode || strings.Contains(body, "pxname")) {
+				return body, "socat", nil
+			}
+		}
+	}
+	if csvMode {
+		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte("show stat\n"), "docker", "exec", "-i", ctr, "socat", "-", "UNIX-CONNECT:/tmp/haproxy.sock"); err == nil && code == 0 && strings.Contains(string(out), "pxname") {
+			return string(out), "unix_socket", nil
+		}
+	}
+	if !isTLS && intPort > 0 {
+		cmd := fmt.Sprintf("wget -qO- 'http://127.0.0.1:%d%s'\n", intPort, path)
+		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte(cmd), "docker", "exec", "-i", ctr, "sh"); err == nil && code == 0 && len(out) > 0 {
+			if !csvMode || strings.Contains(string(out), "pxname") {
+				return string(out), "wget", nil
+			}
+		}
+	}
+	return "", "", errors.New("HAProxy stats unreachable")
+}
+
+func opsParseHAProxyCSV(raw string) ([]OpsProxyStat, []OpsProxyStat) {
+	r := csv.NewReader(strings.NewReader(raw))
+	r.FieldsPerRecord = -1
+	rows, err := r.ReadAll()
+	if err != nil || len(rows) < 2 {
+		return []OpsProxyStat{}, []OpsProxyStat{}
+	}
+	idx := map[string]int{}
+	for i, h := range rows[0] {
+		idx[strings.TrimSpace(strings.TrimPrefix(h, "# "))] = i
+	}
+	getStr := func(row []string, k string) string {
+		if i, ok := idx[k]; ok && i < len(row) {
+			return strings.TrimSpace(row[i])
+		}
+		return ""
+	}
+	getInt := func(row []string, k string) int64 {
+		v, _ := strconv.ParseInt(getStr(row, k), 10, 64)
+		return v
+	}
+	fe, be := []OpsProxyStat{}, []OpsProxyStat{}
+	for _, row := range rows[1:] {
+		px, sv := getStr(row, "pxname"), getStr(row, "svname")
+		if px == "" || sv == "" || sv == "BACKEND" {
+			continue
+		}
+		st := OpsProxyStat{px, sv, getStr(row, "status"), getStr(row, "check_status"),
+			getInt(row, "scur"), getInt(row, "smax"), getInt(row, "stot"), getInt(row, "bin"), getInt(row, "bout"), getInt(row, "downtime")}
+		if sv == "FRONTEND" {
+			fe = append(fe, st)
+		} else {
+			be = append(be, st)
+		}
+	}
+	return fe, be
+}
+
+func (s *Server) opsInspectTraefik(ctx context.Context, c opsLiveCtr) (int, *OpsTraefikInfo, []OpsProxyStat, []OpsProxyStat, string, string) {
+	dashPort := opsParsePublishedPorts(c.Ports)[8080]
+	if dashPort == 0 {
+		dashPort = 8088
+	}
+	fetch := func(path string) (any, string, error) {
+		body, src, err := "", "http", error(nil)
+		body, err = opsHTTPGet(ctx, fmt.Sprintf("http://127.0.0.1:%d%s", dashPort, path))
+		if err != nil {
+			out, _, code, e2 := s.cfg.Runner.Run(ctx, []byte(fmt.Sprintf("wget -qO- 'http://127.0.0.1:8080%s'\n", path)), "docker", "exec", "-i", c.Name, "sh")
+			if e2 != nil || code != 0 {
+				return nil, "", err
+			}
+			body, src = string(out), "wget"
+		}
+		var parsed any
+		if err := json.Unmarshal([]byte(body), &parsed); err != nil {
+			return nil, src, err
+		}
+		return parsed, src, nil
+	}
+	ov, src, err := fetch("/api/overview")
+	if err != nil {
+		return dashPort, nil, []OpsProxyStat{}, []OpsProxyStat{}, "", s.redact(err.Error())
+	}
+	tcpR, _, _ := fetch("/api/tcp/routers")
+	tcpS, _, _ := fetch("/api/tcp/services")
+	httpR, _, _ := fetch("/api/http/routers")
+	fe, be := []OpsProxyStat{}, []OpsProxyStat{}
+	if arr, ok := tcpR.([]any); ok {
+		for _, it := range arr {
+			if m, ok := it.(map[string]any); ok {
+				fe = append(fe, OpsProxyStat{PxName: fmt.Sprint(m["name"]), SvName: "TCP_ROUTER", Status: strings.ToUpper(fmt.Sprint(m["status"]))})
+			}
+		}
+	}
+	if arr, ok := tcpS.([]any); ok {
+		for _, it := range arr {
+			if m, ok := it.(map[string]any); ok {
+				be = append(be, OpsProxyStat{PxName: fmt.Sprint(m["name"]), SvName: "TCP_SERVICE", Status: strings.ToUpper(fmt.Sprint(m["status"]))})
+			}
+		}
+	}
+	return dashPort, &OpsTraefikInfo{ov, tcpR, tcpS, httpR}, fe, be, src, ""
+}
+
+func (s *Server) opsInspectPgPool(ctx context.Context, ctr string) (*OpsPgPoolInfo, []OpsProxyStat, string) {
+	runSQL := func(sql string) ([]string, error) {
+		out, se, code, err := s.cfg.Runner.Run(ctx, []byte(sql+"\n"), "docker", "exec", "-i", "-e", "PGPASSWORD="+s.cfg.Password, ctr, "psql", "-h", "127.0.0.1", "-p", "9999", "-U", "postgres", "-At")
+		if err != nil || code != 0 {
+			return nil, errors.New(s.redact(errMsg(se, err)))
+		}
+		return splitNonEmptyLines(string(out)), nil
+	}
+	nodeLines, err := runSQL("SHOW pool_nodes;")
+	if err != nil {
+		return nil, []OpsProxyStat{}, err.Error()
+	}
+	statusLines, _ := runSQL("SHOW pool_status;")
+	nodes, be := []map[string]string{}, []OpsProxyStat{}
+	for _, line := range nodeLines {
+		p := append(strings.Split(line, "|"), "", "", "", "", "", "", "", "", "", "", "")
+		nodes = append(nodes, map[string]string{
+			"node_id": p[0], "hostname": p[1], "port": p[2], "status": p[3], "pg_status": p[4],
+			"lb_weight": p[5], "role": p[6], "pg_role": p[7], "select_cnt": p[8], "load_balance_node": p[9], "replication_delay": p[10],
+		})
+		stot, _ := strconv.ParseInt(p[8], 10, 64)
+		be = append(be, OpsProxyStat{PxName: "pgpool", SvName: p[1], Status: strings.ToUpper(p[3]), CheckStatus: p[6], STot: stot})
+	}
+	statusRows := []map[string]string{}
+	for _, line := range statusLines {
+		if p := strings.SplitN(line, "|", 3); len(p) >= 2 {
+			desc := ""
+			if len(p) == 3 {
+				desc = p[2]
+			}
+			statusRows = append(statusRows, map[string]string{"item": p[0], "value": p[1], "description": desc})
+		}
+	}
+	return &OpsPgPoolInfo{Nodes: nodes, Status: statusRows}, be, ""
+}
+
+func (s *Server) handleOpsProxies(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	proxies := []OpsProxyInfo{}
+	for _, c := range s.opsLiveContainers(r.Context()) {
+		pType := opsClassifyProxy(c)
+		if pType == "" {
+			continue
+		}
+		info := OpsProxyInfo{
+			Container: c.Name, ProxyType: pType, Image: c.Image, Status: c.Status, Ports: c.Ports,
+			RawStatsURL: "/api/ops/proxies/" + c.Name + "/raw", Frontends: []OpsProxyStat{}, Backends: []OpsProxyStat{},
+		}
+		switch pType {
+		case "haproxy":
+			envID, hp, ip, uri, isTLS := opsResolveHAProxyMeta(c)
+			info.Env, info.StatsPort, info.StatsURI = envID, hp, uri
+			if raw, src, err := s.opsFetchHAProxy(r.Context(), c.Name, hp, ip, uri, isTLS, true); err == nil {
+				info.Source = src
+				info.Frontends, info.Backends = opsParseHAProxyCSV(raw)
+			} else {
+				info.Error = s.redact(err.Error())
+			}
+		case "traefik":
+			info.Env, info.StatsURI = "standalone", "/api/overview"
+			info.StatsPort, info.Traefik, info.Frontends, info.Backends, info.Source, info.Error = s.opsInspectTraefik(r.Context(), c)
+		case "pgpool":
+			info.Env, info.StatsPort, info.Source = "pgpool", 9999, "psql"
+			info.PgPool, info.Backends, info.Error = s.opsInspectPgPool(r.Context(), c.Name)
+		}
+		proxies = append(proxies, info)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"count": len(proxies), "proxies": proxies})
+}
+
+func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	trimmed := strings.TrimPrefix(r.URL.Path, "/api/ops/proxies/")
+	if !strings.HasSuffix(trimmed, "/raw") {
+		opsErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	ctr := strings.TrimSuffix(trimmed, "/raw")
+	if !opsValidCtrRe.MatchString(ctr) {
+		opsErr(w, http.StatusBadRequest, "invalid container name")
+		return
+	}
+	var target opsLiveCtr
+	pType := ""
+	for _, c := range s.opsLiveContainers(r.Context()) {
+		if c.Name == ctr {
+			target, pType = c, opsClassifyProxy(c)
+			break
+		}
+	}
+	if pType == "" {
+		opsErr(w, http.StatusNotFound, "running proxy container not found")
+		return
+	}
+	switch pType {
+	case "haproxy":
+		_, hp, ip, uri, isTLS := opsResolveHAProxyMeta(target)
+		raw, _, err := s.opsFetchHAProxy(r.Context(), ctr, hp, ip, uri, isTLS, false)
+		if err != nil {
+			opsErr(w, http.StatusBadGateway, s.redact(err.Error()))
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, raw)
+	case "traefik":
+		_, tr, _, _, _, errMsg := s.opsInspectTraefik(r.Context(), target)
+		if errMsg != "" {
+			opsErr(w, http.StatusBadGateway, errMsg)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"container": ctr, "traefik": tr})
+	case "pgpool":
+		pg, _, errMsg := s.opsInspectPgPool(r.Context(), ctr)
+		if errMsg != "" {
+			opsErr(w, http.StatusBadGateway, errMsg)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"container": ctr, "pgpool": pg})
+	}
 }
