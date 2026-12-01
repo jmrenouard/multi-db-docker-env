@@ -11,8 +11,12 @@ import (
 
 const sampleHAProxyCSV = "# pxname,svname,scur,smax,stot,bin,bout,status,downtime,check_status,check_duration,\n" +
 	"mysql_rw,FRONTEND,1,4,12,1024,4096,OPEN,,,,\n" +
-	"mysql_primary,mysql_node1,1,4,12,1024,4096,UP,0,L4OK,2,\n" +
-	"mysql_secondaries,mysql_node2,0,2,5,512,2048,UP,0,L4OK,1,\n"
+	"mysql_primary,mysql_node1,1,4,12,1024,4096,UP,0,L7OK,2,\n" +
+	"mysql_primary,mysql_node2,0,0,0,0,0,DOWN,10,L7STS,2,\n" +
+	"mysql_primary,mysql_node3,0,0,0,0,0,DOWN,10,L7STS,2,\n" +
+	"mysql_secondaries,mysql_node1,0,0,0,0,0,DOWN,10,L7STS,2,\n" +
+	"mysql_secondaries,mysql_node2,0,2,5,512,2048,UP,0,L7OK,1,\n" +
+	"mysql_secondaries,mysql_node3,0,0,0,0,0,DOWN,10,L7STS,1,\n"
 
 func TestStatusHAProxySocatAndInnoDB97(t *testing.T) {
 	r := &mockRunner{fn: func(_ context.Context, stdin []byte, _ string, args ...string) ([]byte, []byte, int, error) {
@@ -43,11 +47,20 @@ func TestStatusHAProxySocatAndInnoDB97(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
 		t.Fatal(err)
 	}
-	if !st.Proxy.StatsReachable || len(st.Proxy.Frontends) != 1 || len(st.Proxy.Backends) != 2 || st.Proxy.StatsURL != "/haproxy-stats" {
+	if !st.Proxy.StatsReachable || len(st.Proxy.Frontends) != 1 || len(st.Proxy.Backends) != 6 || st.Proxy.StatsURL != "/haproxy-stats" {
 		t.Fatalf("proxy: %+v", st.Proxy)
 	}
 	if len(st.Nodes) != 3 || st.Nodes[0].MemberRole != "PRIMARY" || !st.Nodes[1].SuperReadOnly || st.Nodes[2].Reachable {
 		t.Fatalf("nodes: %+v", st.Nodes)
+	}
+	if st.Nodes[0].ProxyRWStatus != "UP" || st.Nodes[0].ProxyROStatus != "DOWN" || !st.Nodes[0].ProxyRoutable {
+		t.Fatalf("node1 proxy status: %+v", st.Nodes[0])
+	}
+	if st.Nodes[1].ProxyRWStatus != "DOWN" || st.Nodes[1].ProxyROStatus != "UP" || !st.Nodes[1].ProxyRoutable {
+		t.Fatalf("node2 proxy status: %+v", st.Nodes[1])
+	}
+	if st.Nodes[2].ProxyRWStatus != "DOWN" || st.Nodes[2].ProxyROStatus != "DOWN" || st.Nodes[2].ProxyRoutable {
+		t.Fatalf("node3 proxy status: %+v", st.Nodes[2])
 	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/haproxy-stats", nil))
@@ -71,5 +84,39 @@ func TestStatusHAProxySocatAndInnoDB97(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &ss)
 	if ss.Proxy.StatsReachable || ss.Proxy.Error != "container not running" {
 		t.Fatalf("stopped: %+v", ss.Proxy)
+	}
+	if len(ss.Nodes) == 3 && (ss.Nodes[0].ProxyRoutable || ss.Nodes[0].ProxyRWStatus != "" || ss.Nodes[0].ProxyROStatus != "") {
+		t.Fatalf("stopped node proxy fields should be empty: %+v", ss.Nodes[0])
+	}
+}
+
+func TestAnnotateNodeProxyStatusAndHealthcheckKind(t *testing.T) {
+	nodes := []NodeStatus{
+		{ID: "mysql_node1", Container: "mysql_node1", Reachable: true, MemberState: "OFFLINE"},
+		{ID: "mysql_node2", Container: "mysql_node2", Reachable: true, MemberState: "ONLINE"},
+		{ID: "mysql_node3", Container: "mysql_node3", Reachable: true, MemberState: "ONLINE"},
+	}
+	backends := []HAProxyBackend{
+		{Proxy: "mysql_primary", Server: "mysql_node1", Status: "DOWN"},
+		{Proxy: "mysql_secondaries", Server: "mysql_node1", Status: "DOWN 1/2"},
+		{Proxy: "mysql_primary", Server: "mysql_node2", Status: "UP"},
+		{Proxy: "mysql_secondaries", Server: "mysql_node2", Status: "UP 1/2"},
+		{Proxy: "mysql_primary", Server: "mysql_node3", Status: "DOWN"},
+		{Proxy: "mysql_secondaries", Server: "mysql_node3", Status: "UP"},
+	}
+	annotateNodeProxyStatus(nodes, backends)
+	if nodes[0].ProxyRoutable || nodes[0].ProxyRWStatus != "DOWN" || nodes[0].ProxyROStatus != "DOWN 1/2" {
+		t.Fatalf("offline node1 must not be routable: %+v", nodes[0])
+	}
+	if !nodes[1].ProxyRoutable || nodes[1].ProxyRWStatus != "UP" || nodes[1].ProxyROStatus != "UP 1/2" {
+		t.Fatalf("multi-primary node2 must be routable: %+v", nodes[1])
+	}
+	if !nodes[2].ProxyRoutable || nodes[2].ProxyRWStatus != "DOWN" || nodes[2].ProxyROStatus != "UP" {
+		t.Fatalf("ro-only node3 must be routable: %+v", nodes[2])
+	}
+	for _, name := range []string{"gr_healthcheck_innodb", "gr_healthcheck_innodb97"} {
+		if got := classifyContainerKind(name, name); got != "infra" {
+			t.Fatalf("classifyContainerKind(%q) = %q, want infra", name, got)
+		}
 	}
 }
