@@ -1,11 +1,14 @@
 package webui
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -565,4 +568,283 @@ func (s *Server) execSolutionQuery(ctx context.Context, env catalog.Environment,
 	cols, rows, trunc := parseTSVRows(raw, true, s.cfg.MaxRows)
 	resp.Columns, resp.Rows, resp.RowCount, resp.Truncated = cols, rows, len(rows), trunc
 	return resp
+}
+
+var adminQueries = map[string][3]string{
+	"mysql": {
+		"SELECT ID, USER, HOST, COALESCE(DB,''), COMMAND, TIME, COALESCE(STATE,''), LEFT(COALESCE(INFO,''),200) FROM information_schema.PROCESSLIST ORDER BY TIME DESC LIMIT 100;",
+		"SELECT s.SCHEMA_NAME, COALESCE(ROUND(SUM(t.DATA_LENGTH+t.INDEX_LENGTH)/1048576,2),0), COUNT(t.TABLE_NAME) FROM information_schema.SCHEMATA s LEFT JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=s.SCHEMA_NAME GROUP BY s.SCHEMA_NAME ORDER BY s.SCHEMA_NAME;",
+		"SELECT CONCAT(User,'@',Host), COALESCE(plugin,'') FROM mysql.user ORDER BY User, Host LIMIT 100;",
+	},
+	"postgres": {
+		"SELECT pid, COALESCE(usename,''), COALESCE(client_addr::text,'local'), COALESCE(datname,''), COALESCE(state,''), COALESCE(EXTRACT(EPOCH FROM (now()-query_start))::int,0), COALESCE(wait_event,''), LEFT(COALESCE(query,''),200) FROM pg_stat_activity ORDER BY pid LIMIT 100;",
+		"SELECT datname, ROUND(pg_database_size(datname)/1048576.0,2), 0 FROM pg_database WHERE NOT datistemplate ORDER BY datname;",
+		"SELECT rolname, CASE WHEN rolsuper THEN 'superuser' WHEN rolreplication THEN 'replication' ELSE 'role' END FROM pg_roles ORDER BY rolname LIMIT 100;",
+	},
+	"cockroachdb": {
+		"SELECT query_id, user_name, client_address, '', 'active', 0, '', LEFT(query,200) FROM [SHOW QUERIES] LIMIT 100;",
+		"SELECT database_name, 0, 0 FROM [SHOW DATABASES];",
+		"SELECT username, COALESCE(options,'') FROM [SHOW USERS];",
+	},
+}
+
+func (s *Server) fetchSolutionAdmin(ctx context.Context, env catalog.Environment, ctr string) SolutionAdminResp {
+	resp := SolutionAdminResp{
+		Env: env.ID, Engine: env.Engine, Container: ctr, SupportsKill: engineSupportsKill(env.Engine),
+		Sessions: []SolutionSession{}, Databases: []SolutionDB{}, Users: []SolutionUser{}, Replication: map[string]string{},
+	}
+	if env.Engine == "mongodb" {
+		js := `(()=>{const op=(db.adminCommand({currentOp:true}).inprog||[]).slice(0,50).map(o=>({id:String(o.opid||""),user:String(o.effectiveUsers&&o.effectiveUsers[0]?o.effectiveUsers[0].user:""),host:String(o.client||""),db:String(o.ns||""),command:String(o.op||""),time_sec:Number(o.secs_running||0),state:o.active?"active":"idle",info:JSON.stringify(o.command||{}).slice(0,160)}));const dbs=(db.adminCommand({listDatabases:1}).databases||[]).map(d=>({name:d.name,size_mb:Math.round((d.sizeOnDisk||0)/10485.76)/100,tables:0}));let users=[];try{users=(db.getSiblingDB("admin").getUsers().users||[]).map(u=>({name:u.user,role:(u.roles||[]).map(r=>r.role).join(",")}));}catch(e){}let repl={mode:"standalone"};try{const st=rs.status();repl={mode:"replicaset",set:st.set,members:String(st.members.length)};}catch(e){}print("__MDB__"+JSON.stringify({sessions:op,databases:dbs,users:users,replication:repl}));})()`
+		out, se, code, err := s.execEngine(ctx, "mongodb", ctr, "", js, false, false, "")
+		if err != nil || code != 0 {
+			resp.Error = s.redact(errMsg(se, err))
+			return resp
+		}
+		for _, l := range splitNonEmptyLines(string(out)) {
+			if raw, ok := strings.CutPrefix(l, "__MDB__"); ok {
+				_ = json.Unmarshal([]byte(raw), &resp)
+				return resp
+			}
+		}
+		return resp
+	}
+	fam := engineFamily(env.Engine)
+	if fam == "yugabytedb" {
+		fam = "postgres"
+	}
+	qs := adminQueries[fam]
+	if o, se, c, e := s.execEngine(ctx, env.Engine, ctr, "", qs[0], true, false, ""); e != nil || c != 0 {
+		resp.Error = s.redact(errMsg(se, e))
+	} else {
+		_, rows, _ := parseTSVRows(string(o), true, 100)
+		for _, r := range rows {
+			if len(r) >= 8 {
+				sec, _ := strconv.ParseInt(r[5], 10, 64)
+				resp.Sessions = append(resp.Sessions, SolutionSession{r[0], r[1], r[2], r[3], r[4], sec, r[6], r[7]})
+			}
+		}
+	}
+	if o, _, c, e := s.execEngine(ctx, env.Engine, ctr, "", qs[1], true, false, ""); e == nil && c == 0 {
+		_, rows, _ := parseTSVRows(string(o), true, 200)
+		for _, r := range rows {
+			if len(r) >= 3 {
+				sz, _ := strconv.ParseFloat(r[1], 64)
+				tb, _ := strconv.ParseInt(r[2], 10, 64)
+				resp.Databases = append(resp.Databases, SolutionDB{r[0], sz, tb})
+			}
+		}
+	}
+	if o, _, c, e := s.execEngine(ctx, env.Engine, ctr, "", qs[2], true, false, ""); e == nil && c == 0 {
+		_, rows, _ := parseTSVRows(string(o), true, 100)
+		for _, r := range rows {
+			if len(r) >= 2 {
+				resp.Users = append(resp.Users, SolutionUser{r[0], r[1]})
+			}
+		}
+	}
+	if n := s.probeSolutionNode(ctx, env, catContainer{Name: ctr, State: "running", Kind: "node"}); n.Reachable {
+		resp.Replication["role"] = n.Role
+		for k, v := range n.Extra {
+			resp.Replication[k] = v
+		}
+	}
+	return resp
+}
+
+func (s *Server) execSolutionKill(ctx context.Context, env catalog.Environment, ctr string, pid int64, mode string) (string, error) {
+	if pid <= 0 {
+		return "", errors.New("pid must be a positive integer")
+	}
+	if mode == "" {
+		mode = "query"
+	}
+	var sql string
+	switch engineFamily(env.Engine) {
+	case "mysql":
+		kw := map[string]string{"query": "QUERY", "connection": "CONNECTION"}[mode]
+		if kw == "" {
+			return "", errors.New("mode must be query or connection")
+		}
+		sql = fmt.Sprintf("KILL %s %d;", kw, pid)
+	case "postgres", "yugabytedb":
+		fn := map[string]string{"query": "pg_cancel_backend", "connection": "pg_terminate_backend"}[mode]
+		if fn == "" {
+			return "", errors.New("mode must be query or connection")
+		}
+		sql = fmt.Sprintf("SELECT %s(%d);", fn, pid)
+	default:
+		return "", fmt.Errorf("kill not supported for engine %s", env.Engine)
+	}
+	_, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", sql, false, false, "")
+	if err != nil || code != 0 {
+		return "", errors.New(s.redact(errMsg(se, err)))
+	}
+	return fmt.Sprintf("executed %s kill for pid %d on %s", mode, pid, ctr), nil
+}
+
+func (s *Server) execSolutionSwitchover(ctx context.Context, env catalog.Environment, ctrs []catContainer, target string) (bool, string, string, error) {
+	if !envSupportsSwitchover(env.ID) {
+		return false, "", fmt.Sprintf("switchover not supported for %s (%s)", env.ID, env.Engine), nil
+	}
+	var running []catContainer
+	for _, c := range ctrs {
+		if c.State == "running" && c.Kind == "node" {
+			running = append(running, c)
+		}
+	}
+	if len(running) == 0 {
+		return true, "", "", errors.New("no running database nodes for " + env.ID)
+	}
+	switch env.ID {
+	case "patroni":
+		args := []string{"exec", "-i", running[0].Name, "patronictl", "-c", "/etc/patroni.yml", "switchover", "--force"}
+		if target != "" {
+			args = append(args, "--candidate", target)
+		}
+		out, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", args...)
+		if err != nil || code != 0 {
+			return true, target, "", errors.New(s.redact(errMsg(se, err)))
+		}
+		return true, target, strings.TrimSpace(s.redact(string(out))), nil
+	case "mongo", "mongo8":
+		ctr := target
+		if ctr == "" {
+			ctr = running[0].Name
+			for _, c := range running {
+				if s.probeSolutionNode(ctx, env, c).Role == "PRIMARY" {
+					ctr = c.Name
+					break
+				}
+			}
+		}
+		out, se, code, err := s.execEngine(ctx, "mongodb", ctr, "", "rs.stepDown(30)", false, false, "")
+		if err != nil || code != 0 {
+			return true, ctr, "", errors.New(s.redact(errMsg(se, err)))
+		}
+		return true, ctr, strings.TrimSpace(s.redact(string(out))), nil
+	default:
+		ctr := target
+		if ctr == "" {
+			for _, c := range running {
+				if s.probeSolutionNode(ctx, env, c).Role == "SECONDARY" {
+					ctr = c.Name
+					break
+				}
+			}
+		}
+		if ctr == "" {
+			return true, "", "", errors.New("no eligible secondary node found")
+		}
+		uOut, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", "SELECT @@server_uuid;", false, false, "")
+		if err != nil || code != 0 {
+			return true, ctr, "", errors.New(s.redact(errMsg(se, err)))
+		}
+		ls := splitNonEmptyLines(string(uOut))
+		uuid := ""
+		if len(ls) > 0 {
+			uuid = strings.TrimSpace(ls[len(ls)-1])
+		}
+		if !validSolUUID.MatchString(uuid) {
+			return true, ctr, "", errors.New("invalid member UUID")
+		}
+		out, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", fmt.Sprintf("SELECT group_replication_set_as_primary('%s');", uuid), false, false, "")
+		if err != nil || code != 0 {
+			return true, ctr, "", errors.New(s.redact(errMsg(se, err)))
+		}
+		return true, ctr, strings.TrimSpace(s.redact(string(out))), nil
+	}
+}
+
+func (s *Server) solDatasetAvailable(sp solDatasetSpec) bool {
+	for _, f := range sp.files {
+		if _, err := os.Stat(filepath.Join(s.cfg.TestDBDir, sp.dir, f)); err != nil {
+			return false
+		}
+	}
+	for _, d := range sp.dumps {
+		if _, err := os.Stat(filepath.Join(s.cfg.TestDBDir, "employees", d)); err != nil {
+			return false
+		}
+	}
+	return len(sp.files) > 0
+}
+
+func (s *Server) listSolutionDatasets(ctx context.Context, env catalog.Environment, ctrs []catContainer) (bool, []SolutionDataset) {
+	fam := engineFamily(env.Engine)
+	if fam != "mysql" && fam != "postgres" {
+		return false, []SolutionDataset{}
+	}
+	installed := map[string]bool{}
+	for _, c := range ctrs {
+		if c.State == "running" && c.Kind == "node" {
+			for _, d := range s.probeSolutionNode(ctx, env, c).Databases {
+				installed[d] = true
+			}
+			break
+		}
+	}
+	out := []SolutionDataset{}
+	for _, sp := range solDatasets {
+		if sp.family == fam {
+			out = append(out, SolutionDataset{
+				ID: sp.id, Name: sp.name, Schema: sp.schema, Description: sp.desc,
+				Available: s.solDatasetAvailable(sp), Installed: installed[sp.schema],
+			})
+		}
+	}
+	return true, out
+}
+
+func (s *Server) injectSolutionDataset(ctx context.Context, env catalog.Environment, ctr string, sp solDatasetSpec, logf func(string)) error {
+	if sp.stdinOnly {
+		b, err := os.ReadFile(filepath.Join(s.cfg.TestDBDir, sp.dir, sp.files[0]))
+		if err != nil {
+			return err
+		}
+		logf(fmt.Sprintf("Piping %s into %s...", sp.files[0], ctr))
+		if _, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", string(b), false, false, ""); err != nil || code != 0 {
+			return fmt.Errorf("%s failed: %s", sp.files[0], s.redact(errMsg(se, err)))
+		}
+		return nil
+	}
+	src := filepath.ToSlash(filepath.Join(s.cfg.TestDBDir, sp.dir))
+	logf(fmt.Sprintf("Copying %s into %s:/var/tmp/", src, ctr))
+	if _, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", "cp", src, ctr+":/var/tmp/"); err != nil || code != 0 {
+		return errors.New("docker cp failed: " + s.redact(errMsg(se, err)))
+	}
+	workDir := "/var/tmp/" + filepath.Base(sp.dir)
+	if sp.family == "mysql" {
+		for _, f := range sp.files {
+			logf(fmt.Sprintf("Executing %s on %s...", f, ctr))
+			if _, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", "SOURCE "+f+";", false, sp.commands, workDir); err != nil || code != 0 {
+				return fmt.Errorf("%s failed: %s", f, s.redact(errMsg(se, err)))
+			}
+		}
+		return nil
+	}
+	if sp.id == "sirene" {
+		_, _, _, _ = s.execEngine(ctx, "postgres", ctr, "", "CREATE DATABASE sirene;", false, false, "")
+		logf("Executing load_sirene.sql on " + ctr)
+		args := []string{"exec", "-i", "-w", workDir, "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "psql", "-U", "postgres", "-d", "sirene", "-v", "ON_ERROR_STOP=1", "-f", "load_sirene.sql"}
+		if _, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", args...); err != nil || code != 0 {
+			return errors.New("load_sirene.sql failed: " + s.redact(errMsg(se, err)))
+		}
+		return nil
+	}
+	logf("Creating PostgreSQL employees schema on " + ctr)
+	args := []string{"exec", "-i", "-w", workDir, "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "psql", "-U", "postgres", "-f", "employees.sql"}
+	if _, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", args...); err != nil || code != 0 {
+		return errors.New("employees.sql failed: " + s.redact(errMsg(se, err)))
+	}
+	for _, dump := range sp.dumps {
+		b, err := os.ReadFile(filepath.Join(s.cfg.TestDBDir, "employees", dump))
+		if err != nil {
+			return err
+		}
+		logf("Loading " + dump)
+		if _, se, code, err := s.execEngine(ctx, "postgres", ctr, "employees", string(bytes.ReplaceAll(b, []byte("`"), nil)), false, false, ""); err != nil || code != 0 {
+			return fmt.Errorf("%s failed: %s", dump, s.redact(errMsg(se, err)))
+		}
+	}
+	return nil
 }
