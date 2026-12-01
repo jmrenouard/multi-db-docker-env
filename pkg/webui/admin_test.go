@@ -1,0 +1,292 @@
+package webui
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type adminCall struct{ ctr, sql string }
+
+type adminMockRunner struct {
+	t     *testing.T
+	mu    sync.Mutex
+	calls []adminCall
+	fn    func(ctr, sql string) (string, string, int, error)
+}
+
+func (m *adminMockRunner) Run(_ context.Context, stdin []byte, _ string, args ...string) ([]byte, []byte, int, error) {
+	ctr := ""
+	for i, a := range args {
+		if strings.Contains(a, ";") {
+			m.t.Errorf("docker CLI arg contains semicolon (Windows docker.cmd hazard): %q", a)
+		}
+		if a == "mysql" && i > 0 {
+			ctr = args[i-1]
+		}
+	}
+	sql := string(stdin)
+	m.mu.Lock()
+	m.calls = append(m.calls, adminCall{ctr, sql})
+	m.mu.Unlock()
+	if m.fn != nil {
+		out, se, code, err := m.fn(ctr, sql)
+		return []byte(out), []byte(se), code, err
+	}
+	return nil, nil, 0, nil
+}
+
+func (m *adminMockRunner) hasSQL(ctr, sub string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, c := range m.calls {
+		if (ctr == "" || c.ctr == ctr) && strings.Contains(c.sql, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func newAdminTestSrv(t *testing.T, env string, fn func(ctr, sql string) (string, string, int, error)) (*Server, *adminMockRunner) {
+	prof := DefaultProfiles()[env]
+	mr := &adminMockRunner{t: t, fn: fn}
+	return NewServer(Config{Env: env, Password: "test_secret_pwd", Profile: &prof, Runner: mr}), mr
+}
+
+func adminReq(t *testing.T, h http.Handler, method, path, body string, want int) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, bytes.NewReader([]byte(body)))
+	req.Header.Set("Origin", "http://127.0.0.1:8090")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if want != 0 && rec.Code != want {
+		t.Fatalf("%s %s body=%s: got %d want %d (%s)", method, path, body, rec.Code, want, rec.Body.String())
+	}
+	return rec
+}
+
+func roReply(primary, ctr string) (string, string, int, error) {
+	if ctr == primary {
+		return "@@read_only\n0\n", "", 0, nil
+	}
+	return "@@read_only\n1\n", "", 0, nil
+}
+
+func TestAdminGRDetailsHealthyAndMismatch(t *testing.T) {
+	t.Run("innodb84_healthy", func(t *testing.T) {
+		srv, _ := newAdminTestSrv(t, "innodb", func(ctr, sql string) (string, string, int, error) {
+			switch {
+			case strings.Contains(sql, "SELECT @@read_only;"):
+				return roReply("mysql_node1", ctr)
+			case strings.Contains(sql, "@@server_uuid"):
+				ro := "1\t1"
+				if ctr == "mysql_node1" {
+					ro = "0\t0"
+				}
+				return "u\tv\tr\ts\nuuid-" + ctr + "\t8.4.11\t" + ro + "\n", "", 0, nil
+			case strings.Contains(sql, "@@group_replication_group_name"):
+				return "g\ts\tf\tc\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\t1\tQUOTA\tEVENTUAL\n", "", 0, nil
+			case strings.Contains(sql, "replication_group_members m"):
+				return "id\th\tp\tst\tr\tv\tq\tc\tcf\trv\tra\n" +
+					"11111111-1111-1111-1111-111111111111\tmysql_node1\t3306\tONLINE\tPRIMARY\t8.4.11\t0\t42\t0\t1\t0\n" +
+					"22222222-2222-2222-2222-222222222222\tmysql_node2\t3306\tONLINE\tSECONDARY\t8.4.11\t1\t40\t2\t0\t3\n" +
+					"33333333-3333-3333-3333-333333333333\tmysql_node3\t3306\tONLINE\tSECONDARY\t8.4.11\t0\t41\t0\t0\t0\n", "", 0, nil
+			}
+			return "", "", 0, nil
+		})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusOK)
+		var resp GRDetailsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if !resp.SinglePrimaryMode || !resp.HAProxyPrimaryMatch || resp.Warning != "" || resp.OnlineMembers != 3 {
+			t.Fatalf("unexpected header: %+v", resp)
+		}
+		if len(resp.Members) != 3 || resp.Members[0].TxChecked != 42 || resp.Members[1].ConflictsDetected != 2 || !resp.Members[1].SuperReadOnly || resp.Members[0].ReadOnly {
+			t.Fatalf("unexpected members: %+v", resp.Members)
+		}
+		adminReq(t, srv.Handler(), http.MethodPost, "/api/admin/gr/details", "", http.StatusMethodNotAllowed)
+	})
+
+	t.Run("innodb97_mismatch_and_offline", func(t *testing.T) {
+		srv, _ := newAdminTestSrv(t, "innodb97", func(ctr, sql string) (string, string, int, error) {
+			switch {
+			case strings.Contains(sql, "SELECT @@read_only;"):
+				return roReply("mysql97_node2", ctr)
+			case strings.Contains(sql, "@@server_uuid"):
+				ro := "1\t1"
+				if ctr == "mysql97_node2" {
+					ro = "0\t0"
+				}
+				return "u\tv\tr\ts\nuuid-" + ctr + "\t9.7.2\t" + ro + "\n", "", 0, nil
+			case strings.Contains(sql, "@@group_replication_group_name"):
+				return "g\ts\tf\tc\nbbbbbbbb-9700-4000-8000-000000000097\t1\tQUOTA\tBEFORE_ON_PRIMARY_FAILOVER\n", "", 0, nil
+			case strings.Contains(sql, "replication_group_members m"):
+				return "id\th\tp\tst\tr\tv\tq\tc\tcf\trv\tra\n" +
+					"11111111-1111-1111-1111-111111111111\tmysql97_node1\t3306\tONLINE\tSECONDARY\t9.7.2\t0\t10\t0\t0\t0\n" +
+					"22222222-2222-2222-2222-222222222222\tmysql97_node2\t3306\tONLINE\tPRIMARY\t9.7.2\t0\t10\t0\t0\t0\n", "", 0, nil
+			}
+			return "", "", 0, nil
+		})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusOK)
+		var resp GRDetailsResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		if resp.Env != "innodb97" || resp.EngineVersion != "9.7" || resp.HAProxyPrimaryMatch || resp.Warning == "" {
+			t.Fatalf("expected mismatch warning: %+v", resp)
+		}
+		if len(resp.Members) != 3 || resp.Members[2].ID != "mysql97_node3" || resp.Members[2].MemberState != "OFFLINE" {
+			t.Fatalf("expected offline mysql97_node3: %+v", resp.Members)
+		}
+	})
+}
+
+func TestAdminGRActionsAndQuorumGuard(t *testing.T) {
+	online := "2"
+	srv, mr := newAdminTestSrv(t, "innodb", func(ctr, sql string) (string, string, int, error) {
+		if strings.Contains(sql, "SELECT @@read_only;") {
+			return roReply("mysql_node1", ctr)
+		}
+		if strings.Contains(sql, "COUNT(*)") {
+			return "c\n" + online + "\n", "", 0, nil
+		}
+		return "ok\n1\n", "", 0, nil
+	})
+	h := srv.Handler()
+	for _, b := range []string{
+		`{"action":"mode_multi_primary","confirm":false}`,
+		`{"action":"switch_primary","member_uuid":"bad';DROP","confirm":true}`,
+		`{"action":"start_gr","target":"haproxy_rw","confirm":true}`,
+		`{"action":"drop_all","confirm":true}`,
+	} {
+		adminReq(t, h, http.MethodPost, "/api/admin/gr/action", b, http.StatusBadRequest)
+	}
+	uuid := "22222222-2222-2222-2222-222222222222"
+	adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"switch_primary","member_uuid":"`+uuid+`","confirm":true}`, http.StatusOK)
+	if !mr.hasSQL("mysql_node1", "group_replication_set_as_primary('"+uuid+"')") {
+		t.Fatal("missing set_as_primary")
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"mode_multi_primary","confirm":true}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"mode_single_primary","confirm":true}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"mode_single_primary","member_uuid":"`+uuid+`","confirm":true}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"start_gr","target":"mysql_node3","confirm":true}`, http.StatusOK)
+
+	rec := adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"stop_gr","target":"mysql_node2","confirm":true}`, http.StatusConflict)
+	if !strings.Contains(rec.Body.String(), `"quorum_warning":true`) || mr.hasSQL("mysql_node2", "STOP GROUP_REPLICATION") {
+		t.Fatalf("quorum guard failed: %s", rec.Body.String())
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"stop_gr","target":"mysql_node2","confirm":true,"force":true}`, http.StatusOK)
+	if !mr.hasSQL("mysql_node2", "STOP GROUP_REPLICATION;") {
+		t.Fatal("missing forced STOP GROUP_REPLICATION")
+	}
+}
+
+func TestAdminProcesslistAndKill(t *testing.T) {
+	srv, mr := newAdminTestSrv(t, "innodb", func(_, sql string) (string, string, int, error) {
+		if strings.Contains(sql, "performance_schema.processlist") {
+			return "ID\tUSER\tHOST\tDB\tCOMMAND\tTIME\tSTATE\tINFO\n" +
+				"42\troot\t10.9.0.1:5000\temployees\tQuery\t5\texecuting\tSELECT 1\n" +
+				"43\tapp\t10.9.0.2:5001\t\tSleep\t12\t\t\n", "", 0, nil
+		}
+		return "", "", 0, nil
+	})
+	h := srv.Handler()
+	rec := adminReq(t, h, http.MethodGet, "/api/admin/processlist?target=mysql_node2", "", http.StatusOK)
+	var pl struct {
+		Target  string          `json:"target"`
+		Threads []ProcessThread `json:"threads"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &pl)
+	if pl.Target != "mysql_node2" || len(pl.Threads) != 2 || pl.Threads[1].Command != "Sleep" {
+		t.Fatalf("unexpected processlist: %+v", pl)
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/kill", `{"target":"mysql_node2","thread_id":42,"mode":"query"}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/kill", `{"target":"mysql_node2","thread_id":43,"mode":"connection"}`, http.StatusOK)
+	if !mr.hasSQL("mysql_node2", "KILL QUERY 42;") || !mr.hasSQL("mysql_node2", "KILL CONNECTION 43;") {
+		t.Fatal("missing KILL SQL")
+	}
+	for _, b := range []string{
+		`{"target":"mysql_node2","thread_id":0,"mode":"query"}`,
+		`{"target":"mysql_node2","thread_id":-1,"mode":"connection"}`,
+		`{"target":"mysql_node2","thread_id":10,"mode":"bad"}`,
+		`{"target":"unknown","thread_id":10,"mode":"query"}`,
+	} {
+		adminReq(t, h, http.MethodPost, "/api/admin/kill", b, http.StatusBadRequest)
+	}
+}
+
+func TestAdminSchemasUsersAndVariables(t *testing.T) {
+	failUser := false
+	srv, mr := newAdminTestSrv(t, "innodb", func(ctr, sql string) (string, string, int, error) {
+		switch {
+		case strings.Contains(sql, "SELECT @@read_only;"):
+			return roReply("mysql_node1", ctr)
+		case strings.Contains(sql, "information_schema.SCHEMATA"):
+			return "s\tc\tt\te\tr\td\ti\nemployees\tutf8mb4\temp\tInnoDB\t1000\t12.50\t2.25\nempty_db\tutf8mb4\t\t\t0\t0.00\t0.00\nmysql\tutf8mb4\tuser\tInnoDB\t6\t0.10\t0.00\n", "", 0, nil
+		case strings.Contains(sql, "FROM mysql.user"):
+			return "u\th\tp\tl\ts\nroot\t%\tcaching_sha2_password\tN\t\nrepl_user\t%\tcaching_sha2_password\tN\t\nmysql.sys\tlocalhost\tcaching_sha2_password\tY\t\napp_ro\t%\tcaching_sha2_password\tN\tANY\n", "", 0, nil
+		case strings.Contains(sql, "CREATE USER") && failUser:
+			return "", "ERROR 1819: Secret'Pass\\1 fails policy", 1, nil
+		case strings.Contains(sql, "SHOW GLOBAL VARIABLES"):
+			return "Variable_name\tValue\ngroup_replication_consistency\tEVENTUAL\nmax_connections\t151\n", "", 0, nil
+		}
+		return "", "", 0, nil
+	})
+	h := srv.Handler()
+
+	// Schemas.
+	rec := adminReq(t, h, http.MethodGet, "/api/admin/schemas", "", http.StatusOK)
+	if !strings.Contains(rec.Body.String(), `"empty_db"`) || !strings.Contains(rec.Body.String(), `"system":true`) {
+		t.Fatalf("schemas list: %s", rec.Body.String())
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"create","name":"app_db"}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"drop","name":"app_db","confirm":true}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"drop","name":"mysql","confirm":true}`, http.StatusForbidden)
+	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"drop","name":"app_db","confirm":false}`, http.StatusBadRequest)
+	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"create","name":"bad;drop"}`, http.StatusBadRequest)
+
+	// Users.
+	rec = adminReq(t, h, http.MethodGet, "/api/admin/users", "", http.StatusOK)
+	if !strings.Contains(rec.Body.String(), `"protected":true`) || !strings.Contains(rec.Body.String(), `"app_ro"`) {
+		t.Fatalf("users list: %s", rec.Body.String())
+	}
+	for _, u := range []string{"root", "repl_user", "mysql.sys"} {
+		adminReq(t, h, http.MethodPost, "/api/admin/users", `{"action":"drop","user":"`+u+`","confirm":true}`, http.StatusForbidden)
+	}
+	createBody := `{"action":"create","user":"app_rw","host":"10.9.0.%","password":"Secret'Pass\\1","role":"readwrite","schema":"employees"}`
+	rec = adminReq(t, h, http.MethodPost, "/api/admin/users", createBody, http.StatusOK)
+	if strings.Contains(rec.Body.String(), "Secret") || !mr.hasSQL("mysql_node1", `IDENTIFIED BY 'Secret''Pass\\1'`) {
+		t.Fatalf("user create failed or leaked password: %s", rec.Body.String())
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/users", `{"action":"lock","user":"app_rw","host":"10.9.0.%"}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/users", `{"action":"unlock","user":"app_rw","host":"10.9.0.%"}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/users", `{"action":"drop","user":"app_rw","host":"10.9.0.%","confirm":true}`, http.StatusOK)
+	failUser = true
+	rec = adminReq(t, h, http.MethodPost, "/api/admin/users", createBody, http.StatusInternalServerError)
+	if strings.Contains(rec.Body.String(), "Secret") {
+		t.Fatalf("password leaked on error: %s", rec.Body.String())
+	}
+
+	// Variables.
+	rec = adminReq(t, h, http.MethodGet, "/api/admin/variables?prefix=group_replication", "", http.StatusOK)
+	if !strings.Contains(rec.Body.String(), `"min":0`) || !mr.hasSQL("mysql_node1", `LIKE 'group\_replication%'`) {
+		t.Fatalf("variables list: %s", rec.Body.String())
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/variables", `{"target":"mysql_node1","name":"group_replication_consistency","value":"before_on_primary_failover"}`, http.StatusOK)
+	adminReq(t, h, http.MethodPost, "/api/admin/variables", `{"target":"mysql_node1","name":"max_connections","value":"500"}`, http.StatusOK)
+	if !mr.hasSQL("mysql_node1", "SET GLOBAL group_replication_consistency = 'BEFORE_ON_PRIMARY_FAILOVER';") || !mr.hasSQL("mysql_node1", "SET GLOBAL max_connections = 500;") {
+		t.Fatal("missing SET GLOBAL SQL")
+	}
+	for _, b := range []string{
+		`{"target":"mysql_node1","name":"super_read_only","value":"0"}`,
+		`{"target":"mysql_node1","name":"group_replication_consistency","value":"INVALID"}`,
+		`{"target":"mysql_node1","name":"max_connections","value":"99999"}`,
+		`{"target":"mysql_node1","name":"group_replication_member_weight","value":"-1"}`,
+	} {
+		adminReq(t, h, http.MethodPost, "/api/admin/variables", b, http.StatusBadRequest)
+	}
+}
