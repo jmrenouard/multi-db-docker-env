@@ -457,11 +457,11 @@
   });
 
   const PRESETS = [
-    ['pMem', 'SELECT MEMBER_HOST, MEMBER_ROLE, MEMBER_STATE, MEMBER_VERSION FROM performance_schema.replication_group_members ORDER BY MEMBER_HOST;'],
-    ['pDb', 'SHOW DATABASES;'],
-    ['pInf', 'SELECT @@hostname AS host, @@read_only AS ro, @@super_read_only AS sro, @@version AS ver, @@gtid_executed AS gtid;'],
-    ['pRd', 'SELECT @@hostname AS served_by, @@read_only AS read_only, NOW() AS ts, CONNECTION_ID() AS conn_id;'],
-    ['pWr', 'CREATE DATABASE IF NOT EXISTS _mdb_probe;\nCREATE TABLE IF NOT EXISTS _mdb_probe.heartbeat (id INT AUTO_INCREMENT PRIMARY KEY, writer VARCHAR(64), ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP);\nINSERT INTO _mdb_probe.heartbeat (writer) VALUES (@@hostname);\nSELECT * FROM _mdb_probe.heartbeat ORDER BY id DESC LIMIT 5;']
+    ['pMem', 'SELECT MEMBER_HOST, MEMBER_ROLE, MEMBER_STATE, MEMBER_VERSION FROM performance_schema.replication_group_members ORDER BY MEMBER_HOST;', 'Query Group Replication member roles, states, and versions'],
+    ['pDb', 'SHOW DATABASES;', 'List all schemas currently visible on this target'],
+    ['pInf', 'SELECT @@hostname AS host, @@read_only AS ro, @@super_read_only AS sro, @@version AS ver, @@gtid_executed AS gtid;', 'Inspect target hostname, read-only flags, version, and executed GTID set'],
+    ['pRd', 'SELECT @@hostname AS served_by, @@read_only AS read_only, NOW() AS ts, CONNECTION_ID() AS conn_id;', 'Test read routing and see which backend server answered the query'],
+    ['pWr', 'CREATE DATABASE IF NOT EXISTS _mdb_probe;\nCREATE TABLE IF NOT EXISTS _mdb_probe.heartbeat (id INT AUTO_INCREMENT PRIMARY KEY, writer VARCHAR(64), ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP);\nINSERT INTO _mdb_probe.heartbeat (writer) VALUES (@@hostname);\nSELECT * FROM _mdb_probe.heartbeat ORDER BY id DESC LIMIT 5;', 'Test write capability on PRIMARY or verify READ_ONLY guard rejection on secondaries']
   ];
 
   const targets = () => (st.status && Array.isArray(st.status.targets)) ? st.status.targets : [];
@@ -483,7 +483,10 @@
     $('w-tabs').innerHTML = list.length ? list.map((tg) => {
       const tb = tabOf(tg.id), n = byId[tg.id], on = tg.id === st.tab;
       const dc = tb.run ? 'amb pulse' : (tb.res && !tb.res.ok ? 'red' : (n && n.member_role === 'PRIMARY' ? 'grn' : 'cyan'));
-      return `<button type="button" role="tab" class="tab ${on ? 'active' : ''}" aria-selected="${on}" data-tab="${esc(tg.id)}">
+      const tgTip = tg.kind === 'proxy'
+        ? `Route SQL through HAProxy endpoint ${tg.id} on port :${tg.port}`
+        : `Run SQL directly on node ${tg.id} via host port :${tg.port} (bypasses HAProxy)`;
+      return `<button type="button" role="tab" class="tab ${on ? 'active' : ''}" aria-selected="${on}" data-tab="${esc(tg.id)}"${tipAttr(tgTip)}>
         <span class="dot ${dc}"></span><span>${esc(tg.id)}</span><span class="mut">:${esc(tg.port)}</span>
       </button>`;
     }).join('') : `<span class="mut">${esc(t('noTargets'))}</span>`;
@@ -514,11 +517,11 @@
     $('w-run').disabled = tb.run;
     $('w-run').querySelector('span').textContent = tb.run ? t('running') : (st.lang === 'fr' ? FR_STATIC.run : 'Run');
     $('w-meta').innerHTML = r ? [
-      r.hostname ? bdg('cyan', `@@hostname: ${r.hostname}`) : '',
-      r.hostname ? bdg(r.read_only ? 'amb' : 'grn', r.read_only ? 'READ_ONLY' : 'READ_WRITE') : '',
-      bdg('mut', `${r.elapsed_ms ?? 0} ms`),
-      r.ok ? bdg('mut', `${r.row_count ?? 0} ${t('rows')}${r.truncated ? ` (${t('trunc')})` : ''}`) : ''
-    ].join('') : bdg('mut', st.tab);
+      r.hostname ? bdg('cyan', `@@hostname: ${r.hostname}`, 'Backend MySQL server hostname that executed this query') : '',
+      r.hostname ? bdg(r.read_only ? 'amb' : 'grn', r.read_only ? 'READ_ONLY' : 'READ_WRITE', r.read_only ? 'Target server is currently in read-only mode' : 'Target server accepts write statements') : '',
+      bdg('mut', `${r.elapsed_ms ?? 0} ms`, 'Server-side SQL execution duration in milliseconds'),
+      r.ok ? bdg('mut', `${r.row_count ?? 0} ${t('rows')}${r.truncated ? ` (${t('trunc')})` : ''}`, 'Number of rows returned by the query') : ''
+    ].join('') : bdg('mut', st.tab, 'Active SQL Workbench target');
     banner('w-err', r && !r.ok ? (r.error || 'SQL error') : '');
 
     if (!r) {
@@ -536,7 +539,7 @@
     }
 
     $('w-hist').innerHTML = tb.hist.length ? tb.hist.map((h, i) => `
-      <button type="button" class="hist" data-h="${i}">
+      <button type="button" class="hist" data-h="${i}" data-tip="Click to reload this previous SQL query into the editor">
         <span class="dot ${h.ok ? 'grn' : 'red'}"></span>
         <span class="hist-q">${esc(h.sql.replace(/\s+/g, ' '))}</span>
         <span class="mut num">${esc(h.host || st.tab)} · ${esc(h.ms)}ms · ${esc(h.ts)}</span>
@@ -552,18 +555,18 @@
     const nodeIds = ((st.status && st.status.nodes) || []).map((n) => n.id);
     $('d-list').innerHTML = items.length ? items.map((d) => {
       const pres = new Set(d.nodes_present || []), pills = nodeIds.length ? nodeIds : [...pres];
-      const lbl = d.installed ? ['grn', t('inst')] : d.available ? ['cyan', t('avail')] : ['mut', t('unavail')];
+      const lbl = d.installed ? ['grn', t('inst'), 'Dataset schema is present on the cluster'] : d.available ? ['cyan', t('avail'), 'Dataset SQL files found locally and ready to inject'] : ['mut', t('unavail'), 'Dataset SQL files missing in local test_db directory'];
       const act = run && st.job.dataset === d.id ? t('injRun') : d.installed ? t('reinj') : t('inj');
       return `
         <div class="ds-card">
           <div class="chd">
-            <div><b>${esc(d.name || d.id)}</b> <code class="pill">${esc(d.schema || d.id)}</code></div>
-            ${bdg(lbl[0], lbl[1])}
+            <div><b>${esc(d.name || d.id)}</b> <code class="pill"${tipAttr('Target MySQL schema name created by this dataset')}>${esc(d.schema || d.id)}</code></div>
+            ${bdg(lbl[0], lbl[1], lbl[2])}
           </div>
           <p class="ds-desc">${esc(d.description || '')}</p>
           <div class="chd">
-            <div class="row sm-gap">${pills.map((id) => `<span class="rep ${pres.has(id) ? 'ok' : ''}">${esc(id.replace(/^mysql\d*_/, ''))}</span>`).join('')}</div>
-            <button type="button" class="btn sm ${d.available && !run ? 'pri' : ''}" data-inj="${esc(d.id)}" ${!d.available || run ? 'disabled' : ''}>${esc(act)}</button>
+            <div class="row sm-gap">${pills.map((id) => `<span class="rep ${pres.has(id) ? 'ok' : ''}"${tipAttr(pres.has(id) ? `Schema replicated and verified on ${id}` : `Schema not yet present on ${id}`)}>${esc(id.replace(/^mysql\d*_/, ''))}</span>`).join('')}</div>
+            <button type="button" class="btn sm ${d.available && !run ? 'pri' : ''}" data-inj="${esc(d.id)}" data-tip="Load dataset onto PRIMARY node and verify automatic Group Replication" ${!d.available || run ? 'disabled' : ''}>${esc(act)}</button>
           </div>
         </div>`;
     }).join('') : `<div class="empty">${esc(t('noDs'))}</div>`;
@@ -580,9 +583,9 @@
     el.innerHTML = `
       <div class="chd">
         <div><span class="sub">${esc(t('job'))} · ${esc(j.id)}</span><div class="mono">${esc(j.dataset)}</div></div>
-        <span class="badge ${cls}"><span class="dot ${cls} ${j.status === 'running' ? 'pulse' : ''}"></span>${esc(j.status)}</span>
+        <span class="badge ${cls}" data-tip="Current execution status of this asynchronous dataset injection job"><span class="dot ${cls} ${j.status === 'running' ? 'pulse' : ''}"></span>${esc(j.status)}</span>
       </div>
-      ${ver.length ? `<div class="row sm-gap"><span class="mut">${esc(t('verif'))}:</span>${ver.map((v) => `<span class="rep ok">${esc(v)}</span>`).join('')}</div>` : ''}
+      ${ver.length ? `<div class="row sm-gap"><span class="mut">${esc(t('verif'))}:</span>${ver.map((v) => `<span class="rep ok" data-tip="Dataset replication verified on this node">${esc(v)}</span>`).join('')}</div>` : ''}
       ${j.error ? `<div class="banner err">${esc(j.error)}</div>` : ''}
       <pre class="jlog" id="jlog">${esc((j.logs || []).join('\n') || '...')}</pre>`;
     const pre = $('jlog');
@@ -662,7 +665,7 @@
   }
 
   onLangSync = () => {
-    $('w-pre').innerHTML = PRESETS.map(([k], i) => `<button type="button" class="btn sm" data-pre="${i}">${esc(t(k))}</button>`).join('');
+    $('w-pre').innerHTML = PRESETS.map(([k, , tip], i) => `<button type="button" class="btn sm" data-pre="${i}"${tipAttr(tip)}>${esc(t(k))}</button>`).join('');
     renderTabs();
     renderDbs();
     renderWb();
