@@ -9,7 +9,7 @@ Comprehensive reference of all database engines and infrastructure components su
 | 9.7 LTS | `mysql:9.7` | `3306` (Traefik) | ❌ | Local keyring file ([TDE](tde_encryption.md)) | 2031-04-30 (Ext. 2034-04-30) | ✅ Verified |
 | 8.4 LTS | `mysql:8.4` | `3306` (Traefik) | ❌ | Local keyring file ([TDE](tde_encryption.md)) | 2029-04-30 (Ext. 2032-04-30) | ✅ Verified |
 
-**HA Mode**: InnoDB Cluster (3-node MySQL 8.4 LTS Group Replication + HAProxy)
+**HA Modes**: InnoDB Cluster 8.4 (`innodb`, ports `4411`–`4413`) and InnoDB Cluster 9.7 (`innodb97`, ports `4911`–`4913`) with Group Replication.
 
 ## 🐬 MariaDB
 
@@ -39,13 +39,13 @@ Comprehensive reference of all database engines and infrastructure components su
 | 16 | `postgres:16` | `5432` (Traefik) | ❌ | OS / LUKS ([TDE](tde_encryption.md)) | 2028-11-09 | ✅ Verified |
 | 15 | `postgres:15` | `5432` (Traefik) | ❌ | OS / LUKS ([TDE](tde_encryption.md)) | 2027-11-11 | ✅ Verified |
 
-**HA, Replication & Multi-Master Modes (31/31 Active Environments Verified Live E2E)**:
+**HA, Replication & Multi-Master Modes (32/32 Active Solutions Across 7 Engines Verified Live E2E)**:
 - Patroni Cluster (3 PG 17 + 3 etcd 3.5.17 + HAProxy LTS, ports 5000/5001/7000 HTTPS, mTLS): self-contained non-root Dockerfiles (`scripts/patroni/Dockerfile.{etcd,postgresql,haproxy}`), auto-built by `./mdb up patroni` or `./mdb images build patroni` — no external pre-built images needed (see [patroni_cluster.md](patroni_cluster.md)).
 - PgPool-II Cluster (3 PG 17 + PgPool 4.4.3 + HAProxy, ports 5100/5101/8406)
 - Replication, Multi-Master & Distributed SQL (all 13 PG Compose stacks, `v2.1.0`–`v2.5.0`): `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt), PG 18.7), `pgedge` (Spock 5), `bucardo`, `citus` (14.2), `cockroach` (`latest-v25.4`), `yugabyte` (`2026.1.3`).
 - `yt-cluster` Licensing & Benchmarks: MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) single-DB leaf vs PolyForm Noncommercial 1.0.0 / Commercial (`ytserv`/`ytctl`). See [Overview](https://dbinvent.com/30p), [`agent.md`](https://dbinvent.com/agent.md), [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `51` -> `49/49`), and [pg_multimaster.md](pg_multimaster.md).
 - Storage Encryption (TDE): Community PG stacks use LUKS or ZFS. Read [tde_encryption.md](tde_encryption.md) for `pg_tde` 2.1, YugabyteDB, and CockroachDB.
-- Unified CLI Access: Run `./mdb catalog` (`31` active + `5` EOL) or `./mdb up <env>`.
+- Unified CLI and Web UI: Run `./mdb catalog` (`32` active + `5` EOL), `./mdb up <env>`, or `./mdb ui`.
 
 ## 🍃 MongoDB
 
@@ -89,7 +89,8 @@ These versions reached community End-of-Life (EOL) and left active Compose stack
 | Replication | `10.5.0.0/24` | 3 MariaDB | — |
 | Galera | `10.6.0.0/24` | 3 MariaDB | — |
 | PgPool-II | `10.8.0.0/24` | 3 PG + PgPool + HAProxy | HAProxy |
-| InnoDB Cluster | `10.9.0.0/24` | 3 MySQL + HAProxy | HAProxy |
+| InnoDB Cluster (8.4) | `10.9.0.0/24` | 3 MySQL 8.4 + HAProxy | HAProxy |
+| InnoDB Cluster (9.7) | `10.12.0.0/24` | 3 MySQL 9.7 + HAProxy | HAProxy |
 | MongoDB RS (7.0) | `10.10.0.0/24` | 3 MongoDB + HAProxy | HAProxy |
 | MongoDB RS (8.0) | `10.11.0.0/24` | 3 MongoDB + HAProxy | HAProxy |
 | Patroni | Docker bridge | 3 PG + 3 ETCD + HAProxy | HAProxy |

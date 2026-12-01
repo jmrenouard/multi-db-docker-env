@@ -1,120 +1,136 @@
-# MySQL InnoDB Cluster
+# MySQL InnoDB Cluster (8.4 LTS and 9.7 LTS)
 
-MySQL 8.4 LTS cluster with Group Replication and HAProxy for transparent connection routing.
+MySQL 8.4 LTS (`innodb`) and MySQL 9.7 LTS (`innodb97`) 3-node Group
+Replication clusters behind HAProxy with Layer-7 GR-aware health checks.
 
 ## Architecture
 
 ```mermaid
 graph TD
-    Client_W[Write Client] -->|Port 6446| LB[HAProxy LB<br/>10.9.0.20]
-    Client_R[Read Client] -->|Port 6447| LB
-    
-    subgraph InnoDB_Cluster [InnoDB Cluster: 10.9.0.0/24]
-        LB -->|Writes| N1["mysql_node1 (Primary)<br/>10.9.0.11:3306"]
-        LB -->|Read RR| N2["mysql_node2 (Secondary)<br/>10.9.0.12:3306"]
-        LB -->|Read RR| N3["mysql_node3 (Secondary)<br/>10.9.0.13:3306"]
-        
-        N1 <-->|Group Replication| N2
-        N2 <-->|Group Replication| N3
-        N3 <-->|Group Replication| N1
+    Client_W["Write Client"] -->|"RW :6446 / :6946"| LB["HAProxy LB (10.9.0.20 / 10.12.0.20)"]
+    Client_R["Read Client"] -->|"RO :6447 / :6947"| LB
+
+    subgraph InnoDB_Cluster ["InnoDB Cluster (10.9.0.0/24 or 10.12.0.0/24)"]
+        LB -->|"GET /rw & /ro :9200"| HC["gr_healthcheck_innodb* (10.9.0.21 / 10.12.0.21)"]
+        HC -->|"TLS VERIFY_CA GR probe"| N1["node1 (:4411 / :4911)"]
+        HC -->|"TLS VERIFY_CA GR probe"| N2["node2 (:4412 / :4912)"]
+        HC -->|"TLS VERIFY_CA GR probe"| N3["node3 (:4413 / :4913)"]
+        LB -->|"Dynamic RW / RO"| N1
+        LB -->|"Dynamic RW / RO"| N2
+        LB -->|"Dynamic RW / RO"| N3
+
+        N1 <-->|"Group Replication"| N2
+        N2 <-->|"Group Replication"| N3
+        N3 <-->|"Group Replication"| N1
     end
 ```
 
-### Components
+### Topology Comparison
 
-| Component | Image | IP | Role |
-| :--- | :--- | :--- | :--- |
-| `mysql_node1` | `mysql:8.4` | `10.9.0.11` | Primary (read/write) |
-| `mysql_node2` | `mysql:8.4` | `10.9.0.12` | Secondary (read-only) |
-| `mysql_node3` | `mysql:8.4` | `10.9.0.13` | Secondary (read-only) |
-| `haproxy_innodb` | `haproxy:lts` | `10.9.0.20` | Connection routing (RW/RO) |
+| Attribute | `innodb` (MySQL 8.4 LTS) | `innodb97` (MySQL 9.7 LTS) |
+| :--- | :--- | :--- |
+| Compose file | `docker-compose-innodb-cluster.yml` | `docker-compose-innodb97-cluster.yml` |
+| Image | `mysql:8.4` | `mysql:9.7` |
+| Bridge subnet | `10.9.0.0/24` | `10.12.0.0/24` |
+| DB nodes | `mysql_node1`–`3` (`10.9.0.11`–`13`, `:4411`–`4413`) | `mysql97_node1`–`3` (`10.12.0.11`–`13`, `:4911`–`4913`) |
+| HAProxy container | `haproxy_innodb` (`10.9.0.20`) | `haproxy_innodb97` (`10.12.0.20`) |
+| HAProxy ports (RW / RO / Stats) | `6446` / `6447` / `8407` | `6946` / `6947` / `8410` |
+| GR L7 healthcheck sidecar | `gr_healthcheck_innodb` (`10.9.0.21:9200`) | `gr_healthcheck_innodb97` (`10.12.0.21:9200`) |
+| TLS PKI directory | `ssl/innodb/` | `ssl/innodb97/` |
+
+## Layer-7 Group Replication Health Checks
+
+Both HAProxy backends (`mysql_primary` and `mysql_secondaries`) list all 3
+MySQL nodes and run HTTP checks against the non-root `gr_healthcheck_innodb*`
+sidecar (`scripts/innodb/gr_healthcheck.py`, port `9200`, bridge-internal only):
+
+| Endpoint | `HTTP 200` (`L7OK` -> `UP`) | `HTTP 503` (`L7STS` -> `DOWN`) |
+| :--- | :--- | :--- |
+| `GET /health` | Sidecar liveness probe. | — |
+| `GET /rw/<node>` | `MEMBER_STATE='ONLINE'`, `MEMBER_ROLE='PRIMARY'`, `@@read_only=0`, `@@super_read_only=0`. | `OFFLINE`, `RECOVERING`, `ERROR`, `SECONDARY`, or read-only. |
+| `GET /ro/<node>` | `MEMBER_STATE='ONLINE'` and (`SECONDARY` or `single_primary_mode=OFF`). | `OFFLINE`, `RECOVERING`, `ERROR`, or Single-Primary writer. |
+
+HAProxy probes every `2s` (`rise 2`, `fall 2`, `timeout check 4s`) and drops
+active client sessions immediately when a node transitions to `DOWN`
+(`on-marked-down shutdown-sessions`). This supports Single-Primary failover,
+Multi-Primary routing, and immediate removal of `OFFLINE` or `super_read_only`
+nodes.
 
 ## Quick Start
 
-### 1. Start the Cluster
+### 1. Start a Cluster
 
 ```bash
-make innodb-up
+# MySQL 8.4 LTS
+./mdb up innodb        # or: make innodb-up
+
+# MySQL 9.7 LTS
+./mdb up innodb97      # or: make innodb97-up
 ```
 
-This command:
-- Starts 3 MySQL 8.4 LTS nodes + HAProxy
-- Waits for all nodes to initialize
-- Configures Group Replication (creates replication user, bootstraps primary, joins secondaries)
-- HAProxy auto-bootstraps against the cluster
+Startup generates `ssl/innodb/` or `ssl/innodb97/` PKI certificates, starts the
+3 MySQL nodes, HAProxy, and the GR healthcheck sidecar, and bootstraps Group
+Replication.
 
-### 2. Check Status
+### 2. Inspect Status and Launch Web UI
 
 ```bash
+# CLI / Makefile checks
 make innodb-status
-make innodb-ps
-make innodb-logs
+make innodb97-status
+make innodb97-ps
+make innodb97-logs
+
+# Local Web UI (Overview, SQL Workbench, Test DBs, GR Admin, Solutions, Ops)
+./mdb ui innodb --port 8090
+./mdb ui innodb97 --port 8090
 ```
 
-## Connection Details
+On Windows WSL2 mirrored networking, if `http://127.0.0.1:8407/` or `:8410`
+times out directly, open `http://127.0.0.1:8090/haproxy-stats` through the
+built-in `socat` bridge.
 
-| Role | Port | Description |
-| :--- | :--- | :--- |
-| HAProxy Read-Write | `6446` | Write traffic routed to primary. |
-| HAProxy Read-Only | `6447` | Read traffic round-robin across secondaries. |
-| HAProxy Stats | `8407` | HAProxy stats dashboard. |
-| MySQL Node 1 (Primary) | `4411` | Direct access to primary node. |
-| MySQL Node 2 (Secondary) | `4412` | Direct access to secondary node 2. |
-| MySQL Node 3 (Secondary) | `4413` | Direct access to secondary node 3. |
-
-### Example Connection
+### 3. Example Connections
 
 ```bash
-# Via HAProxy Read-Write (recommended)
+# MySQL 8.4 HAProxy Read-Write and Read-Only
 MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 6446 -uroot
-
-# Via HAProxy Read-Only
 MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 6447 -uroot
 
-# Direct to primary node
-MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 4411 -uroot
+# MySQL 9.7 HAProxy Read-Write, Read-Only, and direct node 1
+MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 6946 -uroot
+MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 6947 -uroot
+MYSQL_PWD="$DB_ROOT_PASSWORD" mysql -h 127.0.0.1 -P 4911 -uroot
 ```
 
 ## Group Replication Configuration
 
 | Parameter | Value |
 | :--- | :--- |
-| `gtid-mode` | ON |
-| `enforce-gtid-consistency` | ON |
-| `binlog-format` | ROW |
-| `group-replication-group-seeds` | `mysql_node1:33061,mysql_node2:33061,mysql_node3:33061` |
+| `gtid-mode` | `ON` |
+| `enforce-gtid-consistency` | `ON` |
+| `binlog-format` | `ROW` |
+| `require_secure_transport` | `ON` |
+| `group-replication-group-seeds` (8.4) | `mysql_node1:33061,mysql_node2:33061,mysql_node3:33061` |
+| `group-replication-group-seeds` (9.7) | `mysql97_node1:33061,mysql97_node2:33061,mysql97_node3:33061` |
 
 ## Automated Testing
 
 ```bash
 make test-innodb
+make test-innodb97
 ```
 
-Test suite validates **20 checks across 14 test groups**:
-
-| # | Test | Description |
-| :--- | :--- | :--- |
-| 1 | Node Status | All 3 MySQL nodes UP with version info |
-| 2 | Group Replication | 3 ONLINE members |
-| 3 | HAProxy | RW (6446) and RO (6447) connectivity |
-| 4 | Write Replication | Write on primary, verify on secondaries |
-| 5 | Write Isolation | Secondaries reject writes |
-| 6 | DDL Replication | ALTER TABLE replicated |
-| 7 | Version Consistency | All nodes same MySQL version |
-| 8 | Concurrent Writes | 30 rows via Router |
-| 9 | Router Routing | RW port routes to primary |
-| 10 | GTID Consistency | GTID active across cluster |
-| 11 | Extended CRUD & Transaction Integrity | CRUD operations: insert, update, delete |
-| 12 | Configuration Consistency | Group replication mode, binlog format, GTID consistent |
-| 13 | TLS/SSL Enforcement Check | require_secure_transport=ON and active TLS cipher |
-| 14 | Performance Micro-Benchmark | 20/20 queries routed via Router |
-
-Reports generated in `./reports/` (Markdown + HTML).
+Both targets run `tests/test_innodb_cluster.sh` (node health, Group Replication
+quorum, HAProxy RW/RO routing, write replication, write isolation, DDL
+replication, GTID consistency, TLS enforcement, and micro-benchmark). Reports
+are written to `./reports/`.
 
 ## Cleanup
 
 ```bash
 make innodb-down
+make innodb97-down
 ```
 
 Removes all containers, networks, and volumes for a clean restart.
