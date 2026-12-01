@@ -8,8 +8,8 @@
 ## Prerequisites
 
 - Completed [Tutorial 1](01-local-sandbox-setup.md)
-- Minimum 4 GB free RAM for 4 containers (`mysql97_node1`–`3`,
-  `haproxy_innodb97`)
+- Minimum 4 GB free RAM for 5 containers (`mysql97_node1`–`3`,
+  `haproxy_innodb97`, `gr_healthcheck_innodb97`)
 - Free localhost ports `4911`–`4913`, `6946`, `6947`, `8410`, and `8090`
 - Initialized `test_db/` submodule containing `sakila/`
 

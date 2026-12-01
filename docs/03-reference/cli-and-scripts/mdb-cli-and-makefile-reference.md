@@ -17,10 +17,12 @@ CLI (`./mdb`, `mdb.cmd`) and [Makefile](../../../Makefile).
 | `pki` / `images` | `<generate\|verify> [topo] [--dir <d>]` / `<list\|build\|pull\|check>` | Manage PKI and 31 images. |
 | `backup` / `restore` / `clean` | `<galera\|repli> [db\|file] [--physical]` / `<target>` | Dumps, MariaBackup, cleanup. |
 | `inject` / `audit` / `report` | `<employees\|sakila>` / `<galera\|innodb\|repli\|all>` / `[--json\|--html]` | Seed DBs, MySQLTuner, reports. |
+| `ui` | `[env] [--port 8090] [--stats-port N] [--test-db DIR]` | Serve local Web UI ([Web UI Reference](webui-api-and-admin-reference.md)). |
 
 ## `Makefile` Wrappers
 
-- Targets: `make catalog`, `make status`, `make stop`, `make lint`, `make test-config`, `make bootstrap-galera`, `make emergency-galera`, `make gen-ssl-all`, `make check-ssl-all`, `make renew-ssl-galera`, `make renew-ssl-repli`, `make clean-data`.
+- Core targets: `make catalog`, `make status`, `make stop`, `make lint`, `make test-config`, `make bootstrap-galera`, `make emergency-galera`, `make gen-ssl-all`, `make check-ssl-all`, `make renew-ssl-galera`, `make renew-ssl-repli`, `make clean-data`.
+- MySQL 9.7 GR targets: `make innodb97-up`, `make innodb97-down`, `make innodb97-status`, `make innodb97-logs`, `make innodb97-ps`, `make test-innodb97`.
 
 ## Exit Codes
 
