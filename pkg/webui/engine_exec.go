@@ -2,11 +2,15 @@ package webui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
@@ -343,4 +347,222 @@ func parseTSVRows(raw string, hasHeader bool, maxRows int) ([]string, [][]string
 		rows = append(rows, splitBatchRow(l))
 	}
 	return cols, rows, false
+}
+
+func (s *Server) probeSolutionNode(ctx context.Context, env catalog.Environment, c catContainer) SolutionNode {
+	n := SolutionNode{
+		Container: c.Name, Service: c.Service, Kind: c.Kind, State: c.State,
+		Status: c.Status, Ports: c.Ports, Databases: []string{}, Extra: map[string]string{},
+	}
+	if c.State != "running" {
+		n.Error = "container not running"
+		return n
+	}
+	if !isQueryableContainer(c) {
+		n.Reachable, n.Role = true, strings.ToUpper(c.Kind)
+		return n
+	}
+	switch engineFamily(env.Engine) {
+	case "mysql":
+		s.probeMySQLFamily(ctx, env, &n)
+	case "postgres", "yugabytedb":
+		s.probePostgresFamily(ctx, env, &n)
+	case "cockroachdb":
+		s.probeCockroach(ctx, env, &n)
+	case "mongodb":
+		s.probeMongo(ctx, env, &n)
+	default:
+		n.Error = "unsupported engine: " + env.Engine
+	}
+	return n
+}
+
+func (s *Server) probeMySQLFamily(ctx context.Context, env catalog.Environment, n *SolutionNode) {
+	q := "SELECT @@version, @@read_only, COALESCE((SELECT GROUP_CONCAT(SCHEMA_NAME ORDER BY SCHEMA_NAME SEPARATOR ',') FROM information_schema.SCHEMATA WHERE SCHEMA_NAME NOT IN ('information_schema','mysql','performance_schema','sys')),'');"
+	out, se, code, err := s.execEngine(ctx, env.Engine, n.Container, "", q, true, false, "")
+	if err != nil || code != 0 {
+		n.Error = s.redact(errMsg(se, err))
+		return
+	}
+	_, rows, _ := parseTSVRows(string(out), true, 10)
+	if len(rows) == 0 || len(rows[0]) < 3 {
+		n.Error = "empty probe result"
+		return
+	}
+	n.Reachable, n.EngineVersion, n.ReadOnly = true, rows[0][0], rows[0][1] == "1"
+	n.Databases, n.Role = splitCommaList(rows[0][2]), "STANDALONE"
+	if n.ReadOnly {
+		n.Role = "READ_ONLY"
+	}
+	switch {
+	case envSupportsGRAdmin(env.ID):
+		if o, _, c, e := s.execEngine(ctx, env.Engine, n.Container, "", "SELECT MEMBER_ROLE, MEMBER_STATE FROM performance_schema.replication_group_members WHERE MEMBER_ID=@@server_uuid LIMIT 1;", true, false, ""); e == nil && c == 0 {
+			if _, r, _ := parseTSVRows(string(o), true, 2); len(r) > 0 && len(r[0]) >= 2 {
+				n.Role, n.Extra["gr_state"] = r[0][0], r[0][1]
+			}
+		}
+	case env.ID == "galera":
+		n.Role = "GALERA"
+		if o, _, c, e := s.execEngine(ctx, env.Engine, n.Container, "", "SHOW GLOBAL STATUS WHERE Variable_name IN ('wsrep_cluster_size','wsrep_local_state_comment','wsrep_ready');", true, false, ""); e == nil && c == 0 {
+			for _, kv := range func() [][]string { _, r, _ := parseTSVRows(string(o), true, 10); return r }() {
+				if len(kv) >= 2 {
+					n.Extra[kv[0]] = kv[1]
+				}
+			}
+		}
+	case env.ID == "repli":
+		n.Role = "PRIMARY"
+		if o, _, c, e := s.execEngine(ctx, env.Engine, n.Container, "", "SHOW REPLICA STATUS;", true, false, ""); e == nil && c == 0 {
+			cols, r, _ := parseTSVRows(string(o), true, 2)
+			if len(r) > 0 {
+				n.Role = "REPLICA"
+				for i, col := range cols {
+					if i < len(r[0]) && (strings.Contains(col, "IO_Running") || strings.Contains(col, "SQL_Running") || strings.Contains(col, "Seconds_Behind")) {
+						n.Extra[col] = r[0][i]
+					}
+				}
+			}
+		}
+	}
+}
+
+func (s *Server) probePostgresFamily(ctx context.Context, env catalog.Environment, n *SolutionNode) {
+	if strings.EqualFold(n.Container, "pgpool") {
+		out, se, code, err := s.execEngine(ctx, "postgres", n.Container, "", "SHOW pool_nodes;", true, false, "")
+		if err != nil || code != 0 {
+			n.Error = s.redact(errMsg(se, err))
+			return
+		}
+		_, rows, _ := parseTSVRows(string(out), true, 20)
+		n.Reachable, n.Role, n.Extra["pool_nodes"] = true, "PGPOOL", strconv.Itoa(len(rows))
+		return
+	}
+	repExpr := "(SELECT count(*) FROM pg_stat_replication)"
+	if env.Engine == "yugabytedb" {
+		repExpr = "0"
+	}
+	q := fmt.Sprintf("SELECT current_setting('server_version'), pg_is_in_recovery(), %s, COALESCE((SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE NOT datistemplate),'');", repExpr)
+	out, se, code, err := s.execEngine(ctx, env.Engine, n.Container, "", q, false, false, "")
+	if err != nil || code != 0 {
+		n.Error = s.redact(errMsg(se, err))
+		return
+	}
+	_, rows, _ := parseTSVRows(string(out), false, 5)
+	if len(rows) == 0 || len(rows[0]) < 4 {
+		n.Error = "empty probe result"
+		return
+	}
+	n.Reachable, n.EngineVersion, n.ReadOnly = true, rows[0][0], rows[0][1] == "t"
+	n.Databases, n.Extra["replicas"] = splitCommaList(rows[0][3]), rows[0][2]
+	switch {
+	case env.Engine == "yugabytedb":
+		n.Role = "RAFT"
+	case n.ReadOnly:
+		n.Role = "STANDBY"
+	case env.Category == catalog.CategoryCluster:
+		n.Role = "PRIMARY"
+	default:
+		n.Role = "STANDALONE"
+	}
+}
+
+func (s *Server) probeCockroach(ctx context.Context, env catalog.Environment, n *SolutionNode) {
+	out, se, code, err := s.execEngine(ctx, env.Engine, n.Container, "", "SELECT version();\nSHOW DATABASES;", true, false, "")
+	if err != nil || code != 0 {
+		n.Error = s.redact(errMsg(se, err))
+		return
+	}
+	n.Reachable, n.Role = true, "RAFT"
+	lines := splitNonEmptyLines(string(out))
+	for i := 0; i < len(lines); i++ {
+		if lines[i] == "version" && i+1 < len(lines) {
+			n.EngineVersion = lines[i+1]
+		} else if strings.HasPrefix(lines[i], "database_name") {
+			for _, l := range lines[i+1:] {
+				if f := strings.Split(l, "\t"); len(f) > 0 && f[0] != "" && f[0] != "system" {
+					n.Databases = append(n.Databases, f[0])
+				}
+			}
+			break
+		}
+	}
+}
+
+func (s *Server) probeMongo(ctx context.Context, env catalog.Environment, n *SolutionNode) {
+	js := `(()=>{const h=db.hello();const d=db.adminCommand({listDatabases:1,nameOnly:true}).databases.map(x=>x.name);let r={};try{const st=rs.status();r={rs_set:st.set,rs_members:String(st.members.length)};}catch(e){}print("__MDB__"+JSON.stringify({v:db.version(),p:!!h.isWritablePrimary,s:!!h.secondary,d:d,r:r}));})()`
+	out, se, code, err := s.execEngine(ctx, env.Engine, n.Container, "", js, false, false, "")
+	if err != nil || code != 0 {
+		n.Error = s.redact(errMsg(se, err))
+		return
+	}
+	for _, l := range splitNonEmptyLines(string(out)) {
+		raw, ok := strings.CutPrefix(l, "__MDB__")
+		if !ok {
+			continue
+		}
+		var p struct {
+			V string            `json:"v"`
+			P bool              `json:"p"`
+			S bool              `json:"s"`
+			D []string          `json:"d"`
+			R map[string]string `json:"r"`
+		}
+		if json.Unmarshal([]byte(raw), &p) == nil {
+			n.Reachable, n.EngineVersion, n.ReadOnly = true, p.V, !p.P
+			if p.D != nil {
+				n.Databases = p.D
+			}
+			if p.R != nil {
+				n.Extra = p.R
+			}
+			n.Role = "STANDALONE"
+			if p.P {
+				n.Role = "PRIMARY"
+			} else if p.S {
+				n.Role = "SECONDARY"
+			}
+			return
+		}
+	}
+	n.Error = "unable to parse mongosh probe"
+}
+
+func (s *Server) execSolutionQuery(ctx context.Context, env catalog.Environment, ctr, db, query string) SolutionQueryResp {
+	payload := strings.TrimSpace(query)
+	if env.Engine != "mongodb" && !strings.HasSuffix(payload, ";") && !strings.HasSuffix(payload, `\G`) && !strings.HasPrefix(payload, `\`) {
+		payload += ";"
+	}
+	if db == "" && env.DefaultDB != "" && env.Engine != "mongodb" {
+		db = env.DefaultDB
+	}
+	start := time.Now()
+	out, se, code, err := s.execEngine(ctx, env.Engine, ctr, db, payload, true, false, "")
+	elapsed := time.Since(start).Milliseconds()
+	raw := s.redact(string(out))
+	if len(raw) > catMaxRawOutput {
+		raw = raw[:catMaxRawOutput]
+	}
+	resp := SolutionQueryResp{
+		OK: err == nil && code == 0, Container: ctr, Engine: env.Engine,
+		Columns: []string{}, Rows: [][]string{}, ElapsedMS: elapsed, RawOutput: raw,
+	}
+	if !resp.OK {
+		resp.Error = s.redact(errMsg(se, err))
+		return resp
+	}
+	if env.Engine == "mongodb" {
+		resp.Columns = []string{"output"}
+		for _, l := range splitNonEmptyLines(raw) {
+			if len(resp.Rows) >= s.cfg.MaxRows {
+				resp.Truncated = true
+				break
+			}
+			resp.Rows = append(resp.Rows, []string{l})
+		}
+		resp.RowCount = len(resp.Rows)
+		return resp
+	}
+	cols, rows, trunc := parseTSVRows(raw, true, s.cfg.MaxRows)
+	resp.Columns, resp.Rows, resp.RowCount, resp.Truncated = cols, rows, len(rows), trunc
+	return resp
 }
