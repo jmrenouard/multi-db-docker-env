@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -241,5 +243,291 @@ func TestCatalogDiscoveryAndIsolation(t *testing.T) {
 	// Confirm single docker ps invocation (no N+1 calls).
 	if len(r.snapshotCalls()) != 1 {
 		t.Fatalf("expected 1 docker ps call, got %d", len(r.snapshotCalls()))
+	}
+}
+
+func TestSolutionAllSevenEngines(t *testing.T) {
+	r := newMultiEngineMock(t)
+	srv := NewServer(Config{Env: "innodb", Password: "supersecret-pw", MaxRows: 1, Runner: r})
+	h := srv.Handler()
+
+	cases := []struct {
+		env, ctr, role, query string
+	}{
+		{"innodb", "mysql_node1", "PRIMARY", "SELECT 1"},
+		{"galera", "multi-db-docker-env-galera_01-1", "GALERA", "SELECT 1"},
+		{"repli", "mariadb_02", "REPLICA", "SELECT 1"},
+		{"percona84", "percona-server-8.4", "STANDALONE", "SELECT 1"},
+		{"patroni", "node1", "PRIMARY", "SELECT 1"},
+		{"pgpool", "pgpool", "PGPOOL", "SHOW pool_nodes"},
+		{"mongo", "mongo1", "PRIMARY", "db.runCommand({ping:1})"},
+		{"cockroach", "crdb_node1", "RAFT", "SELECT 1"},
+		{"yugabyte", "yb_node1", "RAFT", "SELECT 1"},
+	}
+	for _, tc := range cases {
+		stRec := doCatReq(h, http.MethodGet, "/api/solution/"+tc.env+"/status", nil)
+		if stRec.Code != http.StatusOK {
+			t.Fatalf("%s status: %d %s", tc.env, stRec.Code, stRec.Body.String())
+		}
+		var st SolutionStatusResp
+		if err := json.Unmarshal(stRec.Body.Bytes(), &st); err != nil {
+			t.Fatalf("%s decode: %v", tc.env, err)
+		}
+		foundRole := ""
+		for _, n := range st.Nodes {
+			if n.Container == tc.ctr {
+				foundRole = n.Role
+			}
+		}
+		if foundRole != tc.role {
+			t.Fatalf("%s/%s role: got %q, want %q", tc.env, tc.ctr, foundRole, tc.role)
+		}
+		qRec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/query", map[string]string{
+			"container": tc.ctr, "query": tc.query,
+		})
+		if qRec.Code != http.StatusOK {
+			t.Fatalf("%s query HTTP %d: %s", tc.env, qRec.Code, qRec.Body.String())
+		}
+		var qr SolutionQueryResp
+		if err := json.Unmarshal(qRec.Body.Bytes(), &qr); err != nil || !qr.OK {
+			t.Fatalf("%s query failed: %+v %v", tc.env, qr, err)
+		}
+	}
+	// Verify YugabyteDB translated container underscore to hostname hyphen.
+	sawYBHost := false
+	for _, c := range r.snapshotCalls() {
+		if strings.Contains(strings.Join(c.args, " "), "ysqlsh -h yb-node1 -p 5433") {
+			sawYBHost = true
+		}
+	}
+	if !sawYBHost {
+		t.Fatal("expected ysqlsh to target hyphenated host yb-node1")
+	}
+}
+
+func TestCatalogLifecycleAndJobs(t *testing.T) {
+	origBin := catMDBBinary
+	catMDBBinary = func() string { return "mdb-test" }
+	defer func() { catMDBBinary = origBin }()
+
+	block := make(chan struct{})
+	r := &catMockRunner{t: t, fn: func(_ context.Context, _ []byte, name string, args ...string) ([]byte, []byte, int, error) {
+		if len(args) >= 2 && args[0] == "up" && args[1] == "galera" {
+			<-block
+		}
+		return []byte("ok supersecret-pw " + name + " " + strings.Join(args, " ") + "\n"), nil, 0, nil
+	}}
+	srv := NewServer(Config{Env: "innodb", Password: "supersecret-pw", Runner: r})
+	h := srv.Handler()
+
+	// Reject EOL, unknown, invalid action, and unconfirmed down/delete.
+	for _, body := range []map[string]any{
+		{"env": "mysql80", "action": "up"},
+		{"env": "nonexistent", "action": "up"},
+		{"env": "galera", "action": "explode"},
+		{"env": "galera", "action": "down", "confirm": false},
+		{"env": "galera", "action": "delete", "confirm": false},
+	} {
+		if rec := doCatReq(h, http.MethodPost, "/api/catalog/lifecycle", body); rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for %v, got %d", body, rec.Code)
+		}
+	}
+	// Concurrent job lock (409) on same env.
+	rec := doCatReq(h, http.MethodPost, "/api/catalog/lifecycle", map[string]any{"env": "galera", "action": "up"})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("up galera: %d %s", rec.Code, rec.Body.String())
+	}
+	var job1 CatalogJob
+	_ = json.Unmarshal(rec.Body.Bytes(), &job1)
+	if dup := doCatReq(h, http.MethodPost, "/api/catalog/lifecycle", map[string]any{"env": "galera", "action": "test"}); dup.Code != http.StatusConflict {
+		t.Fatalf("expected 409 concurrent lifecycle lock, got %d", dup.Code)
+	}
+	close(block)
+	done1 := waitCatJobDone(t, h, job1.ID)
+	if done1.Status != "succeeded" || strings.Contains(strings.Join(done1.Logs, "\n"), "supersecret-pw") {
+		t.Fatalf("job1 failed or leaked secret: %+v", done1)
+	}
+
+	// Test stop, restart, and confirmed delete on standalone and cluster envs.
+	for _, tc := range []map[string]any{
+		{"env": "mysql84", "action": "stop"},
+		{"env": "mysql84", "action": "restart"},
+		{"env": "galera", "action": "delete", "confirm": true},
+		{"env": "galera", "action": "down", "confirm": true},
+	} {
+		rec := doCatReq(h, http.MethodPost, "/api/catalog/lifecycle", tc)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("%v: got %d %s", tc, rec.Code, rec.Body.String())
+		}
+		var j CatalogJob
+		_ = json.Unmarshal(rec.Body.Bytes(), &j)
+		if done := waitCatJobDone(t, h, j.ID); done.Status != "succeeded" {
+			t.Fatalf("%v job status: %+v", tc, done)
+		}
+	}
+	if rec := doCatReq(h, http.MethodGet, "/api/catalog/jobs/missing", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing job must 404, got %d", rec.Code)
+	}
+	if rec := doCatReq(h, http.MethodGet, "/api/catalog/jobs", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), job1.ID) {
+		t.Fatalf("jobs list mismatch: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSolutionAdminKillLogsNodeAndSwitchover(t *testing.T) {
+	r := newMultiEngineMock(t)
+	srv := NewServer(Config{Env: "innodb", Password: "supersecret-pw", Runner: r})
+	h := srv.Handler()
+
+	// Admin snapshots across MySQL, PostgreSQL, CockroachDB, MongoDB.
+	for _, env := range []string{"innodb", "patroni", "cockroach", "mongo"} {
+		rec := doCatReq(h, http.MethodGet, "/api/solution/"+env+"/admin", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s admin: %d %s", env, rec.Code, rec.Body.String())
+		}
+		var adm SolutionAdminResp
+		if err := json.Unmarshal(rec.Body.Bytes(), &adm); err != nil || len(adm.Sessions) == 0 || len(adm.Databases) == 0 {
+			t.Fatalf("%s admin payload incomplete: %+v", env, adm)
+		}
+	}
+
+	// Kill query/connection on MySQL & PostgreSQL; reject invalid PID & unsupported engine.
+	for _, tc := range []struct {
+		env, ctr, mode string
+		pid            int
+		wantCode       int
+	}{
+		{"innodb", "mysql_node1", "query", 9, http.StatusOK},
+		{"patroni", "node1", "connection", 101, http.StatusOK},
+		{"patroni", "node1", "query", 0, http.StatusBadRequest},
+		{"mongo", "mongo1", "query", 5, http.StatusBadRequest},
+	} {
+		rec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/admin/kill", map[string]any{
+			"container": tc.ctr, "pid": tc.pid, "mode": tc.mode,
+		})
+		if rec.Code != tc.wantCode {
+			t.Fatalf("kill %+v: got %d, want %d (%s)", tc, rec.Code, tc.wantCode, rec.Body.String())
+		}
+	}
+
+	// Logs with tail clamping & secret redaction.
+	lRec := doCatReq(h, http.MethodGet, "/api/solution/patroni/logs?container=node1&tail=999", nil)
+	if lRec.Code != http.StatusOK || strings.Contains(lRec.Body.String(), "supersecret-pw") || !strings.Contains(lRec.Body.String(), `"tail":300`) {
+		t.Fatalf("logs mismatch: %d %s", lRec.Code, lRec.Body.String())
+	}
+
+	// Node action: start on stopped container node2, stop requiring confirm.
+	if rec := doCatReq(h, http.MethodPost, "/api/solution/patroni/node-action", map[string]any{"container": "node2", "action": "start"}); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("start stopped node2 failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doCatReq(h, http.MethodPost, "/api/solution/patroni/node-action", map[string]any{"container": "node1", "action": "stop", "confirm": false}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unconfirmed stop must 400, got %d", rec.Code)
+	}
+
+	// Switchover: Patroni, Mongo, InnoDB GR, and unsupported standalone.
+	for _, tc := range []struct {
+		env, target string
+		wantSupp    bool
+	}{
+		{"patroni", "node1", true},
+		{"mongo", "", true},
+		{"innodb", "", true},
+		{"mysql84", "", false},
+	} {
+		rec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/switchover", map[string]any{"target": tc.target, "confirm": true})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("switchover %s: %d %s", tc.env, rec.Code, rec.Body.String())
+		}
+		var out struct {
+			OK        bool `json:"ok"`
+			Supported bool `json:"supported"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if out.Supported != tc.wantSupp || (tc.wantSupp && !out.OK) {
+			t.Fatalf("switchover %s unexpected: %+v %s", tc.env, out, rec.Body.String())
+		}
+	}
+}
+
+func TestSolutionDatasetsAndSecurityBoundaries(t *testing.T) {
+	tmp := t.TempDir()
+	writeF := func(rel, data string) {
+		p := filepath.Join(tmp, rel)
+		_ = os.MkdirAll(filepath.Dir(p), 0755)
+		_ = os.WriteFile(p, []byte(data), 0644)
+	}
+	writeF("sakila/sakila-mv-schema.sql", "CREATE DATABASE sakila;")
+	writeF("sakila/sakila-mv-data.sql", "INSERT INTO t VALUES (1);")
+	writeF("employees/employees.sql", "SOURCE load_departments.dump;")
+	writeF("employees/objects.sql", "CREATE VIEW v AS SELECT 1;")
+	for _, d := range []string{"load_departments.dump", "load_employees.dump", "load_dept_emp.dump", "load_dept_manager.dump", "load_titles.dump", "load_salaries1.dump", "load_salaries2.dump", "load_salaries3.dump"} {
+		writeF("employees/"+d, "INSERT INTO `t` VALUES (1);")
+	}
+	writeF("postgresql/employees.sql", "CREATE DATABASE employees;")
+	writeF("sirene/load_sirene.sql", "SELECT 1;")
+
+	r := newMultiEngineMock(t)
+	srv := NewServer(Config{Env: "innodb", Password: "supersecret-pw", TestDBDir: tmp, Runner: r})
+	h := srv.Handler()
+
+	// List compatible datasets for MySQL, PostgreSQL, and MongoDB.
+	if rec := doCatReq(h, http.MethodGet, "/api/solution/patroni/datasets", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"pg_employees"`) || !strings.Contains(rec.Body.String(), `"sirene"`) {
+		t.Fatalf("patroni datasets: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doCatReq(h, http.MethodGet, "/api/solution/mongo/datasets", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"supported":false`) {
+		t.Fatalf("mongo datasets must be unsupported: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Inject MySQL sakila & employees (--commands), employees_objects (stdin-only), PG pg_employees (backticks stripped), and sirene.
+	for _, tc := range []struct{ env, ds string }{
+		{"innodb", "sakila"},
+		{"innodb", "employees"},
+		{"mysql84", "employees_objects"},
+		{"patroni", "pg_employees"},
+		{"pgpool", "sirene"},
+	} {
+		rec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/datasets/inject", map[string]string{"dataset": tc.ds})
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("inject %s/%s: %d %s", tc.env, tc.ds, rec.Code, rec.Body.String())
+		}
+		var j CatalogJob
+		_ = json.Unmarshal(rec.Body.Bytes(), &j)
+		if done := waitCatJobDone(t, h, j.ID); done.Status != "succeeded" {
+			t.Fatalf("inject %s/%s failed: %+v", tc.env, tc.ds, done)
+		}
+	}
+	sawSakilaCmds := false
+	for _, c := range r.snapshotCalls() {
+		if strings.Contains(strings.Join(c.args, " "), "--commands") && strings.Contains(c.stdin, "SOURCE sakila-mv-schema.sql;") {
+			sawSakilaCmds = true
+		}
+	}
+	if !sawSakilaCmds {
+		t.Fatal("expected sakila injection on MySQL to pass --commands for 9.7 compatibility")
+	}
+	// Reject incompatible dataset (PG dataset on MySQL).
+	if rec := doCatReq(h, http.MethodPost, "/api/solution/innodb/datasets/inject", map[string]string{"dataset": "pg_employees"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("incompatible dataset must 400, got %d", rec.Code)
+	}
+	// Security: reject cross-env container targeting, invalid DB name, and cross-origin requests.
+	for _, tc := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPost, "/api/solution/patroni/query", map[string]string{"container": "tradingai", "query": "SELECT 1"}},
+		{http.MethodPost, "/api/solution/patroni/query", map[string]string{"container": "mysql_node1", "query": "SELECT 1"}},
+		{http.MethodPost, "/api/solution/patroni/query", map[string]string{"container": "node1", "database": "bad;db", "query": "SELECT 1"}},
+		{http.MethodGet, "/api/solution/patroni/logs?container=mysql_node1", nil},
+		{http.MethodPost, "/api/solution/patroni/node-action", map[string]any{"container": "mysql_node1", "action": "restart", "confirm": true}},
+	} {
+		if rec := doCatReq(h, tc.method, tc.path, tc.body); rec.Code != http.StatusBadRequest {
+			t.Fatalf("security boundary %s %s must 400, got %d", tc.method, tc.path, rec.Code)
+		}
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/catalog/solutions", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin must 403, got %d", rec.Code)
 	}
 }
