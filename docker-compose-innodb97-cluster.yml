@@ -1,0 +1,86 @@
+# Private Network Definition for MySQL 9.7 InnoDB Cluster
+networks:
+  backend_innodb97:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.12.0.0/24
+
+x-innodb97-node: &innodb97-node
+  entrypoint:
+    - sh
+    - -c
+    - "cp /etc/mysql/group_replication.cnf.src /etc/mysql/conf.d/group_replication.cnf && chmod 0644 /etc/mysql/conf.d/group_replication.cnf && exec docker-entrypoint.sh mysqld"
+  restart: unless-stopped
+  environment:
+    MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+    MYSQL_ROOT_HOST: "%"
+
+services:
+  # MySQL 9.7 Node 1 (Primary candidate)
+  mysql97_node1:
+    <<: *innodb97-node
+    image: mysql:9.7
+    hostname: mysql97_node1
+    container_name: mysql97_node1
+    ports: ["4911:3306"]
+    volumes:
+      - innodb97_data1:/var/lib/mysql
+      - ./conf/innodb97-cluster/node1.cnf:/etc/mysql/group_replication.cnf.src:ro
+      - ./ssl/innodb97:/etc/mysql/ssl:ro
+    networks:
+      backend_innodb97: { ipv4_address: 10.12.0.11 }
+
+  # MySQL 9.7 Node 2 (Secondary)
+  mysql97_node2:
+    <<: *innodb97-node
+    image: mysql:9.7
+    hostname: mysql97_node2
+    container_name: mysql97_node2
+    ports: ["4912:3306"]
+    volumes:
+      - innodb97_data2:/var/lib/mysql
+      - ./conf/innodb97-cluster/node2.cnf:/etc/mysql/group_replication.cnf.src:ro
+      - ./ssl/innodb97:/etc/mysql/ssl:ro
+    depends_on: [mysql97_node1]
+    networks:
+      backend_innodb97: { ipv4_address: 10.12.0.12 }
+
+  # MySQL 9.7 Node 3 (Secondary)
+  mysql97_node3:
+    <<: *innodb97-node
+    image: mysql:9.7
+    hostname: mysql97_node3
+    container_name: mysql97_node3
+    ports: ["4913:3306"]
+    volumes:
+      - innodb97_data3:/var/lib/mysql
+      - ./conf/innodb97-cluster/node3.cnf:/etc/mysql/group_replication.cnf.src:ro
+      - ./ssl/innodb97:/etc/mysql/ssl:ro
+    depends_on: [mysql97_node1]
+    networks:
+      backend_innodb97: { ipv4_address: 10.12.0.13 }
+
+  # HAProxy (Connection Routing)
+  haproxy_innodb97:
+    image: haproxy:lts
+    hostname: haproxy_innodb97
+    container_name: haproxy_innodb97
+    restart: unless-stopped
+    ports: ["6946:6946", "6947:6947", "8410:8410"]
+    volumes:
+      - ./conf/haproxy-innodb97.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'GET /;csv HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' | socat - TCP:127.0.0.1:8410 | grep -q '^# pxname,'"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    depends_on: [mysql97_node1, mysql97_node2, mysql97_node3]
+    networks:
+      backend_innodb97: { ipv4_address: 10.12.0.20 }
+
+volumes:
+  innodb97_data1:
+  innodb97_data2:
+  innodb97_data3:
