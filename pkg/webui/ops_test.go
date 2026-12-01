@@ -381,3 +381,135 @@ func TestOpsClientAccessProxyAndPods(t *testing.T) {
 		}
 	}
 }
+
+func TestOpsProxiesInspectorAndRawEndpoint(t *testing.T) {
+	psOut := strings.Join([]string{
+		"haproxy_innodb\thaproxy:lts\tUp 1h (healthy)\t0.0.0.0:6446->6446/tcp, 0.0.0.0:8407->8407/tcp\thaproxy_innodb\tdocker-compose-innodb-cluster.yml",
+		"haproxy-patroni\tpatroni-haproxy\tUp 1h\t0.0.0.0:5000->5000/tcp, 0.0.0.0:7000->7000/tcp\thaproxy\tdocker-compose-patroni.yml",
+		"haproxy_pgpool\thaproxy:lts\tUp 1h\t0.0.0.0:5100->5100/tcp, 0.0.0.0:8406->8404/tcp\thaproxy_pgpool\tdocker-compose-pgpool.yml",
+		"traefik-db-proxy\ttraefik:v3\tUp 1h\t0.0.0.0:3306->3306/tcp, 0.0.0.0:8089->8080/tcp\ttraefik\tdocker-compose.yml",
+		"pgpool\tpgpool/pgpool:4.4.3\tUp 1h\t0.0.0.0:9999->9999/tcp\tpgpool\tdocker-compose-pgpool.yml",
+		"mysql_node1\tmysql:8.4\tUp 1h\t0.0.0.0:4411->3306/tcp\tmysql_node1\tdocker-compose-innodb-cluster.yml",
+	}, "\n")
+	csvSample := "# pxname,svname,scur,smax,stot,bin,bout,status,check_status,downtime,\n" +
+		"mysql_rw,FRONTEND,2,5,40,1000,2000,OPEN,,0,\n" +
+		"mysql_primary,mysql_node1,2,4,40,1000,2000,UP,L4OK,0,\n" +
+		"mysql_primary,BACKEND,2,4,40,1000,2000,UP,,0,\n"
+
+	origHTTP := opsHTTPGet
+	t.Cleanup(func() { opsHTTPGet = origHTTP })
+	opsHTTPGet = func(_ context.Context, rawURL string) (string, error) {
+		switch {
+		case strings.Contains(rawURL, ":8089/api/overview"):
+			return `{"tcp":{"routers":{"total":1}},"http":{"routers":{"total":1}}}`, nil
+		case strings.Contains(rawURL, ":8089/api/tcp/routers"):
+			return `[{"name":"db-router@docker","status":"enabled"}]`, nil
+		case strings.Contains(rawURL, ":8089/api/tcp/services"):
+			return `[{"name":"db-service@docker","status":"enabled"}]`, nil
+		case strings.Contains(rawURL, ":8089/api/http/routers"):
+			return `[]`, nil
+		case strings.Contains(rawURL, ":8406/stats;csv"):
+			return csvSample, nil
+		default:
+			return "", errors.New("wsl2 mirrored loopback timeout")
+		}
+	}
+
+	runner := &opsMockRunner{fn: func(_ context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
+		for _, a := range args {
+			if strings.Contains(a, ";") {
+				t.Errorf("docker CLI arg must never contain semicolon: %q", a)
+			}
+		}
+		if name == "docker" && len(args) > 0 && args[0] == "ps" {
+			return []byte(psOut), nil, 0, nil
+		}
+		joined := strings.Join(args, " ")
+		in := string(stdin)
+		switch {
+		case strings.Contains(joined, "haproxy_innodb") && strings.Contains(in, "GET /;csv"):
+			return []byte("HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\n" + csvSample), nil, 0, nil
+		case strings.Contains(joined, "haproxy_innodb") && strings.Contains(in, "GET / HTTP/1.0"):
+			return []byte("HTTP/1.0 200 OK\r\nContent-Type: text/html\r\n\r\n<html>HAProxy Stats</html>"), nil, 0, nil
+		case strings.Contains(joined, "haproxy-patroni") && strings.Contains(joined, "UNIX-CONNECT:/tmp/haproxy.sock"):
+			return []byte(csvSample), nil, 0, nil
+		case strings.Contains(joined, "pgpool") && strings.Contains(in, "SHOW pool_nodes;"):
+			return []byte("0|pg_node1|5432|up|up|0.5|primary|primary|12|true|0\n1|pg_node2|5432|up|up|0.5|standby|standby|8|false|0\n"), nil, 0, nil
+		case strings.Contains(joined, "pgpool") && strings.Contains(in, "SHOW pool_status;"):
+			return []byte("num_init_children|32|number of children\n"), nil, 0, nil
+		}
+		return nil, []byte("not handled"), 1, errors.New("exit 1")
+	}}
+	h := newOpsTestServer(t, runner).Handler()
+
+	// Cross-origin request must be rejected with 403.
+	req := httptest.NewRequest(http.MethodGet, "/api/ops/proxies", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for untrusted Origin, got %d", rec.Code)
+	}
+
+	// Inspect all 5 running proxies (non-proxy mysql_node1 excluded).
+	rec = opsDoReq(t, h, http.MethodGet, "/api/ops/proxies", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/api/ops/proxies: want 200 got %d: %s", rec.Code, rec.Body.String())
+	}
+	var pResp struct {
+		Count   int            `json:"count"`
+		Proxies []OpsProxyInfo `json:"proxies"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &pResp); err != nil {
+		t.Fatal(err)
+	}
+	if pResp.Count != 5 {
+		t.Fatalf("expected 5 proxies (excluding mysql_node1), got %d", pResp.Count)
+	}
+	byName := map[string]OpsProxyInfo{}
+	for _, p := range pResp.Proxies {
+		byName[p.Container] = p
+	}
+	if p := byName["haproxy_innodb"]; p.Source != "socat" || len(p.Frontends) != 1 || len(p.Backends) != 1 || p.Backends[0].STot != 40 || p.RawStatsURL != "/api/ops/proxies/haproxy_innodb/raw" {
+		t.Fatalf("unexpected haproxy_innodb telemetry: %+v", p)
+	}
+	if p := byName["haproxy-patroni"]; p.Source != "unix_socket" || len(p.Backends) != 1 {
+		t.Fatalf("unexpected haproxy-patroni telemetry: %+v", p)
+	}
+	if p := byName["haproxy_pgpool"]; p.ProxyType != "haproxy" || p.Source != "http" || p.StatsURI != "/stats" {
+		t.Fatalf("haproxy_pgpool misclassified: %+v", p)
+	}
+	if p := byName["traefik-db-proxy"]; p.ProxyType != "traefik" || p.StatsPort != 8089 || p.Traefik == nil || len(p.Frontends) != 1 {
+		t.Fatalf("unexpected traefik telemetry: %+v", p)
+	}
+	if p := byName["pgpool"]; p.ProxyType != "pgpool" || p.PgPool == nil || len(p.PgPool.Nodes) != 2 || len(p.PgPool.Status) != 1 || len(p.Backends) != 2 {
+		t.Fatalf("unexpected pgpool telemetry: %+v", p)
+	}
+
+	// Raw HTML proxy via socat fallback strips HTTP headers cleanly.
+	rec = opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/haproxy_innodb/raw", nil)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") || rec.Body.String() != "<html>HAProxy Stats</html>" {
+		t.Fatalf("unexpected raw HAProxy response: code=%d ct=%q body=%q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+	// Raw JSON for Traefik and PgPool.
+	if rec = opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/traefik-db-proxy/raw", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "db-router") {
+		t.Fatalf("unexpected raw traefik response: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec = opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/pgpool/raw", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "pg_node1") {
+		t.Fatalf("unexpected raw pgpool response: %d %s", rec.Code, rec.Body.String())
+	}
+	// Reject non-proxy containers, missing containers, invalid names, and wrong suffix.
+	for _, tc := range []struct {
+		path string
+		code int
+	}{
+		{"/api/ops/proxies/mysql_node1/raw", 404},
+		{"/api/ops/proxies/nonexistent/raw", 404},
+		{"/api/ops/proxies/bad;ctr/raw", 400},
+		{"/api/ops/proxies/haproxy_innodb/other", 404},
+	} {
+		if rec = opsDoReq(t, h, http.MethodGet, tc.path, nil); rec.Code != tc.code {
+			t.Fatalf("raw path %s: want %d got %d", tc.path, tc.code, rec.Code)
+		}
+	}
+}
