@@ -39,7 +39,15 @@
     tip_drop_db: 'Drop database on GR primary',
     tip_lock: 'Toggle MySQL account lock',
     tip_drop_u: 'Drop MySQL account on GR primary',
-    tip_tune: 'Load variable into Live Tuning form'
+    tip_tune: 'Load variable into Live Tuning form',
+    tip_sp: 'Single-Primary mode: one writable PRIMARY member; all other ONLINE members stay read-only',
+    tip_mp: 'Multi-Primary mode: all ONLINE members accept writes with distributed conflict certification',
+    tip_flow: 'group_replication_flow_control_mode: throttles writers when certification or applier queues lag',
+    tip_cons: 'group_replication_consistency: read/write ordering guarantee across cluster members',
+    tip_quor: 'ONLINE members participating in Group Replication Paxos quorum (majority required for writes)',
+    tip_hap: 'Compares HAProxy mysql_primary UP backend set against ONLINE writable GR PRIMARY members',
+    tip_sys_db: 'Protected MySQL system schema — cannot be dropped from the Web UI',
+    tip_sys_u: 'Protected MySQL system account — cannot be locked or dropped from the Web UI'
   };
 
   // Optional French translations for FR language toggle
@@ -74,7 +82,25 @@
     cfm_drop_u: 'Supprimer définitivement ce compte MySQL ?',
     cfm_lock_u: 'Modifier le verrouillage de ce compte MySQL ?',
     cfm_var: 'Appliquer ce changement SET GLOBAL en direct ?',
-    range: 'Plage autorisée', values: 'Valeurs autorisées', done: 'Action exécutée'
+    range: 'Plage autorisée', values: 'Valeurs autorisées', done: 'Action exécutée',
+    tip_prom: 'Élire ce secondaire comme PRIMARY du groupe',
+    tip_stop: 'Arrêter Group Replication sur ce nœud',
+    tip_start: 'Réintégrer ce nœud dans Group Replication',
+    tip_mode: 'Basculer le mode Single/Multi-Primary du cluster',
+    tip_kq: 'Annuler la requête SQL active sur ce thread',
+    tip_kc: 'Fermer la connexion client MySQL',
+    tip_drop_db: 'Supprimer la base sur le primaire GR',
+    tip_lock: 'Basculer le verrouillage du compte MySQL',
+    tip_drop_u: 'Supprimer ce compte MySQL sur le primaire GR',
+    tip_tune: 'Charger cette variable dans le réglage SET GLOBAL',
+    tip_sp: 'Mode Single-Primary : un seul PRIMARY en écriture ; les secondaires restent en lecture seule',
+    tip_mp: 'Mode Multi-Primary : tous les membres ONLINE acceptent les écritures avec certification',
+    tip_flow: 'group_replication_flow_control_mode : régule les écritures si les files GR prennent du retard',
+    tip_cons: 'group_replication_consistency : garantie de cohérence lecture/écriture entre membres',
+    tip_quor: 'Membres ONLINE participant au quorum Paxos (majorité requise pour écrire)',
+    tip_hap: 'Compare les serveurs UP de HAProxy mysql_primary avec les PRIMARY GR ONLINE en écriture',
+    tip_sys_db: 'Base système MySQL protégée — suppression bloquée depuis le Web UI',
+    tip_sys_u: 'Compte système MySQL protégé — modification bloquée depuis le Web UI'
   };
 
   const t = (k) => (lang() === 'fr' && FR[k]) || EN[k] || k;
@@ -103,15 +129,15 @@
     return b;
   }
 
-  function pill(k, v, title) {
-    const p = h('span', 'adm-pill', null, { title });
+  function pill(k, v, tip) {
+    const p = h('span', 'adm-pill', null, { 'data-tip': tip });
     p.append(h('span', 'adm-pk', k), h('span', 'adm-mono', v));
     return p;
   }
 
-  function tdBadge(cls, txt) {
+  function tdBadge(cls, txt, tip) {
     const td = document.createElement('td');
-    td.append(h('span', 'badge ' + cls, txt));
+    td.append(h('span', 'badge ' + cls, txt, { 'data-tip': tip }));
     return td;
   }
 
@@ -298,12 +324,12 @@
       ? (t('hap_ok') + ': ' + (d.haproxy_primary || d.primary_host || '-'))
       : (t('hap_bad') + ': ' + (d.haproxy_primary || '?') + ' != ' + (d.primary_host || '?'));
     $('adm-gr-pills').replaceChildren(
-      pill('Group', shortId(d.group_name), d.group_name),
-      h('span', 'badge ' + (d.single_primary_mode ? 'cyan' : 'amb'), d.single_primary_mode ? 'SINGLE-PRIMARY' : 'MULTI-PRIMARY'),
-      pill('Flow', d.flow_control_mode || '-'),
-      pill('Consistency', d.consistency || '-'),
-      h('span', 'badge ' + qCls + ' adm-num', d.online_members + '/' + members.length + ' ONLINE'),
-      h('span', 'badge ' + (d.haproxy_primary_match ? 'grn' : 'amb'), hapTxt)
+      pill('Group', shortId(d.group_name), 'group_replication_group_name UUID: ' + (d.group_name || '-')),
+      h('span', 'badge ' + (d.single_primary_mode ? 'cyan' : 'amb'), d.single_primary_mode ? 'SINGLE-PRIMARY' : 'MULTI-PRIMARY', { 'data-tip': t(d.single_primary_mode ? 'tip_sp' : 'tip_mp') }),
+      pill('Flow', d.flow_control_mode || '-', t('tip_flow')),
+      pill('Consistency', d.consistency || '-', t('tip_cons')),
+      h('span', 'badge ' + qCls + ' adm-num', d.online_members + '/' + members.length + ' ONLINE', { 'data-tip': t('tip_quor') }),
+      h('span', 'badge ' + (d.haproxy_primary_match ? 'grn' : 'amb'), hapTxt, { 'data-tip': t('tip_hap') })
     );
     const warn = $('adm-gr-warn');
     warn.textContent = d.warning || (!d.haproxy_primary_match ? hapTxt : '');
@@ -316,7 +342,7 @@
         run: () => postAct('/api/admin/gr/action', { action: 'mode_multi_primary', confirm: true }, loadGr, true)
       }), t('tip_mode')));
     } else {
-      const sel = h('select', 'sel');
+      const sel = h('select', 'sel', null, { 'data-tip': 'Select which ONLINE member becomes the sole PRIMARY in Single-Primary mode' });
       for (const m of members.filter((x) => x.member_state === 'ONLINE' && x.member_id)) {
         sel.append(h('option', '', m.id, { value: m.member_id }));
       }
@@ -330,6 +356,9 @@
       const tr = document.createElement('tr');
       const stCls = m.member_state === 'ONLINE' ? 'grn' : (m.member_state === 'RECOVERING' ? 'amb' : 'red');
       const roTxt = m.super_read_only ? 'SRO' : (m.read_only ? 'RO' : 'RW');
+      const roleTip = m.member_role === 'PRIMARY' ? 'Group Replication PRIMARY: accepts read-write transactions' : 'Group Replication SECONDARY: applies replicated transactions (read-only)';
+      const stateTip = m.member_state === 'ONLINE' ? 'ONLINE: synchronized member participating in cluster quorum' : (m.member_state === 'RECOVERING' ? 'RECOVERING: catching up transactions from a donor' : 'OFFLINE/ERROR: excluded from quorum and HAProxy routing');
+      const roTip = roTxt === 'RW' ? 'Writable (read_only=OFF, super_read_only=OFF)' : (roTxt === 'SRO' ? 'Super Read-Only (super_read_only=ON): blocks all writes including SUPER' : 'Read-Only (read_only=ON): blocks non-SUPER writes');
       const act = document.createElement('td');
       const wrap = h('div', 'adm-row');
       if (d.single_primary_mode && m.member_state === 'ONLINE' && m.member_role !== 'PRIMARY' && m.member_id) {
@@ -348,15 +377,15 @@
       }
       act.append(wrap);
       tr.append(
-        h('td', 'adm-mono', m.member_host || m.id, { title: m.member_version }),
-        h('td', 'adm-mono', shortId(m.member_id), { title: m.member_id }),
-        tdBadge(m.member_role === 'PRIMARY' ? 'cyan' : 'mut', m.member_role || '-'),
-        tdBadge(stCls, m.member_state || 'OFFLINE'),
-        tdBadge(roTxt === 'RW' ? 'grn' : 'mut', roTxt),
-        h('td', 'num', fmtInt(m.tx_in_queue)),
-        h('td', 'num', fmtInt(m.tx_checked), m.tx_rows_validating ? { title: 'validating: ' + m.tx_rows_validating } : null),
-        h('td', 'num' + (m.conflicts_detected > 0 ? ' adm-hi' : ''), fmtInt(m.conflicts_detected)),
-        h('td', 'num', fmtInt(m.remote_applier_queue)),
+        h('td', 'adm-mono', m.member_host || m.id, m.member_version ? { 'data-tip': 'MySQL ' + m.member_version } : null),
+        h('td', 'adm-mono', shortId(m.member_id), m.member_id ? { 'data-tip': 'server_uuid: ' + m.member_id } : null),
+        tdBadge(m.member_role === 'PRIMARY' ? 'cyan' : 'mut', m.member_role || '-', roleTip),
+        tdBadge(stCls, m.member_state || 'OFFLINE', stateTip),
+        tdBadge(roTxt === 'RW' ? 'grn' : 'mut', roTxt, roTip),
+        h('td', 'num', fmtInt(m.tx_in_queue), { 'data-tip': 'tx_in_queue: local transactions waiting for certification' }),
+        h('td', 'num', fmtInt(m.tx_checked), { 'data-tip': 'tx_checked: certified transactions' + (m.tx_rows_validating ? ' (certification DB rows: ' + m.tx_rows_validating + ')' : '') }),
+        h('td', 'num' + (m.conflicts_detected > 0 ? ' adm-hi' : ''), fmtInt(m.conflicts_detected), { 'data-tip': 'conflicts_detected: transactions rolled back due to write-set conflict' }),
+        h('td', 'num', fmtInt(m.remote_applier_queue), { 'data-tip': 'remote_applier_queue: remote certified transactions waiting to apply' }),
         act
       );
       return tr;
@@ -393,7 +422,7 @@
       tr.append(
         h('td', 'num adm-mono', p.id), h('td', 'adm-mono', p.user || '-'), h('td', 'adm-mono', p.host || '-'),
         h('td', 'adm-mono', p.db || '-'), h('td', '', p.command || '-'), h('td', 'num', (p.time || 0) + 's'),
-        h('td', '', p.state || '-'), h('td', 'adm-sql', p.info || '-', { title: p.info }), act
+        h('td', '', p.state || '-'), h('td', 'adm-sql', p.info || '-', p.info ? { 'data-tip': p.info } : null), act
       );
       return tr;
     });
@@ -430,11 +459,11 @@
       const tr = h('tr', 'adm-click' + (s.name === st.selSch ? ' adm-sel-row' : ''));
       tr.addEventListener('click', () => { st.selSch = s.name; renderSchemas(); });
       const tdN = document.createElement('td');
-      tdN.append(h('span', 'adm-mono', s.name, { title: s.charset }));
-      if (isSys) tdN.append(' ', h('span', 'badge mut', 'SYS'));
+      tdN.append(h('span', 'adm-mono', s.name, s.charset ? { 'data-tip': 'Default charset: ' + s.charset } : null));
+      if (isSys) tdN.append(' ', h('span', 'badge mut', 'SYS', { 'data-tip': t('tip_sys_db') }));
       const act = document.createElement('td');
       if (isSys) {
-        act.append(h('span', 'badge mut', t('locked')));
+        act.append(h('span', 'badge mut', t('locked'), { 'data-tip': t('tip_sys_db') }));
       } else {
         act.append(btn('adm-danger', t('drop'), (ev) => {
           ev.stopPropagation();
@@ -491,7 +520,7 @@
       const prot = !!(u.protected || u.user === 'root' || u.user === 'repl_user' || String(u.user || '').startsWith('mysql.'));
       const act = document.createElement('td');
       if (prot) {
-        act.append(h('span', 'badge mut', t('sys')));
+        act.append(h('span', 'badge mut', t('sys'), { 'data-tip': t('tip_sys_u') }));
       } else {
         const nextAct = u.account_locked ? 'unlock' : 'lock';
         const wrap = h('div', 'adm-row');
@@ -509,8 +538,8 @@
       }
       tr.append(
         h('td', 'adm-mono', u.user + '@' + u.host), h('td', 'adm-mono', u.plugin || '-'),
-        tdBadge(u.account_locked ? 'amb' : 'grn', u.account_locked ? t('blocked') : t('active')),
-        h('td', 'adm-mono', u.ssl_type || 'ANY'), act
+        tdBadge(u.account_locked ? 'amb' : 'grn', u.account_locked ? t('blocked') : t('active'), u.account_locked ? 'Account login is locked' : 'Account is active and permitted to authenticate'),
+        h('td', 'adm-mono', u.ssl_type || 'ANY', { 'data-tip': u.ssl_type ? 'Required TLS policy: ' + u.ssl_type : 'No account-level TLS restriction (server TLS may still apply)' }), act
       );
       return tr;
     });
@@ -593,7 +622,7 @@
           if (inp) inp.focus();
         }, t('tip_tune')));
       }
-      tr.append(h('td', 'adm-mono', v.name), h('td', 'adm-sql', v.value, { title: v.value }), act);
+      tr.append(h('td', 'adm-mono', v.name), h('td', 'adm-sql', v.value, v.value ? { 'data-tip': String(v.value) } : null), act);
       return tr;
     });
   }
