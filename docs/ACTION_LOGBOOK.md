@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-194 -- Strip Inline HTML Event Attributes from `/api/ops/proxies/*/raw` for Zero Sandboxed Console Errors (`#716`)
+- **Timestamp / Issue / Branch**: `2026-12-01T17:04Z` | Issue `#716` | `fix/issue-716-strip-proxy-inline-events`
+- **Request**: Eliminate the 2 remaining Chrome `Blocked script execution` console errors logged inside `<iframe id="ops-raw-frame" sandbox="">` during live E2E re-verification of HAProxy stats HTML.
+- **Changes**: Added `opsInlineEventRe` stripping quoted `on*="..."` / `on*='...'` attributes in `handleOpsProxyRaw` (`pkg/webui/ops_access_proxy.go`), extended `TestOpsHardeningProxyOwnershipScriptsAndNoRootpass` (`pkg/webui/ops_test.go`), and recorded `RCA-149` (`docs/RCA_REGISTER.md`).
+- **Result**: `go vet ./...`, `go test -count=1 ./...` (`12/12` PASS), `python -m unittest discover -s tests -v` (`105` OK, `6` skipped), `/ponytail-review` PASS (`@verifier-3`), diff `< 15,000` B.
+
 ### ACT-193 -- Harden Web UI Proxy/CSRF/Secret Hygiene & Fix Live Chrome E2E Defects (`#712`, `#714`)
 - **Timestamp / Issue / Branch**: `2026-12-01T16:51Z` | Issues `#712`, `#714` | `fix/issue-712-e2e-webui-hardening`, `docs/issue-714-e2e-webui-hardening-registers`
 - **Request**: Remediate all 7 security and browser UI findings discovered during the live interactive Chrome E2E and negative-path security API campaign (`opsPasswordHint` literal password leak, `/haproxy-stats` Origin guard, `/favicon.ico` 404, proxy ownership allowlist + `/raw` `<script>` stripping, Chrome `/v` RegExp `pattern` SyntaxError, `#adm-confirm` vertical height stretch, empty `role=` badge, and `#adm-refresh` busy state).

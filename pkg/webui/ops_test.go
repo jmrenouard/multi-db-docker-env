@@ -524,7 +524,7 @@ func TestOpsHardeningProxyOwnershipScriptsAndNoRootpass(t *testing.T) {
 		if strings.Contains(rawURL, ";csv") {
 			return "# pxname,svname,status,\nmysql_rw,FRONTEND,OPEN,\n", nil
 		}
-		return "<html><script type=\"text/javascript\">\nalert(1)\n</script>OK<SCRIPT>x()</SCRIPT></html>", nil
+		return "<html><script type=\"text/javascript\">\nalert(1)\n</script><input type=\"checkbox\" onclick=\"selectAll()\" ONLOAD='x()'>OK<SCRIPT>x()</SCRIPT></html>", nil
 	}
 	h := newOpsTestServer(t, opsPSRunner(psOut)).Handler()
 	if r := opsDoReq(t, h, http.MethodGet, "/api/ops/access", nil); r.Code != 200 || strings.Contains(strings.ToLower(r.Body.String()), "rootpass") {
@@ -538,7 +538,7 @@ func TestOpsHardeningProxyOwnershipScriptsAndNoRootpass(t *testing.T) {
 			t.Fatalf("%s: want 404 got %d", ctr, r.Code)
 		}
 	}
-	if r := opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/haproxy_innodb/raw", nil); r.Code != 200 || r.Body.String() != "<html>OK</html>" {
-		t.Fatalf("script strip: %d %q", r.Code, r.Body.String())
+	if r := opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/haproxy_innodb/raw", nil); r.Code != 200 || r.Body.String() != "<html><input type=\"checkbox\">OK</html>" {
+		t.Fatalf("script/event strip: %d %q", r.Code, r.Body.String())
 	}
 }
