@@ -1,0 +1,202 @@
+{{define "admin_panel"}}
+<!-- MySQL Group Replication administration panel (Archetype #5 Cyber-Bento) -->
+<div class="adm-root" id="adm-root">
+  <header class="adm-head">
+    <div class="adm-row">
+      <h2 class="adm-title" data-ai18n="title">Group Replication Administration</h2>
+      <span class="badge cyan adm-mono" id="adm-env-badge">{{.Env}}</span>
+    </div>
+    <div class="adm-row">
+      <nav class="adm-tabs" role="tablist" aria-label="GR Admin">
+        <button type="button" class="adm-tab is-active" role="tab" aria-selected="true" data-adm-tab="gr" data-ai18n="t_gr" data-tip="Cluster telemetry, primary failover, and mode switch">GR Cluster</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-adm-tab="proc" data-ai18n="t_proc" data-tip="Inspect threads per node and kill queries or sessions">Processlist</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-adm-tab="schemas" data-ai18n="t_sch" data-tip="Browse databases, table sizes, and create or drop schemas">Schemas</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-adm-tab="users" data-ai18n="t_usr" data-tip="Manage MySQL accounts, roles, and account locks">Users</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-adm-tab="vars" data-ai18n="t_var" data-tip="Search global variables and live-tune GR parameters">Variables</button>
+      </nav>
+      <button type="button" class="btn sm" id="adm-refresh" data-ai18n="refresh" data-tip="Reload active tab">Refresh</button>
+    </div>
+  </header>
+  <p class="help-desc adm-help" data-ai18n="h_root">Manage Group Replication topology, failover, sessions, schemas, accounts, and safe SET GLOBAL tuning.</p>
+
+  <div class="banner err" id="adm-err" hidden role="alert"></div>
+
+  <!-- Shared inline confirmation bar with quorum-loss force guard -->
+  <div class="adm-confirm card" id="adm-confirm" hidden role="dialog" aria-live="polite">
+    <div class="adm-cfm-body">
+      <strong class="adm-cfm-title" id="adm-cfm-title"></strong>
+      <p class="adm-cfm-msg" id="adm-cfm-msg"></p>
+      <label class="adm-quorum" id="adm-cfm-quorum" hidden>
+        <input type="checkbox" id="adm-cfm-force"><span id="adm-cfm-qtxt"></span>
+      </label>
+    </div>
+    <div class="adm-row">
+      <button type="button" class="btn sm" id="adm-cfm-cancel" data-ai18n="cancel">Cancel</button>
+      <button type="button" class="btn sm adm-danger" id="adm-cfm-ok" data-ai18n="confirm">Confirm</button>
+    </div>
+  </div>
+
+  <!-- Tab 1: GR Cluster & Failover -->
+  <section class="adm-pane" data-adm-pane="gr">
+    <p class="help-desc adm-help" data-ai18n="h_gr">Monitor GR queues, verify HAProxy primary alignment, promote a secondary, switch Single/Multi-Primary mode, or start/stop GR.</p>
+    <div class="adm-bento">
+      <div class="card">
+        <div class="adm-kicker" data-ai18n="gr_cfg">GR Configuration</div>
+        <div class="adm-pills" id="adm-gr-pills"></div>
+        <div class="adm-warn" id="adm-gr-warn" hidden></div>
+      </div>
+      <div class="card">
+        <div class="adm-kicker" data-ai18n="gr_mode">Mode &amp; Failover</div>
+        <div class="adm-row" id="adm-gr-mode"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="adm-chead">
+        <h3 class="adm-sub" data-ai18n="gr_members">Group Replication Members</h3>
+        <span class="badge mut adm-num" id="adm-gr-cnt">0</span>
+      </div>
+      <div class="tbox">
+        <table class="tbl">
+          <thead><tr>
+            <th data-ai18n="c_node">Node</th><th>UUID</th><th data-ai18n="c_role">Role</th>
+            <th data-ai18n="c_state">State</th><th>RO</th><th class="num">Cert. Q</th>
+            <th class="num">Checked</th><th class="num" data-ai18n="c_conf">Conflicts</th>
+            <th class="num">Applier Q</th><th>Actions</th>
+          </tr></thead>
+          <tbody id="adm-gr-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 2: Processlist & Sessions -->
+  <section class="adm-pane" data-adm-pane="proc" hidden>
+    <p class="help-desc adm-help" data-ai18n="h_proc">View active MySQL threads on any node and cancel a query or terminate a connection.</p>
+    <div class="card">
+      <div class="adm-bar">
+        <label class="adm-lbl"><span data-ai18n="node">Node</span><select class="sel adm-nsel" id="adm-proc-node" data-tip="Target MySQL node"></select></label>
+        <span class="badge mut adm-num" id="adm-proc-cnt">0</span>
+      </div>
+      <div class="tbox">
+        <table class="tbl">
+          <thead><tr>
+            <th class="num">ID</th><th data-ai18n="c_user">User</th><th data-ai18n="c_host">Host</th>
+            <th>DB</th><th>Cmd</th><th class="num" data-ai18n="c_time">Time</th>
+            <th data-ai18n="c_state">State</th><th>Info</th><th>Actions</th>
+          </tr></thead>
+          <tbody id="adm-proc-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 3: Schemas & Tables -->
+  <section class="adm-pane" data-adm-pane="schemas" hidden>
+    <p class="help-desc adm-help" data-ai18n="h_sch">Inspect databases and table sizes per node; create or drop user schemas on the primary (system DBs locked).</p>
+    <div class="card adm-bar-card">
+      <div class="adm-bar">
+        <label class="adm-lbl"><span data-ai18n="node">Node</span><select class="sel adm-nsel" id="adm-sch-node" data-tip="Target node for schema inspection"></select></label>
+        <form class="adm-row" id="adm-sch-form">
+          <input class="inp" id="adm-sch-name" pattern="[A-Za-z0-9_]{1,64}" required placeholder="e.g. app_db" data-ai18n-ph="ph_db" data-tip="Schema identifier [A-Za-z0-9_]">
+          <button type="submit" class="btn sm pri" data-ai18n="create_db" data-tip="Create database on GR primary">Create DB</button>
+        </form>
+      </div>
+    </div>
+    <div class="adm-split">
+      <div class="card">
+        <div class="adm-chead"><h3 class="adm-sub" data-ai18n="dbs">Databases</h3><span class="badge mut adm-num" id="adm-sch-cnt">0</span></div>
+        <div class="tbox">
+          <table class="tbl">
+            <thead><tr>
+              <th data-ai18n="c_sch">Schema</th><th class="num">Tables</th>
+              <th class="num">Data MB</th><th class="num">Idx MB</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="adm-sch-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="adm-chead"><h3 class="adm-sub" id="adm-tbl-title">Tables</h3><span class="badge mut adm-num" id="adm-tbl-cnt">0</span></div>
+        <div class="tbox">
+          <table class="tbl">
+            <thead><tr>
+              <th>Table</th><th data-ai18n="c_eng">Engine</th><th class="num" data-ai18n="c_rows">Rows</th>
+              <th class="num">Data MB</th><th class="num">Idx MB</th>
+            </tr></thead>
+            <tbody id="adm-tbl-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 4: Users & Privileges -->
+  <section class="adm-pane" data-adm-pane="users" hidden>
+    <p class="help-desc adm-help" data-ai18n="h_usr">Audit MySQL accounts, create scoped readonly/readwrite/admin users, and lock or drop non-system accounts.</p>
+    <div class="adm-split adm-wide">
+      <div class="card">
+        <div class="adm-chead">
+          <div class="adm-row"><h3 class="adm-sub" data-ai18n="accts">MySQL Accounts</h3><span class="badge mut adm-num" id="adm-usr-cnt">0</span></div>
+          <label class="adm-lbl"><span data-ai18n="node">Node</span><select class="sel adm-nsel" id="adm-usr-node" data-tip="Target node for account listing"></select></label>
+        </div>
+        <div class="tbox">
+          <table class="tbl">
+            <thead><tr>
+              <th data-ai18n="c_acct">Account</th><th>Plugin</th><th data-ai18n="c_state">State</th><th>TLS</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="adm-usr-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="adm-kicker" data-ai18n="create_usr">Create User</div>
+        <form class="adm-stack" id="adm-usr-form">
+          <label class="adm-fld"><span data-ai18n="c_user">User</span><input class="inp" id="adm-u-name" required pattern="[A-Za-z0-9_.-]{1,32}" autocomplete="off"></label>
+          <label class="adm-fld"><span data-ai18n="c_host">Host</span><input class="inp" id="adm-u-host" value="%" required></label>
+          <label class="adm-fld"><span data-ai18n="pass">Password</span><input class="inp" id="adm-u-pass" type="password" required minlength="4" autocomplete="new-password"></label>
+          <label class="adm-fld"><span data-ai18n="c_role">Role</span>
+            <select class="sel" id="adm-u-role"><option value="readonly">readonly</option><option value="readwrite">readwrite</option><option value="admin">admin</option></select>
+          </label>
+          <label class="adm-fld"><span data-ai18n="c_sch">Schema</span><input class="inp" id="adm-u-sch" value="*" list="adm-sch-dl" required></label>
+          <datalist id="adm-sch-dl"></datalist>
+          <button type="submit" class="btn pri" data-ai18n="create_usr" data-tip="Create account and grant role on primary">Create User</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 5: Variables & Live Tuning -->
+  <section class="adm-pane" data-adm-pane="vars" hidden>
+    <p class="help-desc adm-help" data-ai18n="h_var">Filter global variables by prefix and apply validated SET GLOBAL changes to allowlisted GR parameters.</p>
+    <div class="adm-split adm-wide">
+      <div class="card">
+        <div class="adm-bar">
+          <label class="adm-lbl"><span data-ai18n="node">Node</span><select class="sel adm-nsel" id="adm-var-node" data-tip="Target node for variables and SET GLOBAL"></select></label>
+          <select class="sel" id="adm-var-pre" aria-label="Prefix" data-tip="Filter variables by prefix">
+            <option value="group_replication">group_replication</option><option value="innodb">innodb</option>
+            <option value="gtid">gtid</option><option value="max_">max_</option><option value="read_only">read_only</option>
+            <option value="all">all</option>
+          </select>
+          <input class="inp adm-search" id="adm-var-q" type="search" placeholder="Filter variable..." data-ai18n-ph="ph_flt">
+          <span class="badge mut adm-num" id="adm-var-cnt">0</span>
+        </div>
+        <div class="tbox">
+          <table class="tbl">
+            <thead><tr><th>Variable</th><th data-ai18n="c_val">Value</th><th>Actions</th></tr></thead>
+            <tbody id="adm-var-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="adm-kicker" data-ai18n="live_tune">Live Tuning (SET GLOBAL)</div>
+        <form class="adm-stack" id="adm-tune-form">
+          <label class="adm-fld"><span>Variable</span><select class="sel" id="adm-tune-name"></select></label>
+          <label class="adm-fld"><span data-ai18n="c_val">Value</span><div id="adm-tune-wrap"></div></label>
+          <div class="adm-hint" id="adm-tune-hint"></div>
+          <button type="submit" class="btn pri" data-ai18n="apply" data-tip="Apply allowlisted SET GLOBAL on selected node">Apply SET GLOBAL</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</div>
+{{end}}
