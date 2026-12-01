@@ -170,11 +170,12 @@ type topoSpec struct {
 }
 
 var (
-	allTopos    = []string{"mariadb", "innodb", "mongo", "mongo8", "patroni", "pgpool"}
+	allTopos    = []string{"mariadb", "innodb", "innodb97", "mongo", "mongo8", "patroni", "pgpool"}
 	mariadbSpec = topoSpec{"", "MariaDB", "ca-cert.pem", "server-cert.pem", "client-cert.pem", "", []string{"localhost", "mariadb", "galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03"}}
 	topoMap     = map[string]topoSpec{
 		"mariadb": mariadbSpec, "galera": mariadbSpec, "repli": mariadbSpec,
 		"innodb":  {"innodb", "MySQL-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql1", "mysql2", "mysql3", "mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"}},
+		"innodb97": {"innodb97", "MySQL97-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"}},
 		"mongo":   {"mongo", "MongoDB-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo_n1", "mongo_n2", "mongo_n3", "haproxy_mongo"}},
 		"mongo8":  {"certs/mongo8", "MongoDB8-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo8_n1", "mongo8_n2", "mongo8_n3"}},
 		"patroni": {"patroni", "Patroni-Cluster", "ca-cert.pem", "server.crt", "", "", []string{"localhost", "etcd1", "etcd2", "etcd3", "node1", "node2", "node3", "haproxy", "pgbouncer"}},

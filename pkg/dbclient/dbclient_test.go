@@ -35,6 +35,8 @@ func TestMySQLVerifier_VerifyCluster(t *testing.T) {
 		{"repli_unhealthy", "repli", "Slave_IO_Running: No\n", StatusUnhealthy, 2},
 		{"innodb_healthy", "innodb", "ONLINE 3\n", StatusHealthy, 3},
 		{"innodb_degraded", "innodb", "ONLINE 1\n", StatusDegraded, 3},
+		{"innodb97_healthy", "innodb97", "ONLINE 3\n", StatusHealthy, 3},
+		{"innodb97_degraded", "innodb97", "ONLINE 1\n", StatusDegraded, 3},
 		{"standalone_ok", "standalone", "1\n", StatusHealthy, 1},
 	}
 	for _, tc := range cases {
@@ -101,7 +103,7 @@ func TestTCPPing(t *testing.T) {
 
 func TestNewVerifier_Factory(t *testing.T) {
 	for _, vt := range []string{
-		"galera", "repli", "mysql", "mariadb", "innodb", "standalone",
+		"galera", "repli", "mysql", "mariadb", "innodb", "innodb97", "standalone",
 		"patroni", "pgpool", "postgres", "postgresql",
 		"pg17-baseline", "pg-streaming", "pg-logical", "pg-birep", "pg18-streaming", "pg18-logical", "pg18-birep", "pgedge", "bucardo", "citus", "cockroach", "yugabyte", "yt-cluster",
 	} {

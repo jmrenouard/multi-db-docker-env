@@ -10,7 +10,7 @@ import (
 
 func TestCatalog_EntriesAndEOL(t *testing.T) {
 	c := DefaultCatalog()
-	if len(c.All()) != 36 || len(NewCatalog(false).All()) != 36 {
+	if len(c.All()) != 37 || len(NewCatalog(false).All()) != 37 {
 		t.Fatalf("counts: %d", len(c.All()))
 	}
 	if yt, ok := c.Lookup("yt-cluster"); !ok || yt.DefaultPort != 5491 {
@@ -19,7 +19,7 @@ func TestCatalog_EntriesAndEOL(t *testing.T) {
 	if pb, ok := c.Lookup("pg17-baseline"); !ok || pb.Container != "pg17_standalone" || pb.DefaultPort != 15431 || pb.ComposeFiles[0] != "docker-compose-pg17-baseline.yml" {
 		t.Fatalf("pg17-baseline: %v %+v", ok, pb)
 	}
-	if len(c.Filter(CategoryStandalone, "", true, false)) != 11 || len(c.Filter(CategoryCluster, "", true, false)) != 20 || len(c.Filter("", "", false, true)) != 5 {
+	if len(c.Filter(CategoryStandalone, "", true, false)) != 11 || len(c.Filter(CategoryCluster, "", true, false)) != 21 || len(c.Filter("", "", false, true)) != 5 {
 		t.Fatal("counts mismatch")
 	}
 	for _, id := range strings.Fields("mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15") {
@@ -27,7 +27,7 @@ func TestCatalog_EntriesAndEOL(t *testing.T) {
 			t.Fatalf("standalone %s", id)
 		}
 	}
-	for _, id := range strings.Fields("galera repli innodb patroni pgpool mongo mongo8 pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pgedge bucardo citus cockroach yugabyte yt-cluster") {
+	for _, id := range strings.Fields("galera repli innodb innodb97 patroni pgpool mongo mongo8 pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pgedge bucardo citus cockroach yugabyte yt-cluster") {
 		if e, ok := c.Lookup(id); !ok || len(e.ComposeFiles) == 0 || e.Container == "" || e.DefaultPort <= 0 {
 			t.Fatalf("cluster %s", id)
 		}
@@ -62,7 +62,7 @@ func TestDefaultCatalog_FilterLookupRender(t *testing.T) {
 		want     int
 	}{
 		{"", "postgresql", true, false, 17}, {CategoryStandalone, "pg", true, false, 4},
-		{CategoryCluster, "mongo", true, false, 2}, {"", "mysql", true, true, 6}, {"", "", false, false, 0},
+		{CategoryCluster, "mongo", true, false, 2}, {"", "mysql", true, true, 7}, {"", "", false, false, 0},
 	} {
 		if got := len(c.Filter(tc.cat, tc.eng, tc.act, tc.eol)); got != tc.want {
 			t.Fatalf("%+v got %d", tc, got)
@@ -87,6 +87,12 @@ func TestDefaultCatalog_FilterLookupRender(t *testing.T) {
 	m8.SetupArgs[0], m8.SetupEnv[0] = "x", "y"
 	if m8Again, _ := c.Lookup("mongo8"); !slices.Equal(m8Again.SetupArgs, wantArgs) || !slices.Equal(m8Again.SetupEnv, wantEnv) {
 		t.Fatal("mongo8 setup mutated")
+	}
+	i97, ok := c.Lookup("innodb97")
+	wantI97Args := []string{"mysql97_node1", "mysql97_node2", "mysql97_node3"}
+	wantI97Env := []string{"INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3", "INNODB_PRIMARY=mysql97_node1"}
+	if !ok || i97.Version != "9.7" || i97.DefaultPort != 6946 || !slices.Equal(i97.SetupArgs, wantI97Args) || !slices.Equal(i97.SetupEnv, wantI97Env) {
+		t.Fatalf("innodb97 setup: %+v", i97)
 	}
 	for _, id := range strings.Fields("pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pgedge bucardo yt-cluster") {
 		if e, ok := c.Lookup(id); !ok || e.DefaultDB != "labdb" {

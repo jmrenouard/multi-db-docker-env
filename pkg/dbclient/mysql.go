@@ -14,7 +14,7 @@ func NewMySQLVerifier(cfg Config) *MySQLVerifier {
 	if cfg.Port <= 0 { cfg.Port = 3306 }
 	if cfg.ExpectedNodes <= 0 {
 		switch strings.ToLower(cfg.ClusterType) {
-		case "galera", "innodb": cfg.ExpectedNodes = 3
+		case "galera", "innodb", "innodb97": cfg.ExpectedNodes = 3
 		case "repli": cfg.ExpectedNodes = 2
 		default: cfg.ExpectedNodes = 1
 		}
@@ -116,7 +116,7 @@ func (m *MySQLVerifier) VerifyCluster(ctx context.Context) (*ClusterHealth, erro
 	switch strings.ToLower(m.cfg.ClusterType) {
 	case "galera": err = m.verifyGalera(ctx, h)
 	case "repli": err = m.verifyRepli(ctx, h)
-	case "innodb": err = m.verifyInnoDB(ctx, h)
+	case "innodb", "innodb97": err = m.verifyInnoDB(ctx, h)
 	default:
 		out, qErr := m.execQuery(ctx, "SELECT 1;")
 		if qErr != nil || strings.TrimSpace(out) != "1" { return h, fmt.Errorf("standalone check failed: %w", qErr) }
