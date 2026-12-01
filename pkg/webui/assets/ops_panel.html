@@ -1,0 +1,194 @@
+{{define "ops_panel"}}
+<!-- Operations & Proxies panel: Backup/Restore, Client Access, Proxies Inspector -->
+<div class="ops-root" id="ops-root">
+  <header class="card">
+    <div class="ops-between">
+      <div>
+        <span class="ops-kicker">OPERATIONS // INFRASTRUCTURE</span>
+        <h2 class="ops-title">Ops &amp; Proxies</h2>
+      </div>
+      <div class="ops-group">
+        <span class="badge mut ops-num" id="ops-summary-pill" data-tip="Detected backups and running proxies">Ready</span>
+        <button type="button" class="btn sm" id="ops-btn-refresh" data-tip="Refresh active Ops tab">Refresh</button>
+      </div>
+    </div>
+    <p class="help-desc">Manage logical backups and restores, copy proxy or pod client commands, and inspect live HAProxy, Traefik, and PgPool-II telemetry.</p>
+    <nav class="ops-tabs" role="tablist" aria-label="Operations sub-tabs">
+      <button type="button" class="ops-tab active" role="tab" aria-selected="true" data-ops-tab="backups" data-tip="Create, restore, or delete logical database backups">Backup &amp; Restore</button>
+      <button type="button" class="ops-tab" role="tab" aria-selected="false" data-ops-tab="access" data-tip="Copy CLI, DSN, and docker exec commands for proxies and pods">Client Access</button>
+      <button type="button" class="ops-tab" role="tab" aria-selected="false" data-ops-tab="proxies" data-tip="Inspect live HAProxy, Traefik, and PgPool-II telemetry">Proxies Inspector</button>
+    </nav>
+  </header>
+
+  <div class="banner err" id="ops-error-banner" hidden></div>
+
+  <!-- Sub-tab 1: Backup & Restore -->
+  <section class="ops-pane" id="ops-pane-backups" data-ops-pane="backups" role="tabpanel">
+    <div class="card">
+      <h3 class="ops-sec-title">Logical Backup &amp; Restore</h3>
+      <p class="help-desc">Streams native dumps (<code>mysqldump</code>, <code>pg_dump</code>, <code>mongodump</code>, <code>ysql_dump</code>) into <code>./backups/</code> safely. Restoring overwrites target objects on the selected primary.</p>
+      <div class="ops-toolbar">
+        <label class="ops-field">
+          <span class="ops-label">Environment</span>
+          <select id="ops-bk-env" class="sel" data-tip="Running environment to back up"></select>
+        </label>
+        <label class="ops-field ops-grow">
+          <span class="ops-label">Database (optional)</span>
+          <input id="ops-bk-db" class="inp" type="text" placeholder="All databases (or one DB)" autocomplete="off" data-tip="Blank for full dump or enter one database name">
+        </label>
+        <button type="button" id="ops-bk-create" class="btn pri" data-tip="Start async logical backup into ./backups/">Create Backup</button>
+      </div>
+    </div>
+
+    <div class="card ops-accent" id="ops-job-banner" hidden>
+      <div class="ops-between">
+        <div class="ops-group">
+          <span class="badge cyan" id="ops-job-status">RUNNING</span>
+          <strong id="ops-job-title">Backup job</strong>
+          <span class="ops-mono ops-num" id="ops-job-exit"></span>
+        </div>
+        <button type="button" class="btn sm" id="ops-job-close" data-tip="Hide job console">Dismiss</button>
+      </div>
+      <pre class="ops-console" id="ops-job-log"></pre>
+    </div>
+
+    <div class="card ops-confirm" id="ops-confirm-box" hidden role="alertdialog" aria-labelledby="ops-confirm-title">
+      <div class="ops-between ops-end">
+        <div>
+          <span class="ops-kicker ops-warn" id="ops-confirm-kicker">CONFIRMATION REQUIRED</span>
+          <h4 class="ops-confirm-title" id="ops-confirm-title">Confirm Action</h4>
+          <p class="ops-confirm-msg" id="ops-confirm-msg"></p>
+        </div>
+        <div class="ops-group ops-end">
+          <label class="ops-field" id="ops-confirm-env-wrap" hidden>
+            <span class="ops-label">Target Environment</span>
+            <select id="ops-confirm-env" class="sel" data-tip="Running environment receiving the restore"></select>
+          </label>
+          <label class="ops-field" id="ops-confirm-db-wrap" hidden>
+            <span class="ops-label">Target DB (optional)</span>
+            <input id="ops-confirm-db" class="inp" type="text" placeholder="Default" autocomplete="off" data-tip="Optional database override">
+          </label>
+          <button type="button" class="btn sm" id="ops-confirm-cancel" data-tip="Cancel operation">Cancel</button>
+          <button type="button" class="btn sm ops-danger" id="ops-confirm-ok" data-tip="Execute confirmed action">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ops-group">
+        <h3 class="ops-sec-title">Backups Inventory</h3>
+        <span class="badge mut ops-num" id="ops-bk-count">0 files</span>
+        <span class="ops-mono ops-num" id="ops-bk-total">0 B</span>
+      </div>
+      <div class="tbox" id="ops-bk-table-wrap">
+        <table class="tbl ops-tbl">
+          <thead>
+            <tr><th>Filename</th><th>Env</th><th>Engine</th><th class="ops-ar">Size</th><th>Timestamp</th><th class="ops-ar">Actions</th></tr>
+          </thead>
+          <tbody id="ops-bk-tbody"></tbody>
+        </table>
+      </div>
+      <div class="ops-empty" id="ops-bk-empty" hidden>No backups in <code>./backups/</code>. Select a running environment and click <strong>Create Backup</strong>.</div>
+    </div>
+
+    <div class="card" id="ops-jobs-card" hidden>
+      <div class="ops-group">
+        <h3 class="ops-sec-title">Recent Jobs</h3>
+        <span class="badge mut ops-num" id="ops-jobs-count">0</span>
+      </div>
+      <div class="tbox">
+        <table class="tbl ops-tbl">
+          <thead>
+            <tr><th>Job</th><th>Kind</th><th>Env</th><th>File</th><th>Status</th><th class="ops-ar">Exit</th><th class="ops-ar">Logs</th></tr>
+          </thead>
+          <tbody id="ops-jobs-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sub-tab 2: Standard Client Access (Proxy & Pods) -->
+  <section class="ops-pane" id="ops-pane-access" data-ops-pane="access" role="tabpanel" hidden>
+    <div class="card">
+      <h3 class="ops-sec-title">Standard Client Access — Proxy &amp; Pods</h3>
+      <p class="help-desc">Connect via proxies for RW/RO routing or directly to pods for node checks. Commands use <code>$DB_ROOT_PASSWORD</code> from <code>.env</code>, show TLS CA paths, and include WSL2 <code>docker exec</code> fallbacks.</p>
+      <div class="ops-toolbar">
+        <label class="ops-field ops-grow">
+          <span class="ops-label">Catalog Solution (32 Environments)</span>
+          <select id="ops-acc-env" class="sel" data-tip="Choose any catalog solution for client commands"></select>
+        </label>
+        <div class="ops-group">
+          <span class="badge mut" id="ops-acc-state">Checking</span>
+          <span class="badge cyan" id="ops-acc-meta" hidden></span>
+          <button type="button" class="btn sm" id="ops-acc-reload" data-tip="Re-probe live ports and containers">Reload</button>
+        </div>
+      </div>
+      <div class="ops-hint" id="ops-acc-hint" hidden></div>
+    </div>
+
+    <div class="card">
+      <div class="ops-between">
+        <div class="ops-group">
+          <h3 class="ops-sec-title">Proxy Endpoints</h3>
+          <span class="badge cyan ops-num" id="ops-acc-proxy-count">0</span>
+        </div>
+        <span class="ops-mono">HAProxy RW/RO · Traefik · PgPool-II</span>
+      </div>
+      <div class="ops-ep-grid" id="ops-acc-proxies"></div>
+      <div class="ops-empty" id="ops-acc-proxies-empty" hidden>No proxy endpoints configured for this solution.</div>
+    </div>
+
+    <div class="card">
+      <div class="ops-between">
+        <div class="ops-group">
+          <h3 class="ops-sec-title">Per-Pod / Node Endpoints</h3>
+          <span class="badge grn ops-num" id="ops-acc-pod-count">0</span>
+        </div>
+        <span class="ops-mono">Direct ports · docker exec · SQL jump</span>
+      </div>
+      <div class="ops-ep-grid" id="ops-acc-pods"></div>
+      <div class="ops-empty" id="ops-acc-pods-empty" hidden>No pod endpoints discovered for this solution.</div>
+    </div>
+  </section>
+
+  <!-- Sub-tab 3: All-Proxies Inspector -->
+  <section class="ops-pane" id="ops-pane-proxies" data-ops-pane="proxies" role="tabpanel" hidden>
+    <div class="card">
+      <h3 class="ops-sec-title">All-Proxies Live Inspector</h3>
+      <p class="help-desc">Monitors frontends, backends, routers, and pool nodes across HAProxy, Traefik, and PgPool-II. Native stats open via <code>/api/ops/proxies/&lt;ctr&gt;/raw</code> for WSL2 reliability.</p>
+      <div class="ops-toolbar ops-between">
+        <div class="ops-kpi-row">
+          <span><strong>Proxies:</strong> <span class="ops-num" id="ops-prx-count">0</span></span>
+          <span><strong>Updated:</strong> <span class="ops-num" id="ops-prx-updated">--:--:--</span></span>
+        </div>
+        <div class="ops-group">
+          <label class="ops-toggle" data-tip="Auto-refresh proxies every 5 seconds">
+            <input type="checkbox" id="ops-prx-auto" checked>
+            <span>Auto-refresh (5s)</span>
+          </label>
+          <button type="button" class="btn sm pri" id="ops-prx-refresh" data-tip="Refresh all running proxies now">Refresh Proxies</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card ops-accent" id="ops-raw-drawer" hidden>
+      <div class="ops-between">
+        <div class="ops-group">
+          <span class="badge cyan">NATIVE STATS</span>
+          <strong id="ops-raw-title">Proxy Preview</strong>
+        </div>
+        <div class="ops-group">
+          <a class="btn sm" id="ops-raw-ext" href="#" target="_blank" rel="noopener" data-tip="Open native stats in a new tab">Open New Tab</a>
+          <button type="button" class="btn sm" id="ops-raw-reload" data-tip="Reload inline preview">Reload</button>
+          <button type="button" class="btn sm" id="ops-raw-close" data-tip="Close inline preview">Close</button>
+        </div>
+      </div>
+      <iframe id="ops-raw-frame" class="ops-raw-frame" sandbox="" title="Native Proxy Stats Preview"></iframe>
+      <pre id="ops-raw-pre" class="ops-console" hidden></pre>
+    </div>
+
+    <div class="ops-proxy-list" id="ops-prx-list"></div>
+    <div class="card ops-empty" id="ops-prx-empty" hidden>No running proxy containers (<code>haproxy*</code>, <code>traefik*</code>, <code>pgpool*</code>) detected.</div>
+  </section>
+</div>
+{{end}}
