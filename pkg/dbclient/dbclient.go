@@ -47,7 +47,7 @@ func NewVerifier(clusterType string, cfg Config) (Verifier, error) {
 		cfg.ClusterType = lower
 	}
 	switch lower {
-	case "galera", "repli", "mysql", "mariadb", "innodb", "standalone":
+	case "galera", "repli", "mysql", "mariadb", "innodb", "innodb97", "standalone":
 		return NewMySQLVerifier(cfg), nil
 	case "patroni", "pgpool", "postgres", "postgresql", "pg17-baseline", "pg-streaming", "pg-logical", "pg-birep", "pg18-streaming", "pg18-logical", "pg18-birep", "pgedge", "bucardo", "citus", "cockroach", "yugabyte", "yt-cluster":
 		return NewPostgresVerifier(cfg), nil

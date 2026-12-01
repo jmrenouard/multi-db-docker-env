@@ -46,6 +46,7 @@ var (
 	stdYML  = []string{"docker-compose.yml"}
 	mCerts  = []string{"ssl/ca-cert.pem", "ssl/server-cert.pem", "ssl/client-cert.pem"}
 	iCerts  = []string{"ssl/innodb/ca-cert.pem", "ssl/innodb/server-cert.pem"}
+	i97Cert = []string{"ssl/innodb97/ca-cert.pem", "ssl/innodb97/server-cert.pem"}
 	paCerts = []string{"certs_patroni/ca.crt", "certs_patroni/postgresql-server.crt"}
 	ppCerts = []string{"ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt"}
 	mgCerts = []string{"ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem"}
@@ -112,6 +113,7 @@ var baseEnvs = []Environment{
 	cEnv("galera", "mariadb", "11.8", "", "galera_01", "", "MariaDB 3-node Galera cluster + HAProxy", 3306, mCerts),
 	cEnv("repli", "mariadb", "11.8", "", "mariadb_02", "setup_repli.sh", "MariaDB 3-node GTID replication", 3406, mCerts),
 	cEnv("innodb", "mysql", "8.4", "docker-compose-innodb-cluster.yml", "mysql_node1", "conf/innodb-cluster/setup_cluster.sh", "MySQL 8.4 InnoDB Cluster + HAProxy", 6446, iCerts),
+	withSetup(cEnv("innodb97", "mysql", "9.7", "docker-compose-innodb97-cluster.yml", "mysql97_node1", "conf/innodb-cluster/setup_cluster.sh", "MySQL 9.7 InnoDB Cluster + HAProxy", 6946, i97Cert), []string{"mysql97_node1", "mysql97_node2", "mysql97_node3"}, []string{"INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3", "INNODB_PRIMARY=mysql97_node1"}),
 	pgC("patroni", "17", "node1", "", "PG 17 Patroni HA + etcd + HAProxy", 5000, paCerts),
 	pgC("pgpool", "17", "pgpool", "pgpool/setup_replication.sh", "PG 17 HA + PgPool-II", 9999, ppCerts),
 	cEnv("mongo", "mongodb", "7.0", "docker-compose-mongo-rs.yml", "mongo1", "conf/mongo-rs/setup_rs.sh", "MongoDB 7 ReplicaSet + HAProxy", 27100, mgCerts),

@@ -103,8 +103,9 @@ func TestPKIEngine_SANDNSNames(t *testing.T) {
 	d := t.TempDir()
 	e := NewPKIEngine(d)
 	for topo, exp := range map[string][]string{
-		"mongo8": {"localhost", "mongo8_n1", "mongo8_n2", "mongo8_n3"},
-		"innodb": {"mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"},
+		"mongo8":   {"localhost", "mongo8_n1", "mongo8_n2", "mongo8_n3"},
+		"innodb":   {"mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"},
+		"innodb97": {"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"},
 		"pgpool": {"pg_node1", "pg_node2", "pg_node3", "haproxy_pgpool"},
 		"mongo":  {"mongo_n1", "mongo_n2", "mongo_n3", "haproxy_mongo"},
 		"galera": {"galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03"},
