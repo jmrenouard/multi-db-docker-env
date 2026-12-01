@@ -14,6 +14,8 @@
     availableEnvs: [],
     backups: [],
     jobs: [],
+    selectedEnv: '',
+    accessSeq: 0,
     activeJobId: '',
     jobTimer: null,
     confirm: null,
@@ -268,8 +270,158 @@
     } catch (err) { setError('Operation failed: ' + err.message); toast(err.message, 'err'); okBtn.disabled = false; }
   }
 
-  // Sub-tabs 2 (Client Access) and 3 (Proxies Inspector) hooks.
-  async function loadAccess() {}
+  // --- Sub-tab 2: Standard Client Access (Proxy & Pods) ---
+
+  async function copyText(text, label) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = el('textarea', { text });
+        ta.style.cssText = 'position:fixed;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      toast('Copied ' + label, 'ok');
+    } catch (err) { toast('Copy failed: ' + err.message, 'err'); }
+  }
+
+  // Jump directly to a node's SQL tab in Workbench (active GR env) or Solutions workspace.
+  function openNodeSQLTab(env, container, targetId) {
+    const apiMDB = mdb();
+    const st = apiMDB.status;
+    const tgt = targetId || container;
+    if (st && st.env === env && typeof apiMDB.openSqlTab === 'function') {
+      const list = Array.isArray(st.targets) ? st.targets : [];
+      const hit = list.find((t) => t.id === tgt || t.container === container);
+      apiMDB.openSqlTab(hit ? hit.id : tgt);
+      toast('Opened SQL tab for ' + (hit ? hit.id : tgt), 'info');
+      return;
+    }
+    if (typeof apiMDB.showView === 'function') apiMDB.showView('catalog');
+    window.dispatchEvent(new CustomEvent('mdb:open-sql', {
+      detail: { env, container, target: tgt },
+    }));
+    toast('Opening SQL console for ' + env + ' / ' + container, 'info');
+  }
+
+  function populateCatalogEnvs(selected) {
+    const sel = $('ops-acc-env');
+    if (!sel) return;
+    clear(sel);
+    const running = state.availableEnvs.filter((e) => e.running);
+    const stopped = state.availableEnvs.filter((e) => !e.running);
+    [['Running Environments', running], ['Catalog Solutions (Stopped)', stopped]].forEach(([lbl, items]) => {
+      if (!items.length) return;
+      const grp = el('optgroup', { label: lbl });
+      items.forEach((e) => grp.appendChild(el('option', { value: e.id, text: envLabel(e) })));
+      sel.appendChild(grp);
+    });
+    if (selected && state.availableEnvs.some((e) => e.id === selected)) sel.value = selected;
+    else if (running.length) sel.value = running[0].id;
+    else if (state.availableEnvs.length) sel.value = state.availableEnvs[0].id;
+  }
+
+  function buildCmdRow(label, cmd, tip) {
+    if (!cmd) return null;
+    return el('div', { class: 'ops-cmd-row' },
+      el('div', { class: 'ops-between' },
+        el('span', { class: 'ops-label', text: label }),
+        btn('Copy', '', tip, () => copyText(cmd, label))
+      ),
+      el('pre', { class: 'ops-cmd-code', text: cmd })
+    );
+  }
+
+  function findProxyWorkbenchTarget(env, ep) {
+    const st = mdb().status;
+    if (!st || st.env !== env || !Array.isArray(st.targets)) return '';
+    const role = String(ep.role || '').toUpperCase();
+    const guess = role === 'RW' ? 'haproxy_rw' : (role === 'RO' ? 'haproxy_ro' : '');
+    const hit = st.targets.find((t) => t.id === guess || (guess && t.id === ep.name));
+    return hit ? hit.id : '';
+  }
+
+  function renderEndpointCard(ep, env, isPod) {
+    const tags = [];
+    if (!isPod && ep.proxy_type) tags.push(badge(String(ep.proxy_type).toUpperCase(), badgeTone(ep.proxy_type)));
+    if (ep.role) tags.push(badge(ep.role, badgeTone(ep.role)));
+    if (ep.tls_required || ep.ca_cert) {
+      tags.push(badge('TLS', 'amb', ep.ca_cert ? 'CA cert: ' + ep.ca_cert : 'TLS enabled'));
+    }
+    if (isPod && ep.container) {
+      tags.push(btn('Open SQL Tab', 'pri', 'Open ' + ep.container + ' in the SQL query console', () => openNodeSQLTab(env, ep.container)));
+    } else if (!isPod) {
+      const wbTarget = findProxyWorkbenchTarget(env, ep);
+      if (wbTarget) tags.push(btn('Open SQL Tab', 'pri', 'Open ' + wbTarget + ' in Workbench', () => openNodeSQLTab(env, ep.container, wbTarget)));
+    }
+
+    const host = (ep.host || '127.0.0.1') + ':' + (ep.host_port || '-') + (ep.internal_port ? ' → :' + ep.internal_port : '');
+    const subParts = [host];
+    if (!isPod && ep.container) subParts.push(ep.container);
+    if (isPod && ep.service && ep.service !== ep.container) subParts.push('svc:' + ep.service);
+    if (ep.ca_cert) subParts.push('CA: ' + ep.ca_cert);
+
+    return el('article', { class: 'ops-ep-card' },
+      el('div', { class: 'ops-between' },
+        el('div', { class: 'ops-group' },
+          el('span', { class: 'ops-dot ' + (ep.running ? 'up' : 'down') }),
+          el('span', { class: 'ops-ep-name', text: isPod ? (ep.container || ep.service || 'Node') : (ep.name || ep.container || 'Proxy') })
+        ),
+        el('div', { class: 'ops-group' }, tags)
+      ),
+      el('div', { class: 'ops-mono', text: subParts.join(' · ') }),
+      buildCmdRow(isPod ? 'Direct Client CLI' : 'Standard Client CLI', ep.cli_cmd, 'Copy standard client CLI command'),
+      buildCmdRow('DSN / URI', ep.dsn_uri, 'Copy connection DSN or URI'),
+      buildCmdRow('docker exec (WSL2 Fallback)', ep.docker_exec_cmd, 'Copy docker exec fallback command')
+    );
+  }
+
+  async function loadAccess(envId) {
+    setError('');
+    const seq = ++state.accessSeq;
+    const target = envId !== undefined ? envId : state.selectedEnv;
+    const url = target ? '/api/ops/access?env=' + encodeURIComponent(target) : '/api/ops/access';
+    try {
+      const data = await api(url);
+      if (seq !== state.accessSeq) return;
+      if (Array.isArray(data.available_envs)) state.availableEnvs = data.available_envs;
+      state.selectedEnv = data.env || target || '';
+      populateCatalogEnvs(state.selectedEnv);
+
+      const stBadge = $('ops-acc-state');
+      stBadge.textContent = data.running ? 'RUNNING' : 'STOPPED (DEFAULTS)';
+      stBadge.className = 'badge ' + (data.running ? 'grn' : 'mut');
+
+      const metaText = [data.engine, data.version].filter(Boolean).join(' ');
+      $('ops-acc-meta').textContent = metaText;
+      $('ops-acc-meta').hidden = !metaText;
+
+      const hints = [data.password_hint, data.wsl_hint].filter(Boolean);
+      $('ops-acc-hint').textContent = hints.join(' — ');
+      $('ops-acc-hint').hidden = hints.length === 0;
+
+      const proxies = Array.isArray(data.proxy_endpoints) ? data.proxy_endpoints : [];
+      const proxyBox = $('ops-acc-proxies');
+      clear(proxyBox);
+      $('ops-acc-proxy-count').textContent = String(proxies.length);
+      $('ops-acc-proxies-empty').hidden = proxies.length > 0;
+      proxies.forEach((ep) => proxyBox.appendChild(renderEndpointCard(ep, data.env, false)));
+
+      const pods = Array.isArray(data.pod_endpoints) ? data.pod_endpoints : [];
+      const podBox = $('ops-acc-pods');
+      clear(podBox);
+      $('ops-acc-pod-count').textContent = String(pods.length);
+      $('ops-acc-pods-empty').hidden = pods.length > 0;
+      pods.forEach((pod) => podBox.appendChild(renderEndpointCard(pod, data.env, true)));
+    } catch (err) {
+      if (seq === state.accessSeq) setError('Failed to load client access: ' + err.message);
+    }
+  }
+
+  // Sub-tab 3 (Proxies Inspector) hooks (implemented in next commit).
   async function loadProxies() {}
   function syncProxyAutoRefresh() {}
 
@@ -299,6 +451,8 @@
   $('ops-job-close').addEventListener('click', () => { stopJobPoll(); $('ops-job-banner').hidden = true; });
   $('ops-confirm-cancel').addEventListener('click', closeConfirm);
   $('ops-confirm-ok').addEventListener('click', executeConfirm);
+  $('ops-acc-env').addEventListener('change', (e) => { state.selectedEnv = e.target.value; loadAccess(state.selectedEnv); });
+  $('ops-acc-reload').addEventListener('click', () => loadAccess(state.selectedEnv));
 
   function enterOps() { state.viewActive = true; syncProxyAutoRefresh(); refreshActive(); }
 
