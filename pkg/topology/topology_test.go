@@ -20,7 +20,7 @@ func withTempDir(t *testing.T) {
 
 func TestRegistry_Default(t *testing.T) {
 	r := DefaultRegistry()
-	expected := []string{"bucardo", "citus", "cockroach", "galera", "innodb", "mongo", "mongo8", "patroni", "pg-birep", "pg-logical", "pg-streaming", "pg17-baseline", "pg18-birep", "pg18-logical", "pg18-streaming", "pgedge", "pgpool", "repli", "standalone", "yt-cluster", "yugabyte"}
+	expected := []string{"bucardo", "citus", "cockroach", "galera", "innodb", "innodb97", "mongo", "mongo8", "patroni", "pg-birep", "pg-logical", "pg-streaming", "pg17-baseline", "pg18-birep", "pg18-logical", "pg18-streaming", "pgedge", "pgpool", "repli", "standalone", "yt-cluster", "yugabyte"}
 	list := r.List()
 	if len(list) != len(expected) {
 		t.Fatalf("expected %d, got %d", len(expected), len(list))
@@ -41,8 +41,8 @@ func TestRegistry_Default(t *testing.T) {
 		t.Fatal("expected err")
 	}
 	withTempDir(t)
-	if r2 := DefaultRegistry(); len(r2.List()) != 21 {
-		t.Fatalf("expected 21 unconditionally, got %d", len(r2.List()))
+	if r2 := DefaultRegistry(); len(r2.List()) != 22 {
+		t.Fatalf("expected 22 unconditionally, got %d", len(r2.List()))
 	}
 }
 
@@ -237,6 +237,30 @@ func TestBaseTopology_AutoCertsMongo8PgPoolAndTimeout(t *testing.T) {
 	fail := docker.NewClientWithRunner(&docker.MockCommandRunner{Err: errors.New("wait"), ExitCode: 1})
 	if err := NewInnoDBTopology().waitBeforeSetup(ctx, fail); err == nil || !strings.Contains(err.Error(), "timeout waiting for") {
 		t.Fatal(err)
+	}
+	i97Mock := &docker.MockCommandRunner{Custom: func(_ context.Context, _ string, a ...string) ([]byte, []byte, int, error) {
+		j := strings.Join(a, " ")
+		if strings.Contains(j, "status=running") {
+			return []byte("haproxy_innodb97\n"), nil, 0, nil
+		}
+		if strings.Contains(j, "SELECT 1") {
+			return []byte("1\n"), nil, 0, nil
+		}
+		return []byte("mysql97_node1\n"), nil, 0, nil
+	}}
+	if err := NewInnoDB97Topology().Up(ctx, docker.NewClientWithRunner(i97Mock)); err != nil {
+		t.Fatalf("innodb97 Up: %v", err)
+	}
+	if !filesExist("ssl/innodb97/ca-cert.pem", "ssl/innodb97/server-cert.pem") {
+		t.Fatal("missing innodb97 certs")
+	}
+	var i97EnvOK bool
+	for _, e := range i97Mock.EnvCalls {
+		j := strings.Join(e, ",")
+		i97EnvOK = i97EnvOK || (strings.Contains(j, "INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3") && strings.Contains(j, "INNODB_PRIMARY=mysql97_node1"))
+	}
+	if !i97EnvOK {
+		t.Fatalf("innodb97 setup env missing: %v", i97Mock.EnvCalls)
 	}
 }
 

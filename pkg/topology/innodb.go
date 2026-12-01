@@ -12,3 +12,14 @@ func NewInnoDBTopology() *InnoDBTopology {
 		),
 	}
 }
+
+func NewInnoDB97Topology() *InnoDBTopology {
+	return &InnoDBTopology{
+		BaseTopology: NewBaseTopology(
+			"innodb97",
+			"MySQL 9.7 InnoDB Cluster with Group Replication and HAProxy",
+			[]string{"docker-compose-innodb97-cluster.yml"},
+			[]string{"innodb97"},
+		),
+	}
+}

@@ -64,6 +64,8 @@ func inferEngineAndID(cat *catalog.Catalog, st docker.ContainerStatus) (string, 
 		return "cockroachdb", "cockroach"
 	case strings.Contains(s, "yb") || strings.Contains(s, "yugabyte"):
 		return "yugabytedb", "yugabyte"
+	case strings.Contains(s, "mysql97_node") || strings.Contains(s, "innodb97"):
+		return "mysql", "innodb97"
 	case strings.Contains(s, "mysql_node") || strings.Contains(s, "innodb"):
 		return "mysql", "innodb"
 	case strings.Contains(s, "mysql"):
@@ -228,7 +230,7 @@ func runDoctorCmd(ctx context.Context, w io.Writer, goos string, lookPath func(s
 			fmt.Fprintf(w, "[OK]      port %-5s available\n", p.port)
 		}
 	}
-	for _, d := range []string{"ssl", "ssl/innodb", "ssl/pgpool", "ssl/mongo", "ssl/certs/mongo8", "certs_patroni"} {
+	for _, d := range []string{"ssl", "ssl/innodb", "ssl/innodb97", "ssl/pgpool", "ssl/mongo", "ssl/certs/mongo8", "certs_patroni"} {
 		if _, err := stat(d); err == nil {
 			fmt.Fprintf(w, "[OK]      %-16s present\n", d)
 		} else {

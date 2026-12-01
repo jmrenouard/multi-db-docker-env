@@ -20,7 +20,7 @@ import (
 
 func TestDefaultAndResolveContainer(t *testing.T) {
 	cases := map[string]string{
-		"galera": "galera_01", "repli": "mariadb_02", "innodb": "mysql_node1",
+		"galera": "galera_01", "repli": "mariadb_02", "innodb": "mysql_node1", "innodb97": "mysql97_node1",
 		"patroni": "node1", "pgpool": "pgpool", "mongo": "mongo1", "mongo8": "mongo8_n1",
 		"pg17-baseline": "pg17_standalone", "pg-streaming": "pg_stream_primary", "pg-logical": "pg_logical_pub",
 		"pg-birep": "pg_birep_node1", "pg18-streaming": "pg18_stream_primary",
@@ -398,9 +398,9 @@ func TestClientMyCnfAndDoctor(t *testing.T) {
 	if eng, id := inferEngineAndID(cat, docker.ContainerStatus{Service: "pg_node1", Name: "pg_node1", File: "docker-compose-pgpool.yml"}); eng != "postgres" || id != "pgpool" {
 		t.Fatalf("infer pgpool: got %s/%s", eng, id)
 	}
-	for _, c := range [][2]string{{"mysql_node1", "mysql"}, {"node1", "postgres"}} {
-		if e, _ := inferEngineAndID(cat, docker.ContainerStatus{Service: c[0], Name: c[0]}); e != c[1] {
-			t.Fatal(c[0], e)
+	for _, c := range [][3]string{{"mysql_node1", "mysql", "innodb"}, {"mysql97_node1", "mysql", "innodb97"}, {"node1", "postgres", "postgres"}} {
+		if e, id := inferEngineAndID(cat, docker.ContainerStatus{Service: c[0], Name: c[0]}); e != c[1] || id != c[2] {
+			t.Fatal(c[0], e, id)
 		}
 	}
 
@@ -582,7 +582,7 @@ func TestBenchRouting(t *testing.T) {
 func TestSetupLintAndTestSuite(t *testing.T) {
 	cat, wd, tmp := activeCatalog(), "", t.TempDir()
 	wd, _ = os.Getwd()
-	for _, rel := range []string{"scripts/yt_cluster/setup_yt_cluster.sh", "tests/test_yt_cluster.sh", "conf/mongo-rs/setup_rs.sh", "tests/test_mongo_rs.sh", ".env.example", "docker-compose-pg17-baseline.yml"} {
+	for _, rel := range []string{"scripts/yt_cluster/setup_yt_cluster.sh", "tests/test_yt_cluster.sh", "conf/mongo-rs/setup_rs.sh", "tests/test_mongo_rs.sh", "conf/innodb-cluster/setup_cluster.sh", "tests/test_innodb_cluster.sh", ".env.example", "docker-compose-pg17-baseline.yml"} {
 		p := filepath.Join(tmp, rel)
 		_ = os.MkdirAll(filepath.Dir(p), 0755)
 		_ = os.WriteFile(p, []byte("ok\n"), 0644)
@@ -607,13 +607,21 @@ func TestSetupLintAndTestSuite(t *testing.T) {
 	if err := runSetupCmd(context.Background(), cat, []string{"mongo8"}, &out, &errBuf, fx); err != nil || len(ran) != 1 || strings.Join(ran[0][2:], " ") != "conf/mongo-rs/setup_rs.sh mongo8_n1 mongo8_n2 mongo8_n3" || !strings.Contains(ran[0][0], "MONGO_NODES=mongo8_n1 mongo8_n2 mongo8_n3") {
 		t.Fatalf("mongo8 setup: %v %v", err, ran)
 	}
+	ran = nil
+	if err := runSetupCmd(context.Background(), cat, []string{"innodb97"}, &out, &errBuf, fx); err != nil || len(ran) != 1 || strings.Join(ran[0][2:], " ") != "conf/innodb-cluster/setup_cluster.sh mysql97_node1 mysql97_node2 mysql97_node3" || !strings.Contains(ran[0][0], "INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3") {
+		t.Fatalf("innodb97 setup: %v %v", err, ran)
+	}
 	if err := runSetupCmd(context.Background(), cat, []string{"mysql80"}, &out, &errBuf, fx); err == nil {
 		t.Fatal("expected EOL")
 	}
 
 	mock := &docker.MockCommandRunner{Custom: func(_ context.Context, _ string, a ...string) ([]byte, []byte, int, error) {
-		if strings.Contains(strings.Join(a, " "), "rs.status()") {
+		j := strings.Join(a, " ")
+		if strings.Contains(j, "rs.status()") {
 			return []byte(`{"members":[{"health":1,"state":1,"stateStr":"PRIMARY"},{"health":1,"state":2},{"health":1,"state":2}]}`), nil, 0, nil
+		}
+		if strings.Contains(j, "replication_group_members") {
+			return []byte("ONLINE 3\n"), nil, 0, nil
 		}
 		return []byte("1\n"), nil, 0, nil
 	}}
@@ -634,6 +642,10 @@ func TestSetupLintAndTestSuite(t *testing.T) {
 	ran = nil
 	if err := runTestCmd(context.Background(), client, cat, []string{"mongo8", "--suite"}, &out, &errBuf, fx); err != nil || len(ran) != 1 || strings.Join(ran[0][2:], " ") != "tests/test_mongo_rs.sh mongo8_n1 mongo8_n2 mongo8_n3" || !strings.Contains(ran[0][0], "MONGO_NODES=mongo8_n1 mongo8_n2 mongo8_n3") {
 		t.Fatalf("mongo8 test --suite: %v %v", err, ran)
+	}
+	ran = nil
+	if err := runTestCmd(context.Background(), client, cat, []string{"innodb97", "--suite"}, &out, &errBuf, fx); err != nil || len(ran) != 1 || strings.Join(ran[0][2:], " ") != "tests/test_innodb_cluster.sh mysql97_node1 mysql97_node2 mysql97_node3" || !strings.Contains(ran[0][0], "INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3") {
+		t.Fatalf("innodb97 test --suite: %v %v", err, ran)
 	}
 	if err := runTestCmd(context.Background(), client, cat, []string{"pg17-baseline", "--suite"}, &out, &errBuf, fx); err == nil {
 		t.Fatal("expected missing suite")
