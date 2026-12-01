@@ -21,7 +21,10 @@
     noNodes: ['No active cluster nodes. Start an environment in Solutions.', 'Aucun nœud actif. Démarrez une solution dans Solutions.'],
     openSol: ['Open Solutions', 'Ouvrir Solutions'],
     helpOn: ['Help: ON', 'Aide: ON'],
-    helpOff: ['Help: OFF', 'Aide: OFF']
+    helpOff: ['Help: OFF', 'Aide: OFF'],
+    diagGrOff: ['Server UP (direct port :{p}) — GR {s}, not reachable via HAProxy frontend', 'Serveur UP (port direct :{p}) — GR {s}, non joignable via le frontend HAProxy'],
+    diagExcl: ['Server UP (direct port :{p}) — excluded by HAProxy frontend health check', 'Serveur UP (port direct :{p}) — exclu par le contrôle de santé HAProxy'],
+    diagStale: ['Server UP (direct port :{p}) — GR {s} while still marked UP in HAProxy', 'Serveur UP (port direct :{p}) — GR {s} mais encore UP dans HAProxy']
   };
 
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -130,6 +133,22 @@
     if (c === 'L4TOUT' || c === 'L7TOUT') return `${c}: health check probe timed out before receiving a response${suf}`;
     if (c === 'INI') return `INI: initializing — waiting for initial health check probes to finish${suf}`;
     return `Last HAProxy health check result code${suf}`;
+  }
+  function nodeProxyState(n) {
+    const bks = (st.status && st.status.proxy && Array.isArray(st.status.proxy.backends)) ? st.status.proxy.backends : [];
+    let rw = n.proxy_rw_status, ro = n.proxy_ro_status;
+    if (rw === undefined && ro === undefined) {
+      rw = ''; ro = '';
+      for (const b of bks) {
+        if (b.server !== n.id && b.server !== n.container) continue;
+        if (/primary|_rw$/i.test(b.proxy || '')) rw = b.status || '';
+        else if (/secondar|_ro$/i.test(b.proxy || '')) ro = b.status || '';
+      }
+    }
+    const rwUp = String(rw || '').toUpperCase().startsWith('UP');
+    const roUp = String(ro || '').toUpperCase().startsWith('UP');
+    const routable = typeof n.proxy_routable === 'boolean' ? n.proxy_routable : (rwUp || roUp);
+    return { rw: rw || '', ro: ro || '', rwUp, roUp, routable };
   }
 
   function banner(id, msg) {
@@ -254,44 +273,119 @@
     cp.className = `badge ${nodes.length && on === nodes.length ? 'grn' : on > 0 ? 'amb' : 'red'}`;
     cp.textContent = nodes.length ? `${on}/${nodes.length} ONLINE` : '--';
 
+    const grid = $('nodes');
     if (!nodes.length) {
-      $('nodes').innerHTML = `
-        <article class="card node pri">
+      grid.classList.remove('uniform');
+      grid.innerHTML = `
+        <article class="card node hero-span">
           <div class="empty">${esc(t('noNodes'))}</div>
           <div><button type="button" class="btn sm pri" data-open-cat="1">${esc(t('openSol'))}</button></div>
         </article>`;
+      if (tipTarget && !tipTarget.isConnected) hideTip();
       return;
     }
-    // Sort primary node first so it occupies the full-width 2x1 Cyber-Bento hero slot.
     const sorted = [...nodes].sort((a, b) => (b.member_role === 'PRIMARY') - (a.member_role === 'PRIMARY'));
-    $('nodes').innerHTML = sorted.map((n) => {
+    const priCount = sorted.filter((n) => n.member_role === 'PRIMARY').length;
+    const singleHero = priCount === 1 && sorted.length >= 3;
+    grid.classList.toggle('uniform', !singleHero);
+
+    grid.innerHTML = sorted.map((n) => {
       const pri = n.member_role === 'PRIMARY';
-      const sc = n.member_state === 'ONLINE' ? 'grn' : n.member_state === 'RECOVERING' ? 'amb' : 'red';
+      const role = n.member_role || 'NODE';
+      const grState = n.member_state || 'OFFLINE';
+      const grCls = grState === 'ONLINE' ? 'grn' : grState === 'RECOVERING' ? 'amb' : 'red';
       const ro = n.read_only ? (n.super_read_only ? 'SRO' : 'RO') : 'RW';
+      const px = nodeProxyState(n);
+      const degraded = Boolean(n.reachable && (grState !== 'ONLINE' || !px.routable));
+
+      const procTip = n.reachable
+        ? 'MySQL daemon (mysqld) is running and directly reachable on its host port'
+        : 'MySQL daemon is unreachable or its Docker container is stopped';
+      const roleTip = pri
+        ? 'Group Replication PRIMARY: accepts read-write transactions and replicates them to peers'
+        : role === 'SECONDARY'
+          ? 'Group Replication SECONDARY: applies replicated transactions and serves read-only queries'
+          : 'Not currently assigned a Group Replication role (standalone or detached from the group)';
+      const grTip = grState === 'ONLINE'
+        ? 'Group Replication member is ONLINE, synchronized, and participating in cluster quorum'
+        : grState === 'RECOVERING'
+          ? 'Member is rejoining Group Replication and catching up missing transactions from a donor'
+          : grState === 'ERROR'
+            ? 'Group Replication stopped due to an applier, certification, or network error'
+            : grState === 'UNREACHABLE'
+              ? 'Member lost network contact with the majority of Group Replication peers'
+              : 'Group Replication is OFFLINE on this node — it does not participate in quorum or receive writes';
+      const roTip = ro === 'RW'
+        ? 'Read-Write enabled (read_only=OFF, super_read_only=OFF): accepts write transactions'
+        : ro === 'SRO'
+          ? 'Super Read-Only (super_read_only=ON): blocks ALL writes including SUPER/admin accounts'
+          : 'Read-Only (read_only=ON): blocks non-SUPER writes while allowing replication appliers';
+
+      let feLbl = 'PROXY DOWN', feCls = 'red', feBdgTip = 'Node is unreachable and excluded from all HAProxy frontend pools';
+      if (px.routable) {
+        if (px.rwUp && px.roUp) {
+          feLbl = 'FRONTEND RW+RO'; feCls = 'grn';
+          feBdgTip = 'HAProxy routes both Read-Write and Read-Only frontend traffic to this node (Multi-Primary)';
+        } else if (px.rwUp) {
+          feLbl = 'FRONTEND RW'; feCls = 'grn';
+          feBdgTip = 'HAProxy routes Read-Write frontend traffic to this node (UP in mysql_primary)';
+        } else if (px.roUp) {
+          feLbl = 'FRONTEND RO'; feCls = 'cyan';
+          feBdgTip = 'HAProxy routes Read-Only frontend traffic to this node (UP in mysql_secondaries)';
+        } else {
+          feLbl = 'FRONTEND UP'; feCls = 'grn';
+          feBdgTip = 'HAProxy routes frontend traffic to this node';
+        }
+      } else if (n.reachable) {
+        feLbl = 'NOT ROUTABLE'; feCls = 'amb';
+        feBdgTip = 'MySQL is UP on its direct port, but HAProxy marks this node DOWN in RW/RO pools — clients cannot reach it via HAProxy frontends';
+      }
+
+      let diagHtml = '';
+      if (degraded) {
+        const key = grState !== 'ONLINE' ? (px.routable ? 'diagStale' : 'diagGrOff') : 'diagExcl';
+        const msg = t(key).replace('{p}', String(n.host_port || '?')).replace('{s}', grState);
+        const diagTip = '3-layer status mismatch: mysqld is directly reachable on its host port, while Group Replication membership or HAProxy L7 frontend routing excludes it';
+        diagHtml = `<div class="node-diag ${grState !== 'ONLINE' ? 'crit' : ''}"${tipAttr(diagTip)}><span class="dot ${grState !== 'ONLINE' ? 'red' : 'amb'}"></span><span>${esc(msg)}</span></div>`;
+      }
+
+      const cardCls = ['card', 'node'];
+      if (pri && singleHero) cardCls.push('hero-span');
+      if (!n.reachable) cardCls.push('down');
+      else if (degraded) cardCls.push('degraded');
+      else if (pri) cardCls.push('pri');
+
       const dbs = Array.isArray(n.databases) ? n.databases : [];
+      const gtidTip = `Global Transaction Identifier (@@gtid_executed): ${n.gtid_executed || 'none'}`;
       return `
-        <article class="card node ${pri ? 'pri' : ''}">
+        <article class="${cardCls.join(' ')}">
           <div class="chd">
             <div class="row">
-              <span class="dot ${n.reachable ? sc : 'red'}"></span>
+              <span class="dot ${!n.reachable ? 'red' : degraded ? 'amb' : grCls}"${tipAttr(procTip)}></span>
               <h3>${esc(n.id || n.container)}</h3>
-              <span class="port">:${esc(n.host_port)}</span>
-              ${bdg(pri ? 'grn' : 'cyan', n.member_role || 'NODE')}
-              ${bdg(sc, n.member_state || n.docker_state || 'DOWN')}
-              ${bdg(n.read_only ? 'amb' : 'grn', ro)}
+              <span class="port"${tipAttr('Direct host TCP port mapped to this container MySQL port 3306 (bypasses HAProxy)')}>:${esc(n.host_port)}</span>
             </div>
-            <button type="button" class="btn sm" data-jump="${esc(n.id)}" data-tip="Open SQL tab for this node">SQL ↗</button>
+            <button type="button" class="btn sm" data-jump="${esc(n.id)}" data-tip="Open a dedicated SQL Workbench tab directly targeting this node">SQL ↗</button>
           </div>
+          <div class="node-badges">
+            ${bdg(n.reachable ? 'grn' : 'red', n.reachable ? 'MYSQL UP' : 'MYSQL DOWN', procTip)}
+            ${bdg(pri ? 'grn' : role === 'SECONDARY' ? 'cyan' : 'mut', role, roleTip)}
+            ${bdg(grCls, `GR ${grState}`, grTip)}
+            ${n.reachable ? bdg(n.read_only ? 'amb' : 'grn', ro, roTip) : ''}
+            ${bdg(feCls, feLbl, feBdgTip)}
+          </div>
+          ${diagHtml}
           <div class="kv-g">
-            <div class="kv"><b>Version</b><span class="num">${esc(n.member_version || '—')}</span></div>
-            <div class="kv"><b>TLS</b><span title="${esc(n.ssl_cipher)}">${esc(n.ssl_cipher || '—')}</span></div>
-            <div class="kv"><b>Conn / Up</b><span class="num">${esc(n.threads_connected ?? 0)} · ${fmtUp(n.uptime_sec)}</span></div>
-            <div class="kv"><b>GTID</b><span class="num" title="${esc(n.gtid_executed)}">${esc(sGtid(n.gtid_executed))}</span></div>
+            <div class="kv"${tipAttr('MySQL server version reported by @@version / Group Replication metadata')}><b>Version</b><span class="num">${esc(n.member_version || '—')}</span></div>
+            <div class="kv"${tipAttr(`Active TLS cipher negotiated on monitoring connection: ${n.ssl_cipher || 'none'}`)}><b>TLS</b><span>${esc(n.ssl_cipher || '—')}</span></div>
+            <div class="kv"${tipAttr('Current open client threads (Threads_connected) and server uptime since start')}><b>Conn / Up</b><span class="num">${esc(n.threads_connected ?? 0)} · ${fmtUp(n.uptime_sec)}</span></div>
+            <div class="kv"${tipAttr(gtidTip)}><b>GTID</b><span class="num">${esc(sGtid(n.gtid_executed))}</span></div>
           </div>
-          ${dbs.length ? `<div class="row sm-gap">${dbs.map((d) => `<span class="pill">${esc(d)}</span>`).join('')}</div>` : ''}
+          ${dbs.length ? `<div class="row sm-gap">${dbs.map((d) => `<span class="pill"${tipAttr('User database schema currently present on this node')}>${esc(d)}</span>`).join('')}</div>` : ''}
           ${n.error ? `<div class="banner err">${esc(n.error)}</div>` : ''}
         </article>`;
     }).join('');
+    if (tipTarget && !tipTarget.isConnected) hideTip();
   }
 
   async function refreshStatus() {
