@@ -180,7 +180,7 @@ func classifyContainerKind(service, name string) string {
 	if s == "pgpool" || n == "pgpool" || strings.HasPrefix(s, "haproxy") || strings.HasPrefix(n, "haproxy") || strings.HasPrefix(s, "traefik") || strings.HasPrefix(n, "traefik") {
 		return "proxy"
 	}
-	if strings.HasPrefix(s, "etcd") || strings.HasPrefix(n, "etcd") || strings.Contains(s+" "+n, "bucardo_daemon") {
+	if strings.HasPrefix(s, "etcd") || strings.HasPrefix(n, "etcd") || strings.Contains(s+" "+n, "bucardo_daemon") || strings.Contains(s+" "+n, "healthcheck") {
 		return "infra"
 	}
 	return "node"

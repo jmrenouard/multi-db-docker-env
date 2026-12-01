@@ -91,6 +91,9 @@ type NodeStatus struct {
 	ThreadsConnected int64    `json:"threads_connected"`
 	UptimeSec        int64    `json:"uptime_sec"`
 	Databases        []string `json:"databases"`
+	ProxyRWStatus    string   `json:"proxy_rw_status"`
+	ProxyROStatus    string   `json:"proxy_ro_status"`
+	ProxyRoutable    bool     `json:"proxy_routable"`
 	Error            string   `json:"error"`
 }
 
@@ -218,9 +221,43 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	wg.Wait()
+	annotateNodeProxyStatus(nodes, proxy.Backends)
 	writeJSON(w, http.StatusOK, StatusResponse{
 		s.profile.Env, s.profile.EngineVersion, time.Now().UTC().Format(time.RFC3339), proxy, nodes, s.profile.targetInfos(),
 	})
+}
+
+func isHAProxyBackendUp(status string) bool {
+	st := strings.ToUpper(strings.TrimSpace(status))
+	return st == "UP" || strings.HasPrefix(st, "UP ")
+}
+
+// annotateNodeProxyStatus maps live HAProxy RW/RO backend states onto each node.
+func annotateNodeProxyStatus(nodes []NodeStatus, backends []HAProxyBackend) {
+	if len(backends) == 0 {
+		return
+	}
+	rwStatus := make(map[string]string, len(nodes))
+	roStatus := make(map[string]string, len(nodes))
+	for _, b := range backends {
+		switch b.Proxy {
+		case "mysql_primary":
+			rwStatus[b.Server] = b.Status
+		case "mysql_secondaries":
+			roStatus[b.Server] = b.Status
+		}
+	}
+	lookup := func(m map[string]string, n NodeStatus) string {
+		if v, ok := m[n.ID]; ok {
+			return v
+		}
+		return m[n.Container]
+	}
+	for i := range nodes {
+		nodes[i].ProxyRWStatus = lookup(rwStatus, nodes[i])
+		nodes[i].ProxyROStatus = lookup(roStatus, nodes[i])
+		nodes[i].ProxyRoutable = isHAProxyBackendUp(nodes[i].ProxyRWStatus) || isHAProxyBackendUp(nodes[i].ProxyROStatus)
+	}
 }
 
 func parseNodeTelemetry(raw string, ns *NodeStatus) {
