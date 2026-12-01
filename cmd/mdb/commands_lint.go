@@ -137,7 +137,7 @@ func runLintCmd(ctx context.Context, client *docker.Client, stdout, stderr io.Wr
 
 func suiteScriptPath(name string) string {
 	switch id := strings.ToLower(strings.TrimSpace(name)); id {
-	case "innodb":
+	case "innodb", "innodb97":
 		return "tests/test_innodb_cluster.sh"
 	case "mongo", "mongo8":
 		return "tests/test_mongo_rs.sh"

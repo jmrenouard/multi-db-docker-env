@@ -47,6 +47,7 @@ type BaseTopology struct {
 var certFileChecks = map[string][]string{
 	"mariadb": {"ssl/ca-cert.pem", "ssl/server-cert.pem", "ssl/client-cert.pem"},
 	"innodb":  {"ssl/innodb/ca-cert.pem", "ssl/innodb/server-cert.pem"},
+	"innodb97": {"ssl/innodb97/ca-cert.pem", "ssl/innodb97/server-cert.pem"},
 	"pgpool":  {"ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt"},
 	"patroni": {"certs_patroni/ca.crt", "certs_patroni/postgresql-server.crt"},
 }
@@ -165,6 +166,7 @@ func DefaultRegistry() *Registry {
 	r.Register(NewPatroniTopology())
 	r.Register(NewPgPoolTopology())
 	r.Register(NewInnoDBTopology())
+	r.Register(NewInnoDB97Topology())
 	r.Register(NewMongoTopology())
 	r.Register(NewMongo8Topology())
 	r.Register(NewPgStreamingTopology())
@@ -295,6 +297,8 @@ func (b *BaseTopology) waitBeforeSetup(ctx context.Context, client *docker.Clien
 		return waitNodes(ctx, "SQL", []string{"mariadb_01", "mariadb_02", "mariadb_03"}, sqlProbe("mariadb"))
 	case "innodb":
 		return waitNodes(ctx, "SQL", []string{"mysql_node1", "mysql_node2", "mysql_node3"}, sqlProbe("mysql"))
+	case "innodb97":
+		return waitNodes(ctx, "SQL", []string{"mysql97_node1", "mysql97_node2", "mysql97_node3"}, sqlProbe("mysql"))
 	case "pgpool":
 		if err := waitNodes(ctx, "pg_isready", []string{"pg_node1", "pg_node2", "pg_node3"}, func(n string) (bool, error) {
 			_, err := client.Exec(ctx, n, nil, "pg_isready", "-U", "postgres")
@@ -314,7 +318,7 @@ func (b *BaseTopology) waitBeforeSetup(ctx context.Context, client *docker.Clien
 
 func (b *BaseTopology) waitAfterSetup(ctx context.Context, client *docker.Client) error {
 	switch b.name {
-	case "innodb", "mongo", "mongo8":
+	case "innodb", "innodb97", "mongo", "mongo8":
 		ctr := "haproxy_" + b.name
 		return waitUntil(ctx, defaultReadyTimeout, ctr, func() (bool, error) { return client.IsRunning(ctx, ctr) })
 	case "pgpool":
