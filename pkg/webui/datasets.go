@@ -54,10 +54,10 @@ type Job struct {
 
 func defaultDatasets() []DatasetSpec {
 	return []DatasetSpec{
-		{"sakila", "Sakila", "sakila", "sakila", "DVD rental DB (~3.4 MB, 16 InnoDB tables)", []string{"sakila-mv-schema.sql", "sakila-mv-data.sql"}, false},
-		{"employees", "Employees", "employees", "employees", "HR DB (~172 MB, 300k employees, 2.84M salaries)", []string{"employees.sql"}, false},
-		{"employees_partitioned", "Employees (Partitioned)", "employees", "employees", "Partitioned HR DB (RANGE COLUMNS)", []string{"employees_partitioned.sql"}, false},
-		{"employees_objects", "Employees Objects", "employees", "employees", "Add-on routines/views for employees", []string{"objects.sql"}, true},
+		{"sakila", "Sakila", "sakila", "sakila", "DVD rental DB (~3.4 MB, 16 tables · datacharmer/test_db)", []string{"sakila-mv-schema.sql", "sakila-mv-data.sql"}, false},
+		{"employees", "Employees", "employees", "employees", "HR DB (~167 MB, 300k employees · datacharmer/test_db)", []string{"employees.sql"}, false},
+		{"employees_partitioned", "Employees (Partitioned)", "employees", "employees", "Partitioned HR DB (~167 MB, RANGE COLUMNS · datacharmer/test_db)", []string{"employees_partitioned.sql"}, false},
+		{"employees_objects", "Employees Objects", "employees", "employees", "Views, routines & triggers (~24 KB · datacharmer/test_db)", []string{"objects.sql"}, true},
 	}
 }
 
