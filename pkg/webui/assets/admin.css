@@ -45,7 +45,9 @@ body.hide-help .adm-help { display: none; }
 .adm-fld .inp, .adm-fld .sel { width: 100%; box-sizing: border-box; }
 .adm-hint { font-size: 11px; color: var(--mut); font-family: var(--mono); }
 .adm-search { min-width: 150px; flex: 1 1 160px; }
-.adm-sql { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.adm-sql { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.adm-root .tbl th, .adm-root .tbl td { padding: 6px 8px; }
+.adm-root td .adm-row { flex-wrap: nowrap; gap: 6px; }
 .adm-sel-row { background: rgba(88,166,255,.1); }
 .adm-click { cursor: pointer; }
 .adm-empty { text-align: center; color: var(--mut); padding: 20px 12px; font-size: 12px; }
