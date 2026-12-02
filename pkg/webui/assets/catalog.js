@@ -17,18 +17,18 @@
 
   const FR = {
     close: 'Fermer', kpiTotal: 'Solutions', kpiRunning: 'En cours', kpiContainers: 'Conteneurs actifs',
-    kpiEngines: 'Moteurs', all: 'Tous', standalone: 'Standalone', cluster: 'Cluster',
+    kpiEngines: 'Moteurs', all: 'Tous', standalone: 'Autonome', cluster: 'Cluster',
     runningOnly: 'Actifs uniquement', refresh: 'Actualiser', empty: 'Aucune solution ne correspond aux filtres.',
-    back: '\u2190 Catalogue', grAdmin: 'Admin GR', tabNodes: 'Noeuds & Telemetrie', tabConsole: 'Console Requetes',
+    back: '\u2190 Catalogue', grAdmin: 'Admin GR', tabNodes: 'Nœuds & Télémétrie', tabConsole: 'Console Requêtes',
     tabAdmin: 'Sessions & Admin', tabDatasets: 'Bases Test (test_db)', tabLogs: 'Logs Direct',
-    db: 'Base', run: 'Executer', node: 'Conteneur', sessions: 'Sessions actives', databases: 'Bases & Tailles',
-    users: 'Utilisateurs & Roles', tail: 'Lignes',
-    helpCatalog: 'Pilotez les 32 environnements sur 7 moteurs : demarrer, stopper (volumes conserves), redemarrer, supprimer (volumes purges), tester ou administrer.',
-    helpNodes: 'Etat temps reel par conteneur, version, role et ports. Demarrez/stoppez/redemarrez un pod ou lancez un switchover HA.',
-    helpConsole: 'Choisissez un onglet conteneur pour executer SQL ou mongosh via stdin (timeout 15s). Ctrl+Enter pour lancer.',
-    helpAdmin: 'Consultez les sessions actives, annulez ou tuez un backend (MySQL, MariaDB, Percona, PostgreSQL), bases et roles.',
-    helpDatasets: 'Decouvrez et injectez les jeux test_db (Sakila, Employees, Sirene) sur MySQL, MariaDB, Percona ou PostgreSQL.',
-    helpLogs: 'Affichez les logs stdout/stderr masques de chaque conteneur avec limite de lignes.',
+    db: 'Base', run: 'Exécuter', test: 'Tester', node: 'Conteneur', sessions: 'Sessions actives', databases: 'Bases & Tailles',
+    users: 'Utilisateurs & Rôles', tail: 'Lignes',
+    helpCatalog: 'Pilotez les 32 environnements sur 7 moteurs : démarrer, stopper (volumes conservés), redémarrer, supprimer (volumes purgés), tester ou administrer.',
+    helpNodes: 'État temps réel par conteneur, version, rôle et ports. Démarrez/stoppez/redémarrez un pod ou lancez un switchover HA.',
+    helpConsole: 'Choisissez un onglet conteneur pour exécuter SQL ou mongosh via stdin (timeout 15s). Ctrl+Enter pour lancer.',
+    helpAdmin: 'Consultez les sessions actives, annulez ou tuez un backend (MySQL, MariaDB, Percona, PostgreSQL), bases et rôles.',
+    helpDatasets: 'Découvrez et injectez les jeux test_db (Sakila, Employees, Sirene) sur MySQL, MariaDB, Percona ou PostgreSQL.',
+    helpLogs: 'Affichez les logs stdout/stderr masqués de chaque conteneur avec limite de lignes.',
   };
 
   // Dynamic UI labels (English default, French optional) and concise English tooltips.
@@ -41,15 +41,17 @@
       noNodes: 'No containers found for this environment.', noRows: 'No entries.',
       dsUnsupported: 'Test DB injection is supported for MySQL, MariaDB, Percona, and PostgreSQL solutions.',
       searchPh: 'Search ID, engine, port...', rows: 'rows', truncated: 'truncated',
+      standalone: 'standalone', ctr: 'ctr',
     },
     fr: {
-      start: 'Demarrer', stop: 'Stopper', restart: 'Redemarrer', del: 'Supprimer', test: 'Tester', manage: 'Gerer',
-      query: 'Requete', promote: 'Promouvoir', switchover: 'Switchover', confirm: 'Confirmer', cancel: 'Annuler',
-      running: 'ACTIF', stopped: 'ARRETE', killQ: 'Kill Req', killC: 'Kill Conn',
-      inject: 'Injecter', reinject: 'Re-injecter', installed: 'INSTALLE', available: 'DISPONIBLE', missing: 'ABSENT',
-      noNodes: 'Aucun conteneur detecte pour cet environnement.', noRows: 'Aucune entree.',
-      dsUnsupported: 'L injection test_db est supportee sur MySQL, MariaDB, Percona et PostgreSQL.',
-      searchPh: 'Filtrer par ID, moteur, port...', rows: 'lignes', truncated: 'tronque',
+      start: 'Démarrer', stop: 'Stopper', restart: 'Redémarrer', del: 'Supprimer', test: 'Tester', manage: 'Gérer',
+      query: 'Requête', promote: 'Promouvoir', switchover: 'Switchover', confirm: 'Confirmer', cancel: 'Annuler',
+      running: 'ACTIF', stopped: 'ARRÊTÉ', killQ: 'Kill Req', killC: 'Kill Conn',
+      inject: 'Injecter', reinject: 'Réinjecter', installed: 'INSTALLÉ', available: 'DISPONIBLE', missing: 'ABSENT',
+      noNodes: 'Aucun conteneur détecté pour cet environnement.', noRows: 'Aucune entrée.',
+      dsUnsupported: "L'injection test_db est supportée sur MySQL, MariaDB, Percona et PostgreSQL.",
+      searchPh: 'Filtrer par ID, moteur, port...', rows: 'lignes', truncated: 'tronqué',
+      standalone: 'Autonome', ctr: 'ctn',
     },
   };
   const TIPS = {
@@ -243,9 +245,9 @@
       el('p', { cls: 'cat-sol-desc', text: s.description || '' }),
       el('div', { cls: 'cat-sol-meta cat-num' },
         el('span', { cls: 'badge cyan', tip: 'Database engine family and release version', text: (ENGINE_LABELS[s.engine] || s.engine) + ' ' + (s.version || '') }),
-        el('span', { cls: 'badge mut', tip: s.category === 'cluster' ? 'Multi-node HA, replication, or distributed topology' : 'Single-node standalone database instance', text: s.category || '' }),
+        el('span', { cls: 'badge mut', tip: s.category === 'cluster' ? 'Multi-node HA, replication, or distributed topology' : 'Single-node standalone database instance', text: s.category === 'standalone' ? tr('standalone') : (s.category || '') }),
         s.default_port ? el('span', { cls: 'cat-mono', tip: 'Primary host port exposed by this solution', text: ':' + s.default_port }) : null,
-        el('span', { tip: 'Number of active Docker containers for this environment', text: ctrs + ' ctr' }),
+        el('span', { tip: 'Number of active Docker containers for this environment', text: ctrs + ' ' + tr('ctr') }),
       ),
       acts,
     );
@@ -407,7 +409,7 @@
     if (!ws) return;
     $('cat-ws-id').textContent = ws.env;
     $('cat-ws-eng').textContent = (ENGINE_LABELS[ws.engine] || ws.engine) + ' ' + (ws.version || '');
-    $('cat-ws-cat').textContent = ws.category || '';
+    $('cat-ws-cat').textContent = ws.category === 'standalone' ? tr('standalone') : (ws.category || '');
     const st = $('cat-ws-state');
     st.textContent = ws.running ? tr('running') : tr('stopped');
     st.className = 'badge ' + (ws.running ? 'grn' : 'mut');
@@ -498,7 +500,7 @@
           ),
           el('div', { cls: 'cat-row' },
             n.kind ? el('span', { cls: 'badge mut', tip: kindTips[n.kind] || 'Container component role', text: n.kind }) : null,
-            n.role ? el('span', { cls: 'badge ' + roleCls, tip: n.role === 'PRIMARY' ? 'Primary/writable cluster role' : 'Secondary/replica cluster role', text: n.role }) : null,
+            n.role && String(n.role).toLowerCase() !== String(n.kind || '').toLowerCase() ? el('span', { cls: 'badge ' + roleCls, tip: n.role === 'PRIMARY' ? 'Primary/writable cluster role' : 'Secondary/replica cluster role', text: n.role }) : null,
             el('span', { cls: 'badge ' + (isUp ? 'grn' : 'red'), tip: 'Docker container runtime state', text: n.state || 'unknown' }),
           ),
         ),
@@ -539,6 +541,7 @@
     $('cat-job').hidden = true;
   });
   $('cat-ws-back').addEventListener('click', closeWorkspace);
+  $('cat-ws-test').addEventListener('click', () => { if (state.wsEnv) runLifecycle(state.wsEnv, 'test', false); });
   $('cat-ws-gr').addEventListener('click', () => { if (state.wsEnv) jumpGR(state.wsEnv); });
   $('cat-ws-refresh').addEventListener('click', async () => {
     await loadWorkspaceStatus();
