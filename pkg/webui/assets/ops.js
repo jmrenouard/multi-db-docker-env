@@ -7,7 +7,55 @@
 
   const $ = (id) => document.getElementById(id);
   const mdb = () => window.MDB || {};
+  const isFr = () => mdb().lang === 'fr';
   const RAW_URL_RE = /^\/api\/ops\/proxies\/[a-zA-Z0-9._-]+\/raw$/;
+
+  const FR = {
+    kick: 'OPÉRATIONS // INFRASTRUCTURE', title: 'Opérations & Proxies', ready: 'Prêt', ref: 'Actualiser',
+    h_root: 'Gérez sauvegardes/restaurations, commandes client et télémétrie HAProxy, Traefik et PgPool-II.',
+    t_bk: 'Sauvegarde & Restauration', t_acc: 'Accès Client', t_prx: 'Inspecteur Proxies',
+    bk_t: 'Sauvegarde & Restauration logique',
+    h_bk: 'Exécute des dumps natifs (mysqldump, pg_dump, mongodump, ysql_dump) dans ./backups/. La restauration écrase les objets cibles.',
+    env: 'Environnement', load: 'Chargement...', db_o: 'Base (optionnel)', ph_db: 'Toutes les bases (ou une base)',
+    mk_bk: 'Créer sauvegarde', dism: 'Fermer', t_env: 'Environnement cible', t_db: 'Base cible (optionnel)',
+    ph_def: 'Par défaut', can: 'Annuler', bk_inv: 'Inventaire sauvegardes', c_fn: 'Fichier', c_eng: 'Moteur',
+    c_sz: 'Taille', c_ts: 'Horodatage',
+    bk_emp: 'Aucune sauvegarde dans ./backups/. Choisissez un environnement actif et cliquez Créer sauvegarde.',
+    jobs: 'Tâches récentes', c_job: 'Tâche', c_knd: 'Type', c_st: 'Statut', c_ex: 'Code',
+    acc_t: 'Accès Client Standard — Proxies & Pods',
+    h_acc: 'Connectez-vous via proxies (RW/RO) ou aux pods. Commandes avec $DB_ROOT_PASSWORD (.env), TLS CA et docker exec WSL2.',
+    cat_s: 'Solution du catalogue (32 env.)', chk: 'Vérification', rel: 'Recharger',
+    prx_e: 'Points d\'accès Proxy', prx_no: 'Aucun point d\'accès proxy configuré.',
+    pod_e: 'Points d\'accès Pod / Nœud', pod_no: 'Aucun point d\'accès pod détecté.',
+    prx_t: 'Inspecteur Temps Réel Proxies',
+    h_prx: 'Surveille frontends, backends, routeurs et nœuds HAProxy, Traefik et PgPool-II via /api/ops/proxies/<ctr>/raw.',
+    prx_l: 'Proxies :', upd_l: 'Mis à jour :', auto: 'Auto-actualisation (5s)', ref_p: 'Actualiser proxies',
+    nat: 'STATS NATIVES', op_t: 'Nouvel onglet', cls: 'Fermer',
+    prx_emp: 'Aucun conteneur proxy actif (haproxy*, traefik*, pgpool*) détecté.',
+  };
+  const DYN_FR = {
+    Restore: 'Restaurer', Delete: 'Supprimer', Copy: 'Copier', Inspect: 'Inspecter',
+    'Open SQL Tab': 'Ouvrir onglet SQL', 'Preview Inline': 'Aperçu intégré', 'Native Stats': 'Stats natives',
+    RUNNING: 'ACTIF', UP: 'ACTIF', STOPPED: 'ARRÊTÉ', DOWN: 'ARRÊTÉ',
+    'STOPPED (DEFAULTS)': 'ARRÊTÉ (DÉFAUT)', SUCCEEDED: 'RÉUSSI', FAILED: 'ÉCHOUÉ', OPEN: 'OUVERT',
+    Server: 'Serveur', Status: 'Statut', Check: 'Contrôle', Cur: 'Act.', In: 'Entrée', Out: 'Sortie', Downtime: 'Indispo',
+    'No running environments': 'Aucun environnement actif',
+    'Running Environments': 'Environnements actifs', 'Catalog Solutions (Stopped)': 'Solutions (Arrêtées)',
+    'Direct Client CLI': 'CLI Client Direct', 'Standard Client CLI': 'CLI Client Standard',
+    'docker exec (WSL2 Fallback)': 'docker exec (Secours WSL2)',
+    'Waiting for output...': 'En attente de sortie...',
+    'No HAProxy stat rows available.': 'Aucune statistique HAProxy disponible.',
+    'RESTORE CONFIRMATION': 'CONFIRMATION RESTAURATION', 'DELETE CONFIRMATION': 'CONFIRMATION SUPPRESSION',
+    'Confirm Restore': 'Confirmer restauration', 'Confirm Delete': 'Confirmer suppression',
+    'Apply archive to target primary. Existing objects may be overwritten.': 'Appliquer l\'archive sur le primaire cible. Les objets existants peuvent être écrasés.',
+    'Permanently delete this archive from ./backups/.': 'Supprimer définitivement cette archive de ./backups/.',
+  };
+  const trDyn = (s) => {
+    if (!isFr()) return s;
+    if (DYN_FR[s]) return DYN_FR[s];
+    const u = String(s || '');
+    return u.startsWith('UP ') ? 'ACTIF ' + u.slice(3) : (u.startsWith('DOWN ') ? 'ARRÊTÉ ' + u.slice(5) : s);
+  };
 
   const state = {
     viewActive: false,
@@ -23,19 +71,24 @@
     proxyBusy: false,
     confirm: null,
     rawPreview: null,
+    hasSummary: false,
+    lastProxyCount: undefined,
+    lastJob: null,
+    lastProxies: null,
   };
 
   // Build DOM nodes strictly via textContent (zero raw HTML parsing).
   function el(tag, attrs, ...kids) {
     const node = document.createElement(tag);
     if (attrs) {
+      const safeTr = !/^(pre|code)$/i.test(tag) && !(attrs.class && /ops-mono|ops-cmd-code|ops-ep-name/.test(attrs.class));
       for (const [k, v] of Object.entries(attrs)) {
         if (v == null || v === false) continue;
         if (k === 'class') node.className = v;
-        else if (k === 'text') node.textContent = String(v);
+        else if (k === 'text') node.textContent = String(safeTr ? trDyn(v) : v);
         else if (k === 'onClick') node.addEventListener('click', v);
         else if (k === 'disabled') node.disabled = Boolean(v);
-        else node.setAttribute(k, String(v));
+        else node.setAttribute(k, String(k === 'label' ? trDyn(v) : v));
       }
     }
     kids.flat().forEach((c) => {
@@ -123,11 +176,13 @@
   }
 
   function updateSummary(proxyCount) {
+    state.hasSummary = true;
+    if (typeof proxyCount === 'number') state.lastProxyCount = proxyCount;
     const pill = $('ops-summary-pill');
     if (!pill) return;
     const n = state.backups.length;
-    const parts = [n + (n === 1 ? ' backup' : ' backups')];
-    if (typeof proxyCount === 'number') parts.push(proxyCount + (proxyCount === 1 ? ' proxy' : ' proxies'));
+    const parts = [n + (isFr() ? (n === 1 ? ' sauvegarde' : ' sauvegardes') : (n === 1 ? ' backup' : ' backups'))];
+    if (typeof state.lastProxyCount === 'number') parts.push(state.lastProxyCount + (state.lastProxyCount === 1 ? ' proxy' : ' proxies'));
     pill.textContent = parts.join(' · ');
   }
 
@@ -172,7 +227,8 @@
     const tbody = $('ops-bk-tbody');
     clear(tbody);
     const total = state.backups.reduce((sum, b) => sum + (Number(b.size_bytes) || 0), 0);
-    $('ops-bk-count').textContent = state.backups.length + (state.backups.length === 1 ? ' file' : ' files');
+    const n = state.backups.length;
+    $('ops-bk-count').textContent = n + (isFr() ? (n === 1 ? ' fichier' : ' fichiers') : (n === 1 ? ' file' : ' files'));
     $('ops-bk-total').textContent = fmtBytes(total);
     $('ops-bk-empty').hidden = state.backups.length > 0;
     $('ops-bk-table-wrap').hidden = state.backups.length === 0;
@@ -206,13 +262,15 @@
   }
 
   function showJobBanner(job) {
+    state.lastJob = job;
     state.activeJobId = job.id || '';
     $('ops-job-banner').hidden = false;
     const st = String(job.status || 'running').toUpperCase();
     const bEl = $('ops-job-status');
-    bEl.textContent = st;
+    bEl.textContent = trDyn(st);
     bEl.className = 'badge ' + (st === 'RUNNING' ? 'cyan' : badgeTone(st));
-    $('ops-job-title').textContent = (job.kind === 'restore' ? 'Restore' : 'Backup') + ' · ' + (job.env || '-') + (job.filename ? ' → ' + job.filename : '');
+    const kind = job.kind === 'restore' ? (isFr() ? 'Restauration' : 'Restore') : (isFr() ? 'Sauvegarde' : 'Backup');
+    $('ops-job-title').textContent = kind + ' · ' + (job.env || '-') + (job.filename ? ' → ' + job.filename : '');
     $('ops-job-exit').textContent = [
       job.container ? 'ctr:' + job.container : '',
       job.status !== 'running' ? 'exit:' + job.exit_code : '',
@@ -222,7 +280,7 @@
     const lines = Array.isArray(job.logs) ? job.logs.slice() : [];
     if (job.error) lines.push('ERROR: ' + job.error);
     const logEl = $('ops-job-log');
-    logEl.textContent = lines.length ? lines.join('\n') : 'Waiting for output...';
+    logEl.textContent = lines.length ? lines.join('\n') : trDyn('Waiting for output...');
     logEl.scrollTop = logEl.scrollHeight;
   }
 
@@ -264,15 +322,15 @@
   function openConfirm(mode, backup) {
     state.confirm = { mode, backup };
     const isRes = mode === 'restore';
-    $('ops-confirm-kicker').textContent = isRes ? 'RESTORE CONFIRMATION' : 'DELETE CONFIRMATION';
-    $('ops-confirm-title').textContent = (isRes ? 'Restore ' : 'Delete ') + backup.filename;
-    $('ops-confirm-msg').textContent = isRes
+    $('ops-confirm-kicker').textContent = trDyn(isRes ? 'RESTORE CONFIRMATION' : 'DELETE CONFIRMATION');
+    $('ops-confirm-title').textContent = trDyn(isRes ? 'Restore' : 'Delete') + ' ' + backup.filename;
+    $('ops-confirm-msg').textContent = trDyn(isRes
       ? 'Apply archive to target primary. Existing objects may be overwritten.'
-      : 'Permanently delete this archive from ./backups/.';
+      : 'Permanently delete this archive from ./backups/.');
     $('ops-confirm-env-wrap').hidden = !isRes;
     $('ops-confirm-db-wrap').hidden = !isRes;
     const okBtn = $('ops-confirm-ok');
-    okBtn.textContent = isRes ? 'Confirm Restore' : 'Confirm Delete';
+    okBtn.textContent = trDyn(isRes ? 'Confirm Restore' : 'Confirm Delete');
     $('ops-confirm-db').value = '';
     okBtn.disabled = isRes && populateRunningEnvs($('ops-confirm-env'), backup.env) === 0;
     const box = $('ops-confirm-box');
@@ -429,7 +487,7 @@
       populateCatalogEnvs(state.selectedEnv);
 
       const stBadge = $('ops-acc-state');
-      stBadge.textContent = data.running ? 'RUNNING' : 'STOPPED (DEFAULTS)';
+      stBadge.textContent = trDyn(data.running ? 'RUNNING' : 'STOPPED (DEFAULTS)');
       stBadge.className = 'badge ' + (data.running ? 'grn' : 'mut');
 
       const metaText = [data.engine, data.version].filter(Boolean).join(' ');
@@ -594,12 +652,15 @@
   function closeRawPreview() {
     state.rawPreview = null;
     $('ops-raw-drawer').hidden = true;
-    $('ops-raw-frame').removeAttribute('src');
+    const frame = $('ops-raw-frame');
+    frame.setAttribute('src', 'about:blank');
+    frame.removeAttribute('src');
   }
 
   function renderProxiesList(proxies) {
+    state.lastProxies = proxies;
     const list = $('ops-prx-list');
-    clear(list);
+    const frag = document.createDocumentFragment();
     proxies.forEach((p) => {
       const actions = [];
       if (isSafeRawURL(p.raw_stats_url)) {
@@ -626,13 +687,14 @@
       else if (p.proxy_type === 'pgpool') body = (p.error && !p.pgpool) ? null : renderPgPoolBody(p.pgpool);
       else body = (p.error && !(p.frontends && p.frontends.length) && !(p.backends && p.backends.length)) ? null : renderHAProxyTable(p.frontends, p.backends);
 
-      list.appendChild(el('article', { class: 'card' },
+      frag.appendChild(el('article', { class: 'card' },
         header,
         el('div', { class: 'ops-mono', text: [p.status, p.image, p.ports].filter(Boolean).join(' · ') }),
         p.error ? el('div', { class: 'banner err', text: p.error }) : null,
         body
       ));
     });
+    list.replaceChildren(frag);
   }
 
   async function loadProxies() {
@@ -695,7 +757,32 @@
   $('ops-raw-close').addEventListener('click', closeRawPreview);
   $('ops-raw-reload').addEventListener('click', () => { if (state.rawPreview) openRawPreview(state.rawPreview); });
 
+  function applyLang() {
+    const fr = isFr();
+    root.querySelectorAll('[data-oi18n]').forEach((n) => {
+      if (!n.dataset.en) n.dataset.en = n.textContent;
+      n.textContent = fr ? (FR[n.dataset.oi18n] || n.dataset.en) : n.dataset.en;
+    });
+    root.querySelectorAll('[data-oi18n-ph]').forEach((n) => {
+      if (!n.dataset.enPh) n.dataset.enPh = n.placeholder;
+      n.placeholder = fr ? (FR[n.dataset.oi18nPh] || n.dataset.enPh) : n.dataset.enPh;
+    });
+    if (state.hasSummary) updateSummary(state.lastProxyCount);
+    if (state.availableEnvs.length) {
+      populateRunningEnvs($('ops-bk-env'));
+      if (!$('ops-confirm-env-wrap').hidden) populateRunningEnvs($('ops-confirm-env'));
+    }
+    renderBackups();
+    renderJobs();
+    if (state.lastJob && !$('ops-job-banner').hidden) showJobBanner(state.lastJob);
+    if (state.confirm) openConfirm(state.confirm.mode, state.confirm.backup);
+    if (state.viewActive && state.subTab === 'access') loadAccess();
+    if (state.lastProxies) renderProxiesList(state.lastProxies);
+  }
+
   function enterOps() { state.viewActive = true; syncProxyAutoRefresh(); refreshActive(); }
+
+  window.addEventListener('mdb:lang', applyLang);
 
   window.addEventListener('mdb:view', (e) => {
     if (e.detail && e.detail.view === 'ops') enterOps();
@@ -715,6 +802,7 @@
     if (state.proxyTimer) clearInterval(state.proxyTimer);
   });
 
+  applyLang();
   const viewSection = document.getElementById('view-ops');
   if (viewSection && !viewSection.hidden) enterOps();
 })();
