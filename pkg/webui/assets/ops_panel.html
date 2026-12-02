@@ -4,19 +4,19 @@
   <header class="card">
     <div class="ops-between">
       <div>
-        <span class="ops-kicker">OPERATIONS // INFRASTRUCTURE</span>
-        <h2 class="ops-title">Ops &amp; Proxies</h2>
+        <span class="ops-kicker" data-oi18n="kick">OPERATIONS // INFRASTRUCTURE</span>
+        <h2 class="ops-title" data-oi18n="title">Ops &amp; Proxies</h2>
       </div>
       <div class="ops-group">
-        <span class="badge mut ops-num" id="ops-summary-pill" data-tip="Detected backups and running proxies">Ready</span>
-        <button type="button" class="btn sm" id="ops-btn-refresh" data-tip="Refresh active Ops tab">Refresh</button>
+        <span class="badge mut ops-num" id="ops-summary-pill" data-oi18n="ready" data-tip="Detected backups and running proxies">Ready</span>
+        <button type="button" class="btn sm" id="ops-btn-refresh" data-oi18n="ref" data-tip="Refresh active Ops tab">Refresh</button>
       </div>
     </div>
-    <p class="help-desc">Manage logical backups and restores, copy proxy or pod client commands, and inspect live HAProxy, Traefik, and PgPool-II telemetry.</p>
+    <p class="help-desc" data-oi18n="h_root">Manage logical backups and restores, copy proxy or pod client commands, and inspect live HAProxy, Traefik, and PgPool-II telemetry.</p>
     <nav class="ops-tabs" role="tablist" aria-label="Operations sub-tabs">
-      <button type="button" class="ops-tab active" role="tab" aria-selected="true" data-ops-tab="backups" data-tip="Create, restore, or delete logical database backups">Backup &amp; Restore</button>
-      <button type="button" class="ops-tab" role="tab" aria-selected="false" data-ops-tab="access" data-tip="Copy CLI, DSN, and docker exec commands for proxies and pods">Client Access</button>
-      <button type="button" class="ops-tab" role="tab" aria-selected="false" data-ops-tab="proxies" data-tip="Inspect live HAProxy, Traefik, and PgPool-II telemetry">Proxies Inspector</button>
+      <button type="button" class="ops-tab active" role="tab" aria-selected="true" data-ops-tab="backups" data-oi18n="t_bk" data-tip="Create, restore, or delete logical database backups">Backup &amp; Restore</button>
+      <button type="button" class="ops-tab" role="tab" aria-selected="false" data-ops-tab="access" data-oi18n="t_acc" data-tip="Copy CLI, DSN, and docker exec commands for proxies and pods">Client Access</button>
+      <button type="button" class="ops-tab" role="tab" aria-selected="false" data-ops-tab="proxies" data-oi18n="t_prx" data-tip="Inspect live HAProxy, Traefik, and PgPool-II telemetry">Proxies Inspector</button>
     </nav>
   </header>
 
@@ -25,18 +25,18 @@
   <!-- Sub-tab 1: Backup & Restore -->
   <section class="ops-pane" id="ops-pane-backups" data-ops-pane="backups" role="tabpanel">
     <div class="card">
-      <h3 class="ops-sec-title">Logical Backup &amp; Restore</h3>
-      <p class="help-desc">Streams native dumps (<code>mysqldump</code>, <code>pg_dump</code>, <code>mongodump</code>, <code>ysql_dump</code>) into <code>./backups/</code> safely. Restoring overwrites target objects on the selected primary.</p>
+      <h3 class="ops-sec-title" data-oi18n="bk_t">Logical Backup &amp; Restore</h3>
+      <p class="help-desc" data-oi18n="h_bk">Streams native dumps (<code>mysqldump</code>, <code>pg_dump</code>, <code>mongodump</code>, <code>ysql_dump</code>) into <code>./backups/</code> safely. Restoring overwrites target objects on the selected primary.</p>
       <div class="ops-toolbar">
         <label class="ops-field">
-          <span class="ops-label">Environment</span>
-          <select id="ops-bk-env" class="sel" data-tip="Running environment to back up"></select>
+          <span class="ops-label" data-oi18n="env">Environment</span>
+          <select id="ops-bk-env" class="sel" data-tip="Running environment to back up"><option value="" disabled selected data-oi18n="load">Loading...</option></select>
         </label>
         <label class="ops-field ops-grow">
-          <span class="ops-label">Database (optional)</span>
-          <input id="ops-bk-db" class="inp" type="text" placeholder="All databases (or one DB)" autocomplete="off" data-tip="Blank for full dump or enter one database name">
+          <span class="ops-label" data-oi18n="db_o">Database (optional)</span>
+          <input id="ops-bk-db" class="inp" type="text" placeholder="All databases (or one DB)" data-oi18n-ph="ph_db" autocomplete="off" data-tip="Blank for full dump or enter one database name">
         </label>
-        <button type="button" id="ops-bk-create" class="btn pri" data-tip="Start async logical backup into ./backups/">Create Backup</button>
+        <button type="button" id="ops-bk-create" class="btn pri" data-oi18n="mk_bk" data-tip="Start async logical backup into ./backups/">Create Backup</button>
       </div>
     </div>
 
@@ -47,7 +47,7 @@
           <strong id="ops-job-title">Backup job</strong>
           <span class="ops-mono ops-num" id="ops-job-exit"></span>
         </div>
-        <button type="button" class="btn sm" id="ops-job-close" data-tip="Hide job console">Dismiss</button>
+        <button type="button" class="btn sm" id="ops-job-close" data-oi18n="dism" data-tip="Hide job console">Dismiss</button>
       </div>
       <pre class="ops-console" id="ops-job-log"></pre>
     </div>
@@ -61,14 +61,14 @@
         </div>
         <div class="ops-group ops-end">
           <label class="ops-field" id="ops-confirm-env-wrap" hidden>
-            <span class="ops-label">Target Environment</span>
+            <span class="ops-label" data-oi18n="t_env">Target Environment</span>
             <select id="ops-confirm-env" class="sel" data-tip="Running environment receiving the restore"></select>
           </label>
           <label class="ops-field" id="ops-confirm-db-wrap" hidden>
-            <span class="ops-label">Target DB (optional)</span>
-            <input id="ops-confirm-db" class="inp" type="text" placeholder="Default" autocomplete="off" data-tip="Optional database override">
+            <span class="ops-label" data-oi18n="t_db">Target DB (optional)</span>
+            <input id="ops-confirm-db" class="inp" type="text" placeholder="Default" data-oi18n-ph="ph_def" autocomplete="off" data-tip="Optional database override">
           </label>
-          <button type="button" class="btn sm" id="ops-confirm-cancel" data-tip="Cancel operation">Cancel</button>
+          <button type="button" class="btn sm" id="ops-confirm-cancel" data-oi18n="can" data-tip="Cancel operation">Cancel</button>
           <button type="button" class="btn sm ops-danger" id="ops-confirm-ok" data-tip="Execute confirmed action">Confirm</button>
         </div>
       </div>
@@ -76,7 +76,7 @@
 
     <div class="card">
       <div class="ops-group">
-        <h3 class="ops-sec-title">Backups Inventory</h3>
+        <h3 class="ops-sec-title" data-oi18n="bk_inv">Backups Inventory</h3>
         <span class="badge mut ops-num" id="ops-bk-count" data-tip="Total backup archives stored in ./backups/">0 files</span>
         <span class="ops-mono ops-num" id="ops-bk-total" data-tip="Combined disk size of all archives in ./backups/">0 B</span>
       </div>
@@ -84,18 +84,18 @@
         <table class="tbl ops-tbl">
           <thead>
             <tr>
-              <th data-tip="Archive filename stored under ./backups/">Filename</th>
+              <th data-oi18n="c_fn" data-tip="Archive filename stored under ./backups/">Filename</th>
               <th data-tip="Source database environment that created this dump">Env</th>
-              <th data-tip="Database engine format of the logical dump">Engine</th>
-              <th class="ops-ar" data-tip="Compressed or raw archive file size on disk">Size</th>
-              <th data-tip="UTC timestamp when the archive was written">Timestamp</th>
+              <th data-oi18n="c_eng" data-tip="Database engine format of the logical dump">Engine</th>
+              <th class="ops-ar" data-oi18n="c_sz" data-tip="Compressed or raw archive file size on disk">Size</th>
+              <th data-oi18n="c_ts" data-tip="UTC timestamp when the archive was written">Timestamp</th>
               <th class="ops-ar" data-tip="Restore archive to a running primary or delete file from ./backups/">Actions</th>
             </tr>
           </thead>
           <tbody id="ops-bk-tbody"></tbody>
         </table>
       </div>
-      <div class="ops-empty" id="ops-bk-empty" hidden>No backups in <code>./backups/</code>. Select a running environment and click <strong>Create Backup</strong>.</div>
+      <div class="ops-empty" id="ops-bk-empty" hidden data-oi18n="bk_emp">No backups in <code>./backups/</code>. Select a running environment and click <strong>Create Backup</strong>.</div>
     </div>
 
     <div class="card" id="ops-jobs-card" hidden>
