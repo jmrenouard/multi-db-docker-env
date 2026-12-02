@@ -63,10 +63,10 @@
             <th data-ai18n="c_role" data-tip="Member role: PRIMARY accepts writes; SECONDARY applies replicated transactions">Role</th>
             <th data-ai18n="c_state" data-tip="Group Replication state: ONLINE, RECOVERING, OFFLINE, ERROR, or UNREACHABLE">State</th>
             <th data-tip="Write protection mode: RW (writable), RO (read_only), SRO (super_read_only blocks all writes)">RO</th>
-            <th class="num" data-tip="tx_in_queue: local transactions waiting for GR conflict certification">Cert. Q</th>
-            <th class="num" data-tip="tx_checked: cumulative transactions evaluated by the GR certification engine">Checked</th>
+            <th class="num" data-ai18n="c_certq" data-tip="tx_in_queue: local transactions waiting for GR conflict certification">Cert. Q</th>
+            <th class="num" data-ai18n="c_chk" data-tip="tx_checked: cumulative transactions evaluated by the GR certification engine">Checked</th>
             <th class="num" data-ai18n="c_conf" data-tip="conflicts_detected: write-set conflicts rejected during certification (key in Multi-Primary)">Conflicts</th>
-            <th class="num" data-tip="remote_applier_queue: certified remote transactions queued to apply locally">Applier Q</th>
+            <th class="num" data-ai18n="c_appq" data-tip="remote_applier_queue: certified remote transactions queued to apply locally">Applier Q</th>
             <th data-tip="Member lifecycle controls: promote secondary, stop GR (with quorum guard), or start GR">Actions</th>
           </tr></thead>
           <tbody id="adm-gr-body"></tbody>
@@ -93,7 +93,7 @@
             <th data-tip="Current MySQL thread command (Query, Sleep, Binlog Dump, Daemon)">Cmd</th>
             <th class="num" data-ai18n="c_time" data-tip="Seconds the thread has stayed in its current command state">Time</th>
             <th data-ai18n="c_state" data-tip="Internal MySQL execution phase for this thread">State</th>
-            <th data-tip="SQL statement currently executing on this thread">Info</th>
+            <th data-ai18n="c_info" data-tip="SQL statement currently executing on this thread">Info</th>
             <th data-tip="Cancel the active statement (Kill Query) or disconnect the session (Kill Conn)">Actions</th>
           </tr></thead>
           <tbody id="adm-proc-body"></tbody>
@@ -110,6 +110,7 @@
         <label class="adm-lbl"><span data-ai18n="node">Node</span><select class="sel adm-nsel" id="adm-sch-node" data-tip="Target node for schema inspection"></select></label>
         <form class="adm-row" id="adm-sch-form">
           <input class="inp" id="adm-sch-name" pattern="[A-Za-z0-9_]{1,64}" required placeholder="e.g. app_db" data-ai18n-ph="ph_db" data-tip="Schema identifier [A-Za-z0-9_]">
+          <select class="sel" id="adm-sch-cs" aria-label="Charset" data-tip="Default database character set"><option value="utf8mb4">utf8mb4</option><option value="utf8mb3">utf8mb3</option><option value="latin1">latin1</option><option value="ascii">ascii</option></select>
           <button type="submit" class="btn sm pri" data-ai18n="create_db" data-tip="Create database on GR primary">Create DB</button>
         </form>
       </div>
@@ -122,8 +123,8 @@
             <thead><tr>
               <th data-ai18n="c_sch" data-tip="Database schema name (click row to inspect its tables)">Schema</th>
               <th class="num" data-tip="Number of base tables inside this schema">Tables</th>
-              <th class="num" data-tip="Allocated InnoDB/storage table data size in megabytes">Data MB</th>
-              <th class="num" data-tip="Allocated secondary index size in megabytes">Idx MB</th>
+              <th class="num" data-ai18n="c_data" data-tip="Allocated InnoDB/storage table data size in megabytes">Data MB</th>
+              <th class="num" data-ai18n="c_idx" data-tip="Allocated secondary index size in megabytes">Idx MB</th>
               <th data-tip="Drop user schema on the primary (system schemas are locked)">Actions</th>
             </tr></thead>
             <tbody id="adm-sch-body"></tbody>
@@ -138,8 +139,8 @@
               <th data-tip="Table name inside the selected database schema">Table</th>
               <th data-ai18n="c_eng" data-tip="MySQL storage engine (InnoDB is required for Group Replication)">Engine</th>
               <th class="num" data-ai18n="c_rows" data-tip="Estimated row count from information_schema.TABLES">Rows</th>
-              <th class="num" data-tip="Table data size in megabytes">Data MB</th>
-              <th class="num" data-tip="Table index size in megabytes">Idx MB</th>
+              <th class="num" data-ai18n="c_data" data-tip="Table data size in megabytes">Data MB</th>
+              <th class="num" data-ai18n="c_idx" data-tip="Table index size in megabytes">Idx MB</th>
             </tr></thead>
             <tbody id="adm-tbl-body"></tbody>
           </table>
@@ -197,7 +198,7 @@
           <select class="sel" id="adm-var-pre" aria-label="Prefix" data-tip="Filter variables by prefix">
             <option value="group_replication">group_replication</option><option value="innodb">innodb</option>
             <option value="gtid">gtid</option><option value="max_">max_</option><option value="read_only">read_only</option>
-            <option value="all">all</option>
+            <option value="all" data-ai18n="all_pre">all</option>
           </select>
           <input class="inp adm-search" id="adm-var-q" type="search" placeholder="Filter variable..." data-ai18n-ph="ph_flt" data-tip="Filter displayed MySQL global variables by name or value">
           <span class="badge mut adm-num" id="adm-var-cnt" data-tip="Number of matching global variables">0</span>
