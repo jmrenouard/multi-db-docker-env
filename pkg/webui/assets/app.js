@@ -62,6 +62,78 @@
     return c.length > 22 ? `${c.slice(0, 8)}…${c.slice(-10)}` : c;
   };
 
+  const FR_TIP = {
+    'Active database cluster environment profile (e.g. innodb for MySQL 8.4, innodb97 for MySQL 9.7)': 'Profil d’environnement actif (ex. innodb MySQL 8.4, innodb97 MySQL 9.7)',
+    'Active database engine release or MDB CLI version': 'Version active du moteur ou de la CLI MDB',
+    'ONLINE Group Replication members out of total configured cluster nodes': 'Membres Group Replication EN LIGNE sur le total configuré',
+    'Live HAProxy and cluster node telemetry': 'Télémétrie HAProxy et nœuds du cluster en direct',
+    'Run SQL per node or proxy endpoint': 'Exécuter du SQL par nœud ou point d’accès proxy',
+    'Load test_db datasets and verify replication': 'Charger les jeux test_db et vérifier la réplication',
+    'Group Replication failover, sessions, schemas, users, tuning': 'Bascule Group Replication, sessions, schémas, utilisateurs, réglages',
+    'Start, stop, and manage all 32 database solutions': 'Démarrer, stopper et piloter les 32 solutions SGBD',
+    'Backups, client access commands, and proxy inspector': 'Sauvegardes, commandes client et inspecteur de proxies',
+    'Timestamp of the last successful /api/status telemetry refresh': 'Horodatage de la dernière télémétrie /api/status',
+    'Toggle automatic 5-second telemetry polling': 'Activer/couper le rafraîchissement auto toutes les 5s',
+    'Refresh cluster and dataset telemetry now': 'Actualiser la télémétrie cluster et bases maintenant',
+    'Show or hide contextual help text and explanatory tooltips across all views': 'Afficher ou masquer les textes d’aide et infobulles',
+    'Switch interface language to English': 'Basculer l’interface en anglais',
+    'Switch interface language to French (Français)': 'Basculer l’interface en français',
+    'HAProxy container routing RW and RO traffic to healthy Group Replication nodes': 'Conteneur HAProxy routant RW et RO vers les nœuds GR sains',
+    'Docker container runtime state of the HAProxy load balancer': 'État runtime Docker du répartiteur HAProxy',
+    'Open native HAProxy HTML statistics dashboard via backend proxy bridge': 'Ouvrir les stats HTML natives HAProxy via le pont backend',
+    'HAProxy backend pool (mysql_primary for RW writes, mysql_secondaries for RO reads)': 'Pool backend HAProxy (mysql_primary RW, mysql_secondaries RO)',
+    'Target MySQL backend server name inside the HAProxy pool': 'Nom du serveur MySQL cible dans le pool HAProxy',
+    'HAProxy routing state: UP receives frontend traffic, DOWN is excluded by health checks': 'État HAProxy : UP reçoit le trafic, DOWN est exclu par les sondes',
+    'Last HAProxy health check code (L7OK=200 OK, L7STS=503 excluded, L4OK=TCP open) and probe latency': 'Dernier code sonde HAProxy (L7OK=200, L7STS=503 exclu, L4OK=TCP) et latence',
+    'Current active sessions / total cumulative sessions routed to this backend server': 'Sessions actives / total cumulé routé vers ce serveur backend',
+    'Total bytes received from (↓) and sent to (↑) this backend server': 'Octets reçus (↓) et envoyés (↑) par ce serveur backend',
+    'Active current sessions / peak concurrent sessions (total cumulative connections)': 'Sessions actives / pic simultané (total cumulé)',
+    'Bytes received from clients (↓) and sent back to clients (↑)': 'Octets reçus des clients (↓) et renvoyés (↑)',
+    'Target MySQL backend container inside this HAProxy pool': 'Conteneur MySQL cible dans ce pool HAProxy',
+    'Active current sessions / total cumulative sessions handled by this backend': 'Sessions actives / total cumulé traité par ce backend',
+    'Bytes received from (↓) and sent to (↑) this backend server': 'Octets reçus de (↓) et envoyés vers (↑) ce serveur',
+    'MySQL daemon (mysqld) is running and directly reachable on its host port': 'Le démon MySQL (mysqld) est actif et joignable sur son port hôte',
+    'MySQL daemon is unreachable or its Docker container is stopped': 'Démon MySQL injoignable ou conteneur Docker arrêté',
+    'Group Replication PRIMARY: accepts read-write transactions and replicates them to peers': 'PRIMARY GR : accepte les écritures et les réplique vers les pairs',
+    'Group Replication SECONDARY: applies replicated transactions and serves read-only queries': 'SECONDARY GR : applique les transactions et sert les lectures',
+    'Not currently assigned a Group Replication role (standalone or detached from the group)': 'Aucun rôle GR assigné (autonome ou détaché du groupe)',
+    'Group Replication member is ONLINE, synchronized, and participating in cluster quorum': 'Membre GR EN LIGNE, synchronisé et participant au quorum',
+    'Member is rejoining Group Replication and catching up missing transactions from a donor': 'Membre en récupération rejoignant GR depuis un donneur',
+    'Group Replication stopped due to an applier, certification, or network error': 'GR arrêté suite à une erreur applier, certification ou réseau',
+    'Member lost network contact with the majority of Group Replication peers': 'Membre ayant perdu le contact réseau avec la majorité du groupe',
+    'Group Replication is OFFLINE on this node — it does not participate in quorum or receive writes': 'GR HORS LIGNE sur ce nœud — exclu du quorum et des écritures',
+    'Read-Write enabled (read_only=OFF, super_read_only=OFF): accepts write transactions': 'Lecture-Écriture activée (read_only=OFF, super_read_only=OFF)',
+    'Super Read-Only (super_read_only=ON): blocks ALL writes including SUPER/admin accounts': 'Super Lecture Seule (super_read_only=ON) : bloque TOUTES les écritures',
+    'Read-Only (read_only=ON): blocks non-SUPER writes while allowing replication appliers': 'Lecture Seule (read_only=ON) : bloque les écritures hors SUPER',
+    'Node is unreachable and excluded from all HAProxy frontend pools': 'Nœud injoignable et exclu des pools frontends HAProxy',
+    'HAProxy routes both Read-Write and Read-Only frontend traffic to this node (Multi-Primary)': 'HAProxy route le trafic RW et RO vers ce nœud (Multi-Primary)',
+    'HAProxy routes Read-Write frontend traffic to this node (UP in mysql_primary)': 'HAProxy route le trafic RW vers ce nœud (UP dans mysql_primary)',
+    'HAProxy routes Read-Only frontend traffic to this node (UP in mysql_secondaries)': 'HAProxy route le trafic RO vers ce nœud (UP dans mysql_secondaries)',
+    'HAProxy routes frontend traffic to this node': 'HAProxy route le trafic frontend vers ce nœud',
+    'MySQL is UP on its direct port, but HAProxy marks this node DOWN in RW/RO pools — clients cannot reach it via HAProxy frontends': 'MySQL actif sur son port direct, mais HAProxy le marque DOWN — inaccessible via les frontends',
+    '3-layer status mismatch: mysqld is directly reachable on its host port, while Group Replication membership or HAProxy L7 frontend routing excludes it': 'Écart 3 couches : mysqld répond en direct, mais GR ou le routage L7 HAProxy l’exclut',
+    'Direct host TCP port mapped to this container MySQL port 3306 (bypasses HAProxy)': 'Port TCP hôte mappé vers 3306 du conteneur (contourne HAProxy)',
+    'Open a dedicated SQL Workbench tab directly targeting this node': 'Ouvrir un onglet SQL ciblant directement ce nœud',
+    'MySQL server version reported by @@version / Group Replication metadata': 'Version MySQL remontée par @@version / métadonnées GR',
+    'Current open client threads (Threads_connected) and server uptime since start': 'Connexions ouvertes (Threads_connected) et durée de fonctionnement',
+    'User database schema currently present on this node': 'Schéma utilisateur présent sur ce nœud',
+    'Dataset schema is present on the cluster': 'Le schéma est présent sur le cluster',
+    'Dataset SQL files found locally and ready to inject': 'Fichiers SQL présents localement et prêts à injecter',
+    'Dataset SQL files missing in local test_db directory': 'Fichiers SQL absents du dossier local test_db',
+    'Target MySQL schema name created by this dataset': 'Schéma MySQL cible créé par ce jeu',
+    'Load dataset onto PRIMARY node and verify automatic Group Replication': 'Charger le jeu sur le PRIMARY et vérifier la réplication',
+    'Current execution status of this asynchronous dataset injection job': 'Statut actuel de ce job asynchrone d’injection'
+  };
+  const trTip = (s) => {
+    if (!s) return s;
+    if (FR_TIP[s]) return FR_TIP[s];
+    if (s.startsWith('Global Transaction Identifier (@@gtid_executed): ')) return 'Identifiant global de transaction (@@gtid_executed) : ' + s.slice(47);
+    if (s.startsWith('Active TLS cipher negotiated on monitoring connection: ')) return 'Chiffrement TLS négocié sur la connexion de sonde : ' + s.slice(55);
+    if (s.startsWith('Schema replicated and verified on ')) return 'Schéma répliqué et vérifié sur ' + s.slice(34);
+    if (s.startsWith('Schema not yet present on ')) return 'Schéma absent sur ' + s.slice(26);
+    return s;
+  };
+
   // Viewport-clamped floating tooltip portal (#mdb-tooltip) immune to overflow clipping.
   let tipEl = null, tipTarget = null;
   function hideTip() {
@@ -70,7 +142,7 @@
   }
   function showTip(el) {
     if (!st.help || document.body.classList.contains('hide-help')) return hideTip();
-    const text = (st.lang === 'fr' && el.dataset.tipFr) || el.dataset.tip;
+    const text = (st.lang === 'fr' && (el.dataset.tipFr || trTip(el.dataset.tip))) || el.dataset.tip;
     if (!text) return hideTip();
     if (!tipEl) {
       tipEl = document.createElement('div');
