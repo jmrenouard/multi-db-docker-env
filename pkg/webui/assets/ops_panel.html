@@ -100,19 +100,19 @@
 
     <div class="card" id="ops-jobs-card" hidden>
       <div class="ops-group">
-        <h3 class="ops-sec-title">Recent Jobs</h3>
+        <h3 class="ops-sec-title" data-oi18n="jobs">Recent Jobs</h3>
         <span class="badge mut ops-num" id="ops-jobs-count" data-tip="Number of recent backup/restore jobs tracked in memory">0</span>
       </div>
       <div class="tbox">
         <table class="tbl ops-tbl">
           <thead>
             <tr>
-              <th data-tip="Unique asynchronous backup or restore job identifier">Job</th>
-              <th data-tip="Operation type: backup or restore">Kind</th>
+              <th data-oi18n="c_job" data-tip="Unique asynchronous backup or restore job identifier">Job</th>
+              <th data-oi18n="c_knd" data-tip="Operation type: backup or restore">Kind</th>
               <th data-tip="Target database environment">Env</th>
-              <th data-tip="Archive filename written or restored">File</th>
-              <th data-tip="Execution status: RUNNING, SUCCEEDED, or FAILED">Status</th>
-              <th class="ops-ar" data-tip="Process exit code (0 indicates success)">Exit</th>
+              <th data-oi18n="c_fn" data-tip="Archive filename written or restored">File</th>
+              <th data-oi18n="c_st" data-tip="Execution status: RUNNING, SUCCEEDED, or FAILED">Status</th>
+              <th class="ops-ar" data-oi18n="c_ex" data-tip="Process exit code (0 indicates success)">Exit</th>
               <th class="ops-ar" data-tip="Open the redacted command log output for this job">Logs</th>
             </tr>
           </thead>
@@ -125,17 +125,17 @@
   <!-- Sub-tab 2: Standard Client Access (Proxy & Pods) -->
   <section class="ops-pane" id="ops-pane-access" data-ops-pane="access" role="tabpanel" hidden>
     <div class="card">
-      <h3 class="ops-sec-title">Standard Client Access — Proxy &amp; Pods</h3>
-      <p class="help-desc">Connect via proxies for RW/RO routing or directly to pods for node checks. Commands use <code>$DB_ROOT_PASSWORD</code> from <code>.env</code>, show TLS CA paths, and include WSL2 <code>docker exec</code> fallbacks.</p>
+      <h3 class="ops-sec-title" data-oi18n="acc_t">Standard Client Access — Proxy &amp; Pods</h3>
+      <p class="help-desc" data-oi18n="h_acc">Connect via proxies for RW/RO routing or directly to pods for node checks. Commands use <code>$DB_ROOT_PASSWORD</code> from <code>.env</code>, show TLS CA paths, and include WSL2 <code>docker exec</code> fallbacks.</p>
       <div class="ops-toolbar">
         <label class="ops-field ops-grow">
-          <span class="ops-label">Catalog Solution (32 Environments)</span>
+          <span class="ops-label" data-oi18n="cat_s">Catalog Solution (32 Environments)</span>
           <select id="ops-acc-env" class="sel" data-tip="Choose any catalog solution for client commands"></select>
         </label>
         <div class="ops-group">
-          <span class="badge mut" id="ops-acc-state" data-tip="Live runtime status: RUNNING uses detected ports, STOPPED shows default catalog ports">Checking</span>
+          <span class="badge mut" id="ops-acc-state" data-oi18n="chk" data-tip="Live runtime status: RUNNING uses detected ports, STOPPED shows default catalog ports">Checking</span>
           <span class="badge cyan" id="ops-acc-meta" hidden data-tip="Database engine family and release version for this solution"></span>
-          <button type="button" class="btn sm" id="ops-acc-reload" data-tip="Re-probe live ports and containers">Reload</button>
+          <button type="button" class="btn sm" id="ops-acc-reload" data-oi18n="rel" data-tip="Re-probe live ports and containers">Reload</button>
         </div>
       </div>
       <div class="ops-hint" id="ops-acc-hint" hidden></div>
@@ -144,44 +144,44 @@
     <div class="card">
       <div class="ops-between">
         <div class="ops-group">
-          <h3 class="ops-sec-title">Proxy Endpoints</h3>
+          <h3 class="ops-sec-title" data-oi18n="prx_e">Proxy Endpoints</h3>
           <span class="badge cyan ops-num" id="ops-acc-proxy-count" data-tip="Number of client-facing proxy endpoints configured for this solution">0</span>
         </div>
         <span class="ops-mono">HAProxy RW/RO · Traefik · PgPool-II</span>
       </div>
       <div class="ops-ep-grid" id="ops-acc-proxies"></div>
-      <div class="ops-empty" id="ops-acc-proxies-empty" hidden>No proxy endpoints configured for this solution.</div>
+      <div class="ops-empty" id="ops-acc-proxies-empty" hidden data-oi18n="prx_no">No proxy endpoints configured for this solution.</div>
     </div>
 
     <div class="card">
       <div class="ops-between">
         <div class="ops-group">
-          <h3 class="ops-sec-title">Per-Pod / Node Endpoints</h3>
+          <h3 class="ops-sec-title" data-oi18n="pod_e">Per-Pod / Node Endpoints</h3>
           <span class="badge grn ops-num" id="ops-acc-pod-count" data-tip="Number of direct database node endpoints discovered for this solution">0</span>
         </div>
         <span class="ops-mono">Direct ports · docker exec · SQL jump</span>
       </div>
       <div class="ops-ep-grid" id="ops-acc-pods"></div>
-      <div class="ops-empty" id="ops-acc-pods-empty" hidden>No pod endpoints discovered for this solution.</div>
+      <div class="ops-empty" id="ops-acc-pods-empty" hidden data-oi18n="pod_no">No pod endpoints discovered for this solution.</div>
     </div>
   </section>
 
   <!-- Sub-tab 3: All-Proxies Inspector -->
   <section class="ops-pane" id="ops-pane-proxies" data-ops-pane="proxies" role="tabpanel" hidden>
     <div class="card">
-      <h3 class="ops-sec-title">All-Proxies Live Inspector</h3>
-      <p class="help-desc">Monitors frontends, backends, routers, and pool nodes across HAProxy, Traefik, and PgPool-II. Native stats open via <code>/api/ops/proxies/&lt;ctr&gt;/raw</code> for WSL2 reliability.</p>
+      <h3 class="ops-sec-title" data-oi18n="prx_t">All-Proxies Live Inspector</h3>
+      <p class="help-desc" data-oi18n="h_prx">Monitors frontends, backends, routers, and pool nodes across HAProxy, Traefik, and PgPool-II. Native stats open via <code>/api/ops/proxies/&lt;ctr&gt;/raw</code> for WSL2 reliability.</p>
       <div class="ops-toolbar ops-between">
         <div class="ops-kpi-row">
-          <span data-tip="Total running proxy containers discovered via Docker (HAProxy, Traefik, PgPool-II)"><strong>Proxies:</strong> <span class="ops-num" id="ops-prx-count">0</span></span>
-          <span data-tip="Timestamp of the last successful proxy telemetry refresh"><strong>Updated:</strong> <span class="ops-num" id="ops-prx-updated">--:--:--</span></span>
+          <span data-tip="Total running proxy containers discovered via Docker (HAProxy, Traefik, PgPool-II)"><strong data-oi18n="prx_l">Proxies:</strong> <span class="ops-num" id="ops-prx-count">0</span></span>
+          <span data-tip="Timestamp of the last successful proxy telemetry refresh"><strong data-oi18n="upd_l">Updated:</strong> <span class="ops-num" id="ops-prx-updated">--:--:--</span></span>
         </div>
         <div class="ops-group">
           <label class="ops-toggle" data-tip="Auto-refresh proxies every 5 seconds">
             <input type="checkbox" id="ops-prx-auto" checked>
-            <span>Auto-refresh (5s)</span>
+            <span data-oi18n="auto">Auto-refresh (5s)</span>
           </label>
-          <button type="button" class="btn sm pri" id="ops-prx-refresh" data-tip="Refresh all running proxies now">Refresh Proxies</button>
+          <button type="button" class="btn sm pri" id="ops-prx-refresh" data-oi18n="ref_p" data-tip="Refresh all running proxies now">Refresh Proxies</button>
         </div>
       </div>
     </div>
@@ -189,13 +189,13 @@
     <div class="card ops-accent" id="ops-raw-drawer" hidden>
       <div class="ops-between">
         <div class="ops-group">
-          <span class="badge cyan">NATIVE STATS</span>
+          <span class="badge cyan" data-oi18n="nat">NATIVE STATS</span>
           <strong id="ops-raw-title">Proxy Preview</strong>
         </div>
         <div class="ops-group">
-          <a class="btn sm" id="ops-raw-ext" href="#" target="_blank" rel="noopener" data-tip="Open native stats in a new tab">Open New Tab</a>
-          <button type="button" class="btn sm" id="ops-raw-reload" data-tip="Reload inline preview">Reload</button>
-          <button type="button" class="btn sm" id="ops-raw-close" data-tip="Close inline preview">Close</button>
+          <a class="btn sm" id="ops-raw-ext" href="#" target="_blank" rel="noopener" data-oi18n="op_t" data-tip="Open native stats in a new tab">Open New Tab</a>
+          <button type="button" class="btn sm" id="ops-raw-reload" data-oi18n="rel" data-tip="Reload inline preview">Reload</button>
+          <button type="button" class="btn sm" id="ops-raw-close" data-oi18n="cls" data-tip="Close inline preview">Close</button>
         </div>
       </div>
       <iframe id="ops-raw-frame" class="ops-raw-frame" sandbox="" title="Native Proxy Stats Preview"></iframe>
@@ -203,7 +203,7 @@
     </div>
 
     <div class="ops-proxy-list" id="ops-prx-list"></div>
-    <div class="card ops-empty" id="ops-prx-empty" hidden>No running proxy containers (<code>haproxy*</code>, <code>traefik*</code>, <code>pgpool*</code>) detected.</div>
+    <div class="card ops-empty" id="ops-prx-empty" hidden data-oi18n="prx_emp">No running proxy containers (<code>haproxy*</code>, <code>traefik*</code>, <code>pgpool*</code>) detected.</div>
   </section>
 </div>
 {{end}}
