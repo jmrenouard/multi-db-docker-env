@@ -239,6 +239,7 @@ func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request
 	var req struct {
 		Action  string `json:"action"`
 		Name    string `json:"name"`
+		Charset string `json:"charset"`
 		Confirm bool   `json:"confirm"`
 	}
 	if !decodeAdminJSON(w, r, &req) {
@@ -260,11 +261,20 @@ func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request
 		badReq(w, "confirmation required")
 		return
 	}
-	verb := "CREATE"
+	var sql string
 	if req.Action == "drop" {
-		verb = "DROP"
+		sql = fmt.Sprintf("DROP DATABASE `%s`;", req.Name)
+	} else if req.Charset != "" {
+		switch req.Charset {
+		case "utf8mb4", "utf8mb3", "latin1", "ascii":
+			sql = fmt.Sprintf("CREATE DATABASE `%s` CHARACTER SET %s;", req.Name, req.Charset)
+		default:
+			badReq(w, "invalid charset")
+			return
+		}
+	} else {
+		sql = fmt.Sprintf("CREATE DATABASE `%s`;", req.Name)
 	}
-	sql := fmt.Sprintf("%s DATABASE `%s`;", verb, req.Name)
 	s.execOnControlNode(w, r, 15*time.Second, sql, "", func(t string) map[string]any {
 		return map[string]any{"ok": true, "action": req.Action, "name": req.Name, "target": t, "message": fmt.Sprintf("schema %s: %s succeeded on %s", req.Name, req.Action, t)}
 	})
