@@ -12,8 +12,9 @@
 
   // English default dynamic strings; static HTML defaults are snapshotted in data-en
   const EN = {
-    promote: 'Promote', start_gr: 'Start GR', stop_gr: 'Stop GR',
+    promote: 'Promote', start_gr: 'Start GR', boot_gr: 'Bootstrap GR', stop_gr: 'Stop GR',
     to_multi: 'Switch to Multi-Primary', to_single: 'Switch to Single-Primary',
+    p_grp: 'Group', p_flow: 'Flow', p_cons: 'Consistency',
     kill_q: 'Kill Query', kill_c: 'Kill Conn', drop: 'Drop', lock: 'Lock',
     unlock: 'Unlock', tune: 'Tune', locked: 'Locked', sys: 'System',
     active: 'ACTIVE', blocked: 'LOCKED', empty: 'No data available',
@@ -23,6 +24,7 @@
     cfm_multi: 'Switch cluster to Multi-Primary mode?',
     cfm_single: 'Switch cluster to Single-Primary mode?',
     cfm_start: 'Start Group Replication on this node?',
+    cfm_boot: 'Bootstrap Group Replication on this node? Run only when 0 members are ONLINE.',
     cfm_stop: 'Stop Group Replication on this node?',
     cfm_kill: 'Terminate the selected MySQL query or connection?',
     cfm_drop_db: 'Permanently drop this database on the primary?',
@@ -33,6 +35,7 @@
     tip_prom: 'Elect this secondary as group PRIMARY',
     tip_stop: 'Stop Group Replication on this node',
     tip_start: 'Rejoin this node to Group Replication',
+    tip_boot: 'Bootstrap Group Replication from this node (0 members ONLINE)',
     tip_mode: 'Switch cluster primary topology mode',
     tip_kq: 'Cancel active query on this thread',
     tip_kc: 'Terminate client connection',
@@ -59,6 +62,9 @@
     create_db: 'Créer base', create_usr: 'Créer utilisateur', pass: 'Mot de passe', apply: 'Appliquer SET GLOBAL',
     c_node: 'Nœud', c_role: 'Rôle', c_state: 'État', c_conf: 'Conflits', c_user: 'Utilisateur', c_host: 'Hôte',
     c_time: 'Temps', c_sch: 'Schéma', c_eng: 'Moteur', c_rows: 'Lignes', c_acct: 'Compte', c_val: 'Valeur',
+    c_certq: 'File cert.', c_chk: 'Vérifiées', c_appq: 'File applier', c_info: 'Requête',
+    c_data: 'Données Mo', c_idx: 'Index Mo', all_pre: 'tous',
+    p_grp: 'Groupe', p_flow: 'Flux', p_cons: 'Cohérence',
     ph_db: 'ex: app_db', ph_flt: 'Filtrer variable...',
     h_root: 'Gérez topologie GR, bascule, sessions, schémas, comptes et réglages SET GLOBAL.',
     h_gr: 'Surveillez les files GR, vérifiez HAProxy, promouvez un primaire ou basculez le mode.',
@@ -66,8 +72,9 @@
     h_sch: 'Inspectez bases et tailles de tables ; créez ou supprimez des schémas sur le primaire.',
     h_usr: 'Auditez les comptes MySQL, créez des accès et verrouillez ou supprimez les comptes.',
     h_var: 'Filtrez les variables serveur et appliquez en direct les paramètres SET GLOBAL autorisés.',
-    promote: 'Promouvoir', start_gr: 'Démarrer GR', stop_gr: 'Arrêter GR',
+    promote: 'Promouvoir', start_gr: 'Démarrer GR', boot_gr: 'Amorcer GR', stop_gr: 'Arrêter GR',
     to_multi: 'Passer en Multi-Primary', to_single: 'Passer en Single-Primary',
+    kill_q: 'Tuer requête', kill_c: 'Tuer session',
     drop: 'Supprimer', lock: 'Verrouiller', unlock: 'Déverrouiller', tune: 'Régler',
     locked: 'Verrouillé', sys: 'Système', active: 'ACTIF', blocked: 'VERROUILLÉ',
     empty: 'Aucune donnée disponible', hap_ok: 'HAProxy aligné', hap_bad: 'Désalignement HAProxy',
@@ -76,6 +83,7 @@
     cfm_multi: 'Basculer le cluster en mode Multi-Primary ?',
     cfm_single: 'Basculer le cluster en mode Single-Primary ?',
     cfm_start: 'Démarrer Group Replication sur ce nœud ?',
+    cfm_boot: 'Amorcer Group Replication sur ce nœud ? Uniquement si 0 membre est ONLINE.',
     cfm_stop: 'Arrêter Group Replication sur ce nœud ?',
     cfm_kill: 'Interrompre la requête ou connexion MySQL sélectionnée ?',
     cfm_drop_db: 'Supprimer définitivement cette base sur le primaire ?',
@@ -86,6 +94,7 @@
     tip_prom: 'Élire ce secondaire comme PRIMARY du groupe',
     tip_stop: 'Arrêter Group Replication sur ce nœud',
     tip_start: 'Réintégrer ce nœud dans Group Replication',
+    tip_boot: 'Amorcer Group Replication depuis ce nœud (0 membre ONLINE)',
     tip_mode: 'Basculer le mode Single/Multi-Primary du cluster',
     tip_kq: 'Annuler la requête SQL active sur ce thread',
     tip_kc: 'Fermer la connexion client MySQL',
@@ -199,6 +208,12 @@
     toast(r.message || t('done'), 'ok');
     if (reload) await reload();
     if (refreshMain && typeof mdb().refreshStatus === 'function') mdb().refreshStatus();
+    if (url === '/api/admin/gr/action') {
+      setTimeout(() => {
+        const sec = $('view-admin');
+        if (sec && !sec.hidden && st.tab === 'gr' && !st.busy && loading === 0 && $('adm-confirm').hidden) loadGr();
+      }, 2500);
+    }
   }
 
   // Dynamic cluster profile sync (supports MySQL 8.4 innodb & MySQL 9.7 innodb97)
@@ -226,11 +241,13 @@
     const changed = st.env && s.env && st.env !== s.env;
     syncEnv(s.env, s.engine_version);
     if (Array.isArray(s.nodes) && s.nodes.length) syncNodes(s.nodes);
+    const sec = $('view-admin');
     if (changed) {
       st.gr = null;
       st.selSch = '';
-      const sec = $('view-admin');
       if (sec && !sec.hidden) loadTab();
+    } else if (sec && !sec.hidden && st.tab === 'gr' && !st.busy && loading === 0 && $('adm-confirm').hidden) {
+      loadGr();
     }
   }
 
@@ -335,10 +352,10 @@
       ? (t('hap_ok') + ': ' + (d.haproxy_primary || d.primary_host || '-'))
       : (t('hap_bad') + ': ' + (d.haproxy_primary || '?') + ' != ' + (d.primary_host || '?'));
     $('adm-gr-pills').replaceChildren(
-      pill('Group', shortId(d.group_name), 'group_replication_group_name UUID: ' + (d.group_name || '-')),
+      pill(t('p_grp'), shortId(d.group_name), 'group_replication_group_name UUID: ' + (d.group_name || '-')),
       h('span', 'badge ' + (d.single_primary_mode ? 'cyan' : 'amb'), d.single_primary_mode ? 'SINGLE-PRIMARY' : 'MULTI-PRIMARY', { 'data-tip': t(d.single_primary_mode ? 'tip_sp' : 'tip_mp') }),
-      pill('Flow', d.flow_control_mode || '-', t('tip_flow')),
-      pill('Consistency', d.consistency || '-', t('tip_cons')),
+      pill(t('p_flow'), d.flow_control_mode || '-', t('tip_flow')),
+      pill(t('p_cons'), d.consistency || '-', t('tip_cons')),
       h('span', 'badge ' + qCls + ' adm-num', d.online_members + '/' + members.length + ' ONLINE', { 'data-tip': t('tip_quor') }),
       h('span', 'badge ' + (d.haproxy_primary_match ? 'grn' : 'amb'), hapTxt, { 'data-tip': t('tip_hap') })
     );
@@ -380,6 +397,11 @@
       }
       if (m.member_state === 'ONLINE' || m.member_state === 'RECOVERING') {
         wrap.append(btn('adm-danger', t('stop_gr'), () => promptStopGr(m), t('tip_stop')));
+      } else if (d.online_members === 0) {
+        wrap.append(btn('pri', t('boot_gr'), () => askConfirm({
+          title: t('boot_gr') + ' · ' + m.id, msg: t('cfm_boot'),
+          run: () => postAct('/api/admin/gr/action', { action: 'start_gr', target: m.id, bootstrap: true, confirm: true }, loadGr, true)
+        }), t('tip_boot')));
       } else {
         wrap.append(btn('', t('start_gr'), () => askConfirm({
           title: t('start_gr') + ' · ' + m.id, msg: t('cfm_start'),
@@ -512,7 +534,7 @@
     setErr('');
     try {
       st.selSch = name;
-      await postAct('/api/admin/schemas', { action: 'create', name, confirm: true }, loadSchemas, true);
+      await postAct('/api/admin/schemas', { action: 'create', name, charset: $('adm-sch-cs').value, confirm: true }, loadSchemas, true);
       inp.value = '';
     } catch (e) { setErr(e.message); toast(e.message, 'err'); } finally { st.busy = false; }
   });
