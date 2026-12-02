@@ -86,6 +86,16 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-198 -- Remediate Web UI GR Admin, Layout, Windows Delete Retry & FR i18n Audit (`#730`-`#741`, `#750`)
+- **Timestamp / Issue / Branch**: `2026-12-02T01:20Z` | Issues `#730`-`#736`, `#738`, `#740`, `#741`, `#750` | `docs/issue-750-act198-rca152-webui-audit`
+- **Request**: Resolve all Web UI backend, CSS layout, UX, and French i18n parity findings across GR Admin, Overview, Solutions Catalog, Test DBs, and Ops & Proxies via atomic sub-15K PRs.
+- **Changes**:
+  - **Backend (`@backend-gr`)**: Merged PR `#737` (`9cbf16e`, Issue `#731`, `12,844` B) filtering empty-host `OFFLINE` GR rows, adding 5s per-node probe/query timeouts under a 20s budget with `200 OK` partial warnings, explicit/auto GR bootstrap + `OFF` cleanup, and allowlisted schema `charset` (`utf8mb4`/`utf8mb3`/`latin1`/`ascii`); merged PR `#739` (`94abc77`, Issue `#733`, `4,051` B) adding `opsRemove` 5x80ms Windows retry in `deleteOpsBackupFile` and `datacharmer/test_db` size/credit metadata in `datasets.go`.
+  - **CSS, Catalog & Overview (`@ui-layout`)**: Merged PR `#742` (`80ba882`, Issue `#734`, `9,951` B) adding `color-scheme: dark`, thin scrollbars, `.card { min-width: 0 }`, compact 1-row EN/FR topbar, equal-width `.nodes.uniform` 4-col `.kv-g`, 2x2 `.ds-grid`, and `admin.css`/`ops.css` overflow/wrap fixes; merged PR `#743` (`4b98082`, Issue `#735`, `8,609` B) deduplicating proxy/infra badges, adding `#cat-ws-test`, and restoring UTF-8 FR accents; merged PR `#744` (`d900347`, Issue `#736`, `12,630` B) & PR `#745` (`3cce5f7`, Issue `#738`, `9,807` B) adding `pointerdown` tooltip dismiss, concise FR topbar, `FRONTEND NOT ROUTABLE`, and full `app.js` FR status/tooltip localization.
+  - **GR Admin & Ops UX/i18n (`@ui-i18n`)**: Merged PR `#746` (`ff8c7aa`, Issue `#730`, `13,691` B) adding `Bootstrap GR` CTA at `0` online, 2.5s `postAct` + `applyStatus` HAProxy sync, `#adm-sch-cs` charset selector, and FR labels; merged PR `#747` (`9a3f1c6`, Issue `#732`, `12,871` B), PR `#748` (`d5f92ce`, Issue `#740`, `9,046` B), & PR `#749` (`e26bead`, Issue `#741`, `9,802` B) preserving `Preview Inline` across 5s auto-refreshes via `DocumentFragment.replaceChildren` + `about:blank` unmount, seeding `#ops-bk-env` `Loading...`, and completing Ops FR i18n.
+  - **Governance (`@shepherd-5`)**: Recorded `ACT-198` and `RCA-152` (`#750`).
+- **Result**: Integrated `main` (`e26bead`) verified with `node --check` (`4/4` JS files exit `0`), `go vet ./...` (`0`), `go test -count=1 ./...` (`12/12` packages PASS), `python -m unittest discover -s tests -v` (`111` OK, `6` skipped), and `/ponytail-review` PASS (`@verifier-5`) across every sub-15K PR.
+
 ### ACT-197 -- Add EN & FR Release Pipeline and Docker Publish Docs (`#720`, `#728`)
 - **Timestamp / Issue / Branch**: `2026-12-01T21:39Z` | `#720`, `#728` | `docs/issue-720-release-pipeline-en`, `docs/issue-728-release-pipeline-fr`
 - **Request**: Add separate EN Reference and FR Explanation pages for GitHub Actions release, Docker Hub publish, and docs deploy pipelines.
