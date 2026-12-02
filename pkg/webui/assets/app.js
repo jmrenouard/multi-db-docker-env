@@ -4,7 +4,7 @@
 
   // French overrides for static HTML [data-i18n] nodes (English is the default).
   const FR_STATIC = {
-    title: 'Console InnoDB Cluster', navOver: "Vue d'ensemble", navWb: 'Workbench SQL',
+    title: 'Console Multi-DB', navOver: "Vue d'ensemble", navWb: 'SQL',
     navDs: 'Bases test_db', navAdm: 'Admin GR', navCat: 'Solutions', navOps: 'Ops & Proxies',
     auto: 'Auto 5s', ref: 'Actualiser', pKick: 'ROUTAGE PROXY', pBks: 'Backends & Sondes',
     cPrx: 'Proxy', cSrv: 'Serveur', cSt: 'État', cChk: 'Check', cSes: 'Sess', cTrf: 'Trafic',
@@ -13,6 +13,13 @@
     hOver: 'Santé HAProxy en direct et télémétrie Group Replication (rôle, lecture seule, TLS, connexions, GTID).',
     hWb: 'Chaque onglet cible indépendamment un nœud MySQL ou HAProxy avec son propre SQL, schéma, résultat et historique.',
     hDs: 'Injectez une base test_db sur le nœud primaire et vérifiez sa réplication Group Replication sur tous les nœuds.'
+  };
+
+  const DS_DESC_FR = {
+    sakila: 'Base location DVD (~3,4 Mo, 16 tables InnoDB)',
+    employees: 'Base RH (~172 Mo, 300k employés, 2,84M salaires)',
+    employees_partitioned: 'Base RH partitionnée (RANGE COLUMNS)',
+    employees_objects: 'Routines et vues complémentaires pour employees'
   };
 
   // Dynamic strings indexed as [English, French].
@@ -38,6 +45,7 @@
   };
 
   const $ = (id) => document.getElementById(id);
+  const L = (en, fr) => (st.lang === 'fr' ? fr : en);
   const t = (k) => (DYN[k] ? DYN[k][st.lang === 'fr' ? 1 : 0] : (st.lang === 'fr' && FR_STATIC[k]) || k);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tipAttr = (txt) => (txt ? ` data-tip="${esc(txt)}"` : '');
@@ -93,6 +101,7 @@
     else if (el !== tipTarget) showTip(el);
   });
   document.addEventListener('mouseout', (e) => { if (tipTarget && !closestTip(e.relatedTarget)) hideTip(); });
+  document.addEventListener('pointerdown', hideTip, true);
   document.addEventListener('focusin', (e) => { const el = closestTip(e.target); if (el) showTip(el); else hideTip(); });
   document.addEventListener('focusout', hideTip);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
@@ -103,6 +112,12 @@
   // Shared HAProxy & Group Replication explanatory tooltip helpers.
   function feTip(name) {
     const s = String(name || '');
+    if (st.lang === 'fr') {
+      if (/rw|primary/i.test(s)) return 'Frontend RW : route les écritures uniquement vers les nœuds PRIMARY GR ONLINE';
+      if (/ro|secondar/i.test(s)) return 'Frontend RO : répartit les lectures sur les nœuds GR ONLINE éligibles';
+      if (/stats/i.test(s)) return 'Écouteur HTTP des statistiques et administration HAProxy';
+      return 'Écouteur frontend HAProxy exposé aux clients';
+    }
     if (/rw|primary/i.test(s)) return 'Read-Write frontend: routes client write connections only to GR ONLINE writable PRIMARY node(s)';
     if (/ro|secondar/i.test(s)) return 'Read-Only frontend: load-balances read traffic across GR ONLINE eligible nodes';
     if (/stats/i.test(s)) return 'HAProxy HTTP statistics and administration listener';
@@ -110,6 +125,12 @@
   }
   function proxyPoolTip(px) {
     const s = String(px || '');
+    if (st.lang === 'fr') {
+      if (/primary|_rw$/i.test(s)) return 'Pool RW (mysql_primary) : écritures sur les PRIMARY GR ONLINE';
+      if (/secondar|_ro$/i.test(s)) return 'Pool RO (mysql_secondaries) : lectures sur les secondaires GR ONLINE (ou primaires Multi-Primary)';
+      if (/stats/i.test(s)) return 'Backend interne du tableau de bord HTTP HAProxy';
+      return 'Pool de serveurs backend HAProxy';
+    }
     if (/primary|_rw$/i.test(s)) return 'Read-Write backend pool (mysql_primary): accepts writes only on GR ONLINE writable PRIMARY members';
     if (/secondar|_ro$/i.test(s)) return 'Read-Only backend pool (mysql_secondaries): serves reads on GR ONLINE secondaries (or all ONLINE primaries in Multi-Primary)';
     if (/stats/i.test(s)) return 'Internal HAProxy HTTP stats dashboard backend';
@@ -117,6 +138,13 @@
   }
   function hapStateTip(status) {
     const s = String(status || '').toUpperCase();
+    if (st.lang === 'fr') {
+      if (s === 'OPEN') return 'OUVERT : écouteur frontend actif acceptant les connexions clients';
+      if (s.startsWith('UP')) return 'UP : serveur backend sain recevant le trafic frontend';
+      if (s.startsWith('DOWN')) return 'DOWN : serveur backend en échec de sonde, exclu du trafic';
+      if (s.startsWith('MAINT')) return 'MAINT : serveur désactivé manuellement pour maintenance';
+      return 'État opérationnel HAProxy actuel pour cet écouteur ou backend';
+    }
     if (s === 'OPEN') return 'OPEN: frontend listener is bound and accepting incoming client connections';
     if (s.startsWith('UP')) return 'UP: backend server passed health checks and actively receives routed frontend traffic';
     if (s.startsWith('DOWN')) return 'DOWN: backend server failed health checks and is excluded from frontend traffic';
@@ -125,6 +153,16 @@
   }
   function hapCheckTip(code, ms) {
     const c = String(code || '').toUpperCase();
+    if (st.lang === 'fr') {
+      const fSuf = ms != null ? ` (${ms} ms)` : '';
+      if (c === 'L7OK') return `L7OK : sonde HTTP L7 GR a retourné 200 — nœud GR ONLINE éligible${fSuf}`;
+      if (c === 'L7STS') return `L7STS : sonde HTTP L7 GR a retourné 503 — nœud exclu (GR OFFLINE, lecture seule ou rôle incompatible)${fSuf}`;
+      if (c === 'L4OK') return `L4OK : poignée de main TCP L4 réussie (socket ouvert, sans vérifier GR)${fSuf}`;
+      if (c === 'L4CON') return `L4CON : connexion TCP refusée par le sidecar ou MySQL${fSuf}`;
+      if (c === 'L4TOUT' || c === 'L7TOUT') return `${c} : délai d'attente de la sonde dépassé${fSuf}`;
+      if (c === 'INI') return `INI : initialisation des premières sondes de santé${fSuf}`;
+      return `Dernier code de sonde de santé HAProxy${fSuf}`;
+    }
     const suf = ms != null ? ` (${ms}ms probe latency)` : '';
     if (c === 'L7OK') return `L7OK: Layer-7 HTTP GR health check returned HTTP 200 — node is GR ONLINE and eligible for this pool${suf}`;
     if (c === 'L7STS') return `L7STS: Layer-7 HTTP GR health check returned HTTP 503 — node excluded (GR OFFLINE, read-only, or wrong role)${suf}`;
@@ -237,7 +275,7 @@
     $('p-name').textContent = p.container || 'haproxy';
     const up = p.state === 'running';
     $('p-state').className = `badge ${up ? 'grn' : 'red'}`;
-    $('p-state').textContent = p.state || 'stopped';
+    $('p-state').textContent = L(p.state || 'stopped', up ? 'EN COURS' : 'ARRÊTÉ');
     const a = $('p-stats');
     a.href = safeUrl(p.stats_url);
     a.innerHTML = `<span class="dot ${p.stats_reachable ? 'grn' : 'red'}"></span>Stats${p.stats_port ? ` :${esc(p.stats_port)}` : ''}`;
@@ -249,7 +287,7 @@
     ];
     $('p-fe').innerHTML = fes.map((f) => `
       <div class="fe"${tipAttr(feTip(f.name))}>
-        <div class="chd"><span class="mono">${esc(f.name)}</span>${bdg(f.status === 'OPEN' ? 'grn' : 'amb', f.status || '--', hapStateTip(f.status))}</div>
+        <div class="chd"><span class="mono">${esc(f.name)}</span>${bdg(f.status === 'OPEN' ? 'grn' : 'amb', f.status === 'OPEN' ? L('OPEN', 'OUVERT') : f.status === 'DOWN' ? L('DOWN', 'ARRÊTÉ') : (f.status || '--'), hapStateTip(f.status))}</div>
         <div class="chd num mut mono"><span${tipAttr('Active current sessions / peak concurrent sessions (total cumulative connections)')}>${esc(f.scur)}/${esc(f.smax)} (${esc(f.stot)})</span><span${tipAttr('Bytes received from clients (↓) and sent back to clients (↑)')}>↓${fmtB(f.bin)} ↑${fmtB(f.bout)}</span></div>
       </div>`).join('');
 
@@ -271,7 +309,7 @@
     const on = nodes.filter((n) => n.member_state === 'ONLINE' && n.reachable).length;
     const cp = $('cl-pill');
     cp.className = `badge ${nodes.length && on === nodes.length ? 'grn' : on > 0 ? 'amb' : 'red'}`;
-    cp.textContent = nodes.length ? `${on}/${nodes.length} ONLINE` : '--';
+    cp.textContent = nodes.length ? `${on}/${nodes.length} ${L('ONLINE', 'EN LIGNE')}` : '--';
 
     const grid = $('nodes');
     if (!nodes.length) {
@@ -321,7 +359,7 @@
           ? 'Super Read-Only (super_read_only=ON): blocks ALL writes including SUPER/admin accounts'
           : 'Read-Only (read_only=ON): blocks non-SUPER writes while allowing replication appliers';
 
-      let feLbl = 'PROXY DOWN', feCls = 'red', feBdgTip = 'Node is unreachable and excluded from all HAProxy frontend pools';
+      let feLbl = L('PROXY DOWN', 'PROXY ARRÊTÉ'), feCls = 'red', feBdgTip = 'Node is unreachable and excluded from all HAProxy frontend pools';
       if (px.routable) {
         if (px.rwUp && px.roUp) {
           feLbl = 'FRONTEND RW+RO'; feCls = 'grn';
@@ -333,11 +371,11 @@
           feLbl = 'FRONTEND RO'; feCls = 'cyan';
           feBdgTip = 'HAProxy routes Read-Only frontend traffic to this node (UP in mysql_secondaries)';
         } else {
-          feLbl = 'FRONTEND UP'; feCls = 'grn';
+          feLbl = L('FRONTEND UP', 'FRONTEND ACTIF'); feCls = 'grn';
           feBdgTip = 'HAProxy routes frontend traffic to this node';
         }
       } else if (n.reachable) {
-        feLbl = 'NOT ROUTABLE'; feCls = 'amb';
+        feLbl = L('FRONTEND NOT ROUTABLE', 'FRONTEND HORS ROUTE'); feCls = 'amb';
         feBdgTip = 'MySQL is UP on its direct port, but HAProxy marks this node DOWN in RW/RO pools — clients cannot reach it via HAProxy frontends';
       }
 
@@ -368,9 +406,9 @@
             <button type="button" class="btn sm" data-jump="${esc(n.id)}" data-tip="Open a dedicated SQL Workbench tab directly targeting this node">SQL ↗</button>
           </div>
           <div class="node-badges">
-            ${bdg(n.reachable ? 'grn' : 'red', n.reachable ? 'MYSQL UP' : 'MYSQL DOWN', procTip)}
+            ${bdg(n.reachable ? 'grn' : 'red', n.reachable ? 'MYSQL UP' : L('MYSQL DOWN', 'MYSQL ARRÊTÉ'), procTip)}
             ${bdg(pri ? 'grn' : role === 'SECONDARY' ? 'cyan' : 'mut', role, roleTip)}
-            ${bdg(grCls, `GR ${grState}`, grTip)}
+            ${bdg(grCls, `GR ${grState === 'ONLINE' ? L('ONLINE', 'EN LIGNE') : grState}`, grTip)}
             ${n.reachable ? bdg(n.read_only ? 'amb' : 'grn', ro, roTip) : ''}
             ${bdg(feCls, feLbl, feBdgTip)}
           </div>
@@ -563,7 +601,7 @@
             <div><b>${esc(d.name || d.id)}</b> <code class="pill"${tipAttr('Target MySQL schema name created by this dataset')}>${esc(d.schema || d.id)}</code></div>
             ${bdg(lbl[0], lbl[1], lbl[2])}
           </div>
-          <p class="ds-desc">${esc(d.description || '')}</p>
+          <p class="ds-desc">${esc((st.lang === 'fr' && DS_DESC_FR[d.id]) || d.description || '')}</p>
           <div class="chd">
             <div class="row sm-gap">${pills.map((id) => `<span class="rep ${pres.has(id) ? 'ok' : ''}"${tipAttr(pres.has(id) ? `Schema replicated and verified on ${id}` : `Schema not yet present on ${id}`)}>${esc(id.replace(/^mysql\d*_/, ''))}</span>`).join('')}</div>
             <button type="button" class="btn sm ${d.available && !run ? 'pri' : ''}" data-inj="${esc(d.id)}" data-tip="Load dataset onto PRIMARY node and verify automatic Group Replication" ${!d.available || run ? 'disabled' : ''}>${esc(act)}</button>
@@ -583,7 +621,7 @@
     el.innerHTML = `
       <div class="chd">
         <div><span class="sub">${esc(t('job'))} · ${esc(j.id)}</span><div class="mono">${esc(j.dataset)}</div></div>
-        <span class="badge ${cls}" data-tip="Current execution status of this asynchronous dataset injection job"><span class="dot ${cls} ${j.status === 'running' ? 'pulse' : ''}"></span>${esc(j.status)}</span>
+        <span class="badge ${cls}" data-tip="Current execution status of this asynchronous dataset injection job"><span class="dot ${cls} ${j.status === 'running' ? 'pulse' : ''}"></span>${esc(j.status === 'running' ? L('running', 'EN COURS') : j.status === 'succeeded' ? L('succeeded', 'RÉUSSI') : j.status === 'failed' ? L('failed', 'ÉCHOUÉ') : j.status)}</span>
       </div>
       ${ver.length ? `<div class="row sm-gap"><span class="mut">${esc(t('verif'))}:</span>${ver.map((v) => `<span class="rep ok" data-tip="Dataset replication verified on this node">${esc(v)}</span>`).join('')}</div>` : ''}
       ${j.error ? `<div class="banner err">${esc(j.error)}</div>` : ''}
