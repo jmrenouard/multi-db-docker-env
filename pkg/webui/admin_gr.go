@@ -123,6 +123,22 @@ func (s *Server) resolveAdminNode(w http.ResponseWriter, target string, required
 	return node, ok
 }
 
+func (s *Server) grCandidatesFromProbes(probes map[string]nodeProbe) []string {
+	cands := make([]string, 0, len(s.profile.Nodes))
+	var ro, down []string
+	for _, n := range s.profile.Nodes {
+		p := probes[n.ID]
+		if !p.ok {
+			down = append(down, n.ID)
+		} else if !p.readOnly && !p.superReadOnly {
+			cands = append(cands, n.ID)
+		} else {
+			ro = append(ro, n.ID)
+		}
+	}
+	return append(append(cands, ro...), down...)
+}
+
 func (s *Server) grCandidateNodes(ctx context.Context) []string {
 	if len(s.profile.Nodes) == 0 {
 		return nil
@@ -206,8 +222,10 @@ func (s *Server) probeNodes(ctx context.Context) map[string]nodeProbe {
 		wg.Add(1)
 		go func(id string) {
 			defer wg.Done()
+			nCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
 			var p nodeProbe
-			if rows, err := s.runAdminSQL(ctx, id, q); err == nil && len(rows) > 0 {
+			if rows, err := s.runAdminSQL(nCtx, id, q); err == nil && len(rows) > 0 {
 				r := rows[0]
 				p = nodeProbe{colAt(r, 0), colAt(r, 1), parseBoolVal(colAt(r, 2)), parseBoolVal(colAt(r, 3)), true}
 			}
@@ -257,7 +275,7 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 
 	resp := GRDetailsResponse{Env: s.profile.Env, EngineVersion: s.profile.EngineVersion, Members: make([]GRMember, 0, len(s.profile.Nodes))}
@@ -286,15 +304,21 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 	var memberRows [][]string
 	var lastErr error
 	gotGlobals := false
-	for _, cid := range s.grCandidateNodes(ctx) {
-		gRows, err := s.runAdminSQL(ctx, cid, qGlobals)
-		if err != nil {
-			lastErr = err
+	for _, cid := range s.grCandidatesFromProbes(probes) {
+		qCtx, qCancel := context.WithTimeout(ctx, 5*time.Second)
+		gRows, gErr := s.runAdminSQL(qCtx, cid, qGlobals)
+		var mRows [][]string
+		var mErr error
+		if gErr == nil {
+			mRows, mErr = s.runAdminSQL(qCtx, cid, qMembers)
+		}
+		qCancel()
+		if gErr != nil {
+			lastErr = gErr
 			continue
 		}
-		mRows, err := s.runAdminSQL(ctx, cid, qMembers)
-		if err != nil {
-			lastErr = err
+		if mErr != nil {
+			lastErr = mErr
 			continue
 		}
 		online := slices.ContainsFunc(mRows, func(r []string) bool { return colAt(r, 3) == "ONLINE" })
@@ -310,11 +334,22 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	if !gotGlobals && len(memberRows) == 0 && lastErr != nil {
+	anyProbeOK := false
+	for _, p := range probes {
+		if p.ok {
+			anyProbeOK = true
+			break
+		}
+	}
+	partialErr := !gotGlobals && len(memberRows) == 0 && lastErr != nil
+	if partialErr && !anyProbeOK {
 		serverErr(w, lastErr.Error())
 		return
 	}
 	s.mergeGRMembers(&resp, memberRows, probes, livePrimaryUp, livePrimaryOK)
+	if partialErr {
+		resp.Warning = lastErr.Error()
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -325,11 +360,14 @@ func (s *Server) mergeGRMembers(resp *GRDetailsResponse, memberRows [][]string, 
 		if len(r) < 6 {
 			continue
 		}
+		h := strings.TrimSpace(colAt(r, 1))
+		if h == "" {
+			continue
+		}
 		port := max(int(parseInt64Val(colAt(r, 2))), 0)
 		if port == 0 {
 			port = 3306
 		}
-		h := colAt(r, 1)
 		order = append(order, h)
 		byHost[h] = GRMember{
 			h, colAt(r, 0), h, port, colAt(r, 3), colAt(r, 4), colAt(r, 5),
@@ -470,6 +508,7 @@ func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 		MemberUUID string `json:"member_uuid"`
 		Confirm    bool   `json:"confirm"`
 		Force      bool   `json:"force"`
+		Bootstrap  bool   `json:"bootstrap"`
 	}
 	if !decodeAdminJSON(w, r, &req) {
 		return
@@ -477,6 +516,9 @@ func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 	if !req.Confirm {
 		badReq(w, "confirmation required")
 		return
+	}
+	if req.Action == "bootstrap_gr" {
+		req.Action, req.Bootstrap = "start_gr", true
 	}
 	if req.Action == "start_gr" || req.Action == "stop_gr" {
 		node, ok := s.resolveAdminNode(w, req.Target, true)
@@ -502,6 +544,28 @@ func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			sql, msg = "STOP GROUP_REPLICATION;", "GR stopped on "+node.ID
+		} else {
+			bootstrap := req.Bootstrap
+			if !bootstrap {
+				if online, err := s.countOnlineGRMembers(ctx); err == nil && online == 0 {
+					probes := s.probeNodes(ctx)
+					if len(s.profile.Nodes) > 0 && !slices.ContainsFunc(s.profile.Nodes, func(n NodeSpec) bool { return !probes[n.ID].ok }) {
+						bootstrap = true
+					}
+				}
+			}
+			if bootstrap {
+				sql = "SET GLOBAL group_replication_bootstrap_group=ON;\nSTART GROUP_REPLICATION;\nSET GLOBAL group_replication_bootstrap_group=OFF;\n"
+				if _, err := s.runAdminSQL(ctx, node.ID, sql); err != nil {
+					cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 5*time.Second)
+					_, _ = s.runAdminSQL(cleanCtx, node.ID, "SET GLOBAL group_replication_bootstrap_group=OFF;")
+					cleanCancel()
+					serverErr(w, err.Error())
+					return
+				}
+				writeJSON(w, http.StatusOK, map[string]any{"ok": true, "action": req.Action, "target": node.ID, "message": "GR bootstrapped on " + node.ID})
+				return
+			}
 		}
 		s.execAdminMutation(w, ctx, node.ID, sql, "", map[string]any{"ok": true, "action": req.Action, "target": node.ID, "message": msg})
 		return

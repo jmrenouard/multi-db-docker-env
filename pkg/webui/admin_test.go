@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -396,6 +397,14 @@ func TestAdminSchemasUsersAndVariables(t *testing.T) {
 		t.Fatalf("schemas list: %s", rec.Body.String())
 	}
 	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"create","name":"app_db"}`, http.StatusOK)
+	if !mr.hasSQL("mysql_node1", "CREATE DATABASE `app_db`;") {
+		t.Fatal("missing default CREATE DATABASE")
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"create","name":"app_cs","charset":"utf8mb4"}`, http.StatusOK)
+	if !mr.hasSQL("mysql_node1", "CREATE DATABASE `app_cs` CHARACTER SET utf8mb4;") {
+		t.Fatal("missing CHARACTER SET utf8mb4")
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"create","name":"app_cs","charset":"utf8;DROP"}`, http.StatusBadRequest)
 	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"drop","name":"app_db","confirm":true}`, http.StatusOK)
 	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"drop","name":"mysql","confirm":true}`, http.StatusForbidden)
 	adminReq(t, h, http.MethodPost, "/api/admin/schemas", `{"action":"drop","name":"app_db","confirm":false}`, http.StatusBadRequest)
@@ -441,4 +450,95 @@ func TestAdminSchemasUsersAndVariables(t *testing.T) {
 	} {
 		adminReq(t, h, http.MethodPost, "/api/admin/variables", b, http.StatusBadRequest)
 	}
+}
+
+func TestAdminGRBootstrapAndPartialDetails(t *testing.T) {
+	t.Run("empty_host_offline_row_ignored", func(t *testing.T) {
+		srv, _ := newAdminTestSrv(t, "innodb", func(ctr, sql string) (string, string, int, error) {
+			switch {
+			case strings.Contains(sql, "@@server_uuid"):
+				return "u\tv\tr\ts\nuuid-" + ctr + "\t8.4.11\t1\t1\n", "", 0, nil
+			case strings.Contains(sql, "@@group_replication_group_name"):
+				return "g\ts\tf\tc\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\t1\tQUOTA\tEVENTUAL\n", "", 0, nil
+			case strings.Contains(sql, "replication_group_members m"):
+				return "id\th\tp\tst\tr\tv\tq\tc\tcf\trv\tra\n" +
+					"\t\t3306\tOFFLINE\t\t8.4.11\t0\t0\t0\t0\t0\n", "", 0, nil
+			}
+			return "", "", 0, nil
+		})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusOK)
+		var resp GRDetailsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if len(resp.Members) != 3 || resp.OnlineMembers != 0 {
+			t.Fatalf("expected 3 members and 0 online, got %+v", resp.Members)
+		}
+	})
+
+	t.Run("partial_details_200_when_probes_ok_and_500_when_all_fail", func(t *testing.T) {
+		probeOK := true
+		srv, _ := newAdminTestSrv(t, "innodb", func(ctr, sql string) (string, string, int, error) {
+			if strings.Contains(sql, "@@server_uuid") {
+				if probeOK {
+					return "u\tv\tr\ts\nuuid-" + ctr + "\t8.4.11\t1\t1\n", "", 0, nil
+				}
+				return "", "connection refused", 1, errors.New("exit 1")
+			}
+			if strings.Contains(sql, "@@group_replication_group_name") {
+				return "", "ERROR 1193: unknown system variable", 1, errors.New("exit 1")
+			}
+			return "", "", 0, nil
+		})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusOK)
+		var resp GRDetailsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if len(resp.Members) != 3 || !strings.Contains(resp.Warning, "ERROR 1193") {
+			t.Fatalf("expected 200 with warning, got %+v", resp)
+		}
+		probeOK = false
+		adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details", "", http.StatusInternalServerError)
+	})
+
+	t.Run("bootstrap_explicit_auto_and_cleanup_on_failure", func(t *testing.T) {
+		var failStart bool
+		srv, mr := newAdminTestSrv(t, "innodb", func(ctr, sql string) (string, string, int, error) {
+			switch {
+			case strings.Contains(sql, "SELECT @@read_only;"):
+				return roReply("mysql_node1", ctr)
+			case strings.Contains(sql, "COUNT(*)"):
+				return "c\n0\n", "", 0, nil
+			case strings.Contains(sql, "@@server_uuid"):
+				return "u\tv\tr\ts\nuuid-" + ctr + "\t8.4.11\t1\t1\n", "", 0, nil
+			case failStart && strings.Contains(sql, "group_replication_bootstrap_group=ON"):
+				return "", "ERROR 3092: start failed", 1, errors.New("exit 1")
+			}
+			return "ok\n1\n", "", 0, nil
+		})
+		h := srv.Handler()
+
+		rec := adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"start_gr","target":"mysql_node1","confirm":true,"bootstrap":true}`, http.StatusOK)
+		if !strings.Contains(rec.Body.String(), `"GR bootstrapped on mysql_node1"`) || !mr.hasSQL("mysql_node1", "group_replication_bootstrap_group=ON") {
+			t.Fatalf("explicit bootstrap failed: %s", rec.Body.String())
+		}
+
+		mr.mu.Lock()
+		mr.calls = nil
+		mr.mu.Unlock()
+		rec = adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"start_gr","target":"mysql_node2","confirm":true}`, http.StatusOK)
+		if !strings.Contains(rec.Body.String(), `"GR bootstrapped on mysql_node2"`) || !mr.hasSQL("mysql_node2", "group_replication_bootstrap_group=ON") {
+			t.Fatalf("auto-bootstrap at online==0 failed: %s", rec.Body.String())
+		}
+
+		mr.mu.Lock()
+		mr.calls = nil
+		mr.mu.Unlock()
+		failStart = true
+		adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"action":"bootstrap_gr","target":"mysql_node1","confirm":true}`, http.StatusInternalServerError)
+		if !mr.hasSQL("mysql_node1", "SET GLOBAL group_replication_bootstrap_group=OFF;") {
+			t.Fatal("missing bootstrap_group=OFF cleanup on failure")
+		}
+	})
 }
