@@ -118,6 +118,26 @@ func TestOpsBackupsListDeleteAndPathSecurity(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for unknown job, got %d", rec.Code)
 	}
+
+	// Retry delete succeeds on attempt 3 after 2 transient errors.
+	retryFile := "innodb_20261201_141000.sql"
+	if err := os.WriteFile(filepath.Join(opsBackupDir, retryFile), []byte("-- retry\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	origRemove := opsRemove
+	t.Cleanup(func() { opsRemove = origRemove })
+	attempts := 0
+	opsRemove = func(p string) error {
+		attempts++
+		if attempts < 3 {
+			return errors.New("transient windows lock")
+		}
+		return origRemove(p)
+	}
+	rec = opsDoReq(t, h, http.MethodDelete, "/api/ops/backups/"+retryFile, nil)
+	if rec.Code != http.StatusOK || attempts != 3 {
+		t.Fatalf("expected 200 on retry 3, got %d (attempts=%d): %s", rec.Code, attempts, rec.Body.String())
+	}
 }
 
 func opsWaitJob(t *testing.T, h http.Handler, id string) OpsJob {

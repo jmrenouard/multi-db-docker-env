@@ -29,6 +29,7 @@ const (
 var (
 	opsBackupDir            = "backups"
 	opsStreamExec           = defaultOpsStreamExec
+	opsRemove               = os.Remove
 	opsAccessProxyRegistrar func(*Server, *http.ServeMux)
 	opsEnvContainerMatcher  func(envID, name, svc string) bool
 	opsValidFileRe          = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.(sql|archive|gz)$`)
@@ -310,11 +311,20 @@ func (s *Server) deleteOpsBackupFile(w http.ResponseWriter, name string) {
 		opsErr(w, http.StatusNotFound, "backup file not found")
 		return
 	}
-	if err := os.Remove(full); err != nil {
-		opsErr(w, http.StatusInternalServerError, "failed to delete backup")
-		return
+	for i := 0; i < 5; i++ {
+		err = opsRemove(full)
+		if err == nil || (i > 0 && errors.Is(err, os.ErrNotExist)) {
+			writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "filename": name})
+			return
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if i < 4 {
+			time.Sleep(80 * time.Millisecond)
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "filename": name})
+	opsErr(w, http.StatusInternalServerError, "failed to delete backup")
 }
 
 func (s *Server) handleOpsJobs(w http.ResponseWriter, r *http.Request) {
