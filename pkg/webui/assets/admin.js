@@ -7,6 +7,7 @@
 
   const $ = (id) => document.getElementById(id);
   const mdb = () => window.MDB || {};
+  const common = () => window.MDBCommon || {};
   const lang = () => (mdb().lang === 'fr' ? 'fr' : 'en');
   const SYS_DBS = new Set(['mysql', 'information_schema', 'performance_schema', 'sys']);
 
@@ -252,13 +253,18 @@
   }
 
   function applyLang() {
-    for (const el of root.querySelectorAll('[data-ai18n]')) {
-      if (!el.dataset.en) el.dataset.en = el.textContent;
-      el.textContent = lang() === 'fr' ? (FR[el.dataset.ai18n] || el.dataset.en) : el.dataset.en;
-    }
-    for (const el of root.querySelectorAll('[data-ai18n-ph]')) {
-      if (!el.dataset.enPh) el.dataset.enPh = el.placeholder;
-      el.placeholder = lang() === 'fr' ? (FR[el.dataset.ai18nPh] || el.dataset.enPh) : el.dataset.enPh;
+    const fr = lang() === 'fr';
+    if (typeof common().applyI18nAttrs === 'function') {
+      common().applyI18nAttrs(root, 'data-ai18n', 'data-ai18n-ph', FR, fr);
+    } else {
+      for (const el of root.querySelectorAll('[data-ai18n]')) {
+        if (el.dataset.en === undefined) el.dataset.en = el.textContent;
+        el.textContent = fr ? (FR[el.dataset.ai18n] || el.dataset.en) : el.dataset.en;
+      }
+      for (const el of root.querySelectorAll('[data-ai18n-ph]')) {
+        if (el.dataset.enPh === undefined) el.dataset.enPh = el.placeholder;
+        el.placeholder = fr ? (FR[el.dataset.ai18nPh] || el.dataset.enPh) : el.dataset.enPh;
+      }
     }
     for (const fn of Object.values(renderers)) fn();
   }
@@ -453,9 +459,11 @@
       );
       act.append(wrap);
       tr.append(
-        h('td', 'num adm-mono', p.id), h('td', 'adm-mono', p.user || '-'), h('td', 'adm-mono', p.host || '-'),
+        h('td', 'num adm-mono', p.id), h('td', 'adm-mono', p.user || '-'),
+        h('td', 'adm-mono', p.host || '-', p.host ? { 'data-tip': p.host } : null),
         h('td', 'adm-mono', p.db || '-'), h('td', '', p.command || '-'), h('td', 'num', (p.time || 0) + 's'),
-        h('td', '', p.state || '-'), h('td', 'adm-sql', p.info || '-', p.info ? { 'data-tip': p.info } : null), act
+        h('td', '', p.state || '-', p.state ? { 'data-tip': p.state } : null),
+        h('td', 'adm-sql', p.info || '-', p.info ? { 'data-tip': p.info } : null), act
       );
       return tr;
     });
