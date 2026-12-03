@@ -447,6 +447,51 @@ class TestBenchPgOptimizedLib(unittest.TestCase):
         self.assertGreaterEqual(int(parts[5]), 1)
         self.assertGreaterEqual(int(parts[4]), 1)
 
+    def test_yt_leader_mk_scripts_and_workload_runners_opt(self):
+        with patch.object(bopt, "de", side_effect=[
+            sp.CompletedProcess([], 0, "yt1, Follower\n", ""),
+            sp.CompletedProcess([], 0, 'yt2, Leader"\n', ""),
+        ]):
+            self.assertEqual(bopt.yt_leader(["yt1", "yt2", "yt3"], "postgres", "pw"), "yt2")
+        with patch.object(bopt, "de", return_value=sp.CompletedProcess([], 0, "Follower\n", "")):
+            self.assertEqual(bopt.yt_leader(["yt1", "yt2"], "postgres", "pw"), "yt1")
+
+        seen_files = []
+        with patch.object(boc, "mk_scripts"), \
+             patch.object(boc.sp, "run", side_effect=lambda cmd, **kw: seen_files.append((cmd[-1], kw["input"]))):
+            bopt.mk_scripts_opt()
+        self.assertEqual([c for c, _ in seen_files], ["cat>/tmp/s_append.sql", "cat>/tmp/sb_wrap.lua", "cat>/tmp/yt_retry.py"])
+
+        with patch.object(bopt, "reset_ds_opt") as m_rst, \
+             patch.object(bopt, "pb_run_opt", return_value=(220.0, 4.1, 0.3, 6.2, 500, 1, 2)) as m_pb, \
+             patch.object(bopt, "conv_chk_opt", return_value=("PASS_CONVERGED", 0, "ok")) as m_chk:
+            r1 = bopt.run_pb_suite_opt("pg18-birep", "B1_disjoint_rw", 2, 4, 2, 10, "a1", "a2", ["n1", "n2"], 5432, "u", "pw", 20, check_conv=True, warm_s=3)
+            self.assertEqual((m_rst.call_count, m_pb.call_count, m_chk.call_count, r1["tps"], r1["convergence_status"]), (2, 2, 1, 220.0, "PASS_CONVERGED"))
+            r2 = bopt.run_pb_suite_opt("pg18-standalone", "A_single_rw", 1, 8, 4, 10, "a1", "", ["n1"], 5432, "u", "pw", 20, check_conv=False, warm_s=0)
+            self.assertEqual((r2["convergence_status"], r2["notes"]), ("PASS", "m=1 c=8 j=4"))
+
+        with patch.object(bopt, "reset_ds_opt") as m_rst, \
+             patch.object(bopt, "bc", side_effect=[sp.CompletedProcess([], 0, "", ""), sp.CompletedProcess([], 0, "310.5|2.2|0.4|4.0|900|1|3|5|2\n", "")]), \
+             patch.object(bopt, "conv_chk_opt", return_value=("PASS_CONVERGED", 0, "drift=0")):
+            ry = bopt.run_yt_retry_opt("yt-cluster", "D_hot_conflict", "rw", 10, ["yt1", "yt2"], 5432, "postgres", "pw", 20, warm_s=2)
+        self.assertEqual((m_rst.call_count, ry["tps"], ry["retries_40001"], ry["notes"]), (2, 310.5, 3, "r40001=5 r55409=2 drift=0"))
+
+        tc_ops = []
+        with patch.object(bow, "reset_ds_opt"), \
+             patch.object(bow, "_tc", side_effect=lambda pc, img, args, chk=True: tc_ops.append((pc, args[0]))), \
+             patch.object(bow, "pb_run_opt", return_value=(88.0, 12.0, 1.0, 18.0, 200, 0, 0)), \
+             patch.object(bow, "time"):
+            rw = bopt.run_wan_netem_opt("pg18-birep", 25, 10, ["n1", "n2"], 5432, "u", "pw", 20, ["n2"], "img", warm_s=2)
+        self.assertEqual((rw["convergence_status"], rw["tps"], tc_ops), ("PASS_NETEM_25MS", 88.0, [("n2", "replace"), ("n2", "del")]))
+
+    def test_completed_topologies_resume_skip_multinode_and_missing(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            p = Path(tmp) / "opt.csv"
+            self.assertEqual(bopt.completed_topologies(p), set())
+            rows = [bopt.row("pg18-birep", s, 20, 8, 10, 100, "N/A", 1, 0, 2, 100, 0, 0, "PASS", 0, "ok") for s in bopt.expected_suites("pg18-birep")]
+            bopt.upsert_opt_csv(p, "pg18-birep", rows)
+            self.assertEqual(bopt.completed_topologies(p), {"pg18-birep"})
+
 
 class TestBenchPg18Lib(unittest.TestCase):
     def test_assert_zero_pg18_containers(self):
@@ -509,6 +554,80 @@ class TestBenchPg18Lib(unittest.TestCase):
              patch.object(b18, "pb_run_pg18", return_value=(50.0, 2.0, 0.1, 3.0, 100, 0, 0)), patch("bench_pg_lib.time.sleep"):
             self.assertEqual(b18.run_wan_netem_pg18("pg18-birep", 10, 10, ["n1", "n2"], 5432, "u", "pw", 2, ["n2"], "img")["convergence_status"], "PASS_NETEM_10MS")
         self.assertEqual(tc_ops, [("n2", "replace"), ("n2", "del")])
+
+    def test_pg18_cols_row_mk_scripts_init_reset_and_conv(self):
+        self.assertEqual(len(b18.COLS), 16)
+        self.assertEqual((b18.COLS[0], b18.COLS[-1]), ("topology", "notes"))
+        r = b18.row("pg18-birep", "A_single_rw", 2, 8, 20, 150, "N/A", 1.2, 0.1, 2.0, 300, 0, 0, "PASS", 0, "ok")
+        self.assertEqual(set(r.keys()), set(b18.COLS))
+
+        with patch.object(b18, "mk_scripts") as m_base, patch.object(b18.sp, "run") as m_sp:
+            b18.mk_scripts_pg18()
+        m_base.assert_called_once()
+        self.assertIn("bench_append_events", m_sp.call_args.kwargs["input"])
+
+        sqls, subs = [], []
+        with patch.object(b18, "pq", side_effect=lambda *a: sqls.append((a[0], a[4]))), \
+             patch.object(b18, "_ref", side_effect=lambda *a: subs.append((a[0], a[4]))), \
+             patch.object(b18, "bc") as m_bc, patch.object(b18, "wcnt") as m_wc, patch.object(b18.time, "sleep"):
+            b18.init_ds_pg18("pg18-birep", ["n1", "n2"], 5432, "u", "pw", 2, 200000)
+            self.assertEqual(subs, [("n1", "sub_from_node2"), ("n2", "sub_from_node1")])
+            self.assertTrue(all("DEFAULT uuidv7()" in q for _, q in sqls))
+            sqls.clear(); subs.clear()
+            b18.init_ds_pg18("pg18-logical", ["n1", "n2"], 5432, "u", "pw", 2, 200000)
+            self.assertEqual(subs, [("n2", "sub_pg18_logical")])
+            sqls.clear()
+            b18.init_ds_pg18("pg18-async-streaming", ["n1", "n2"], 5432, "u", "pw", 2, 200000)
+            self.assertEqual(len(sqls), 1)
+            self.assertGreaterEqual(m_bc.call_count, 3)
+            self.assertEqual(m_wc.call_count, 3)
+
+        with patch.object(b18, "reset_ds"), patch.object(b18, "wcnt") as m_wc, patch.object(b18.time, "sleep"):
+            b18.reset_ds_pg18("pg18-sync-streaming", ["n1", "n2"], 5432, "u", "pw")
+            b18.reset_ds_pg18("pg18-birep", ["n1", "n2"], 5432, "u", "pw")
+        self.assertEqual(m_wc.call_count, 1)
+
+        with patch.object(b18, "conv_chk", return_value=("PASS_CONVERGED", 0, "ok")) as m_chk:
+            self.assertEqual(b18.conv_chk_pg18("pg18-birep", 10, ["n1", "n2"], 5432, "u", "pw")[0], "PASS_CONVERGED")
+        self.assertEqual(m_chk.call_args.kwargs["wait_s"], 35)
+
+    def test_pg18_append_only_sysbench_fallbacks_and_csv_header(self):
+        with patch.object(b18, "pq", side_effect=["", "", "120", "120", "120", "120"]), \
+             patch.object(b18, "_ref") as m_ref, \
+             patch.object(b18, "pb_run_pg18", return_value=(400.0, 2.0, 0.2, 3.5, 120, 0, 0)), \
+             patch.object(b18.time, "sleep"):
+            row_ok = b18.run_append_only_pg18("pg18-birep", ["n1", "n2"], 5432, "u", "pw", 2)
+        self.assertEqual((row_ok["convergence_status"], m_ref.call_count), ("PASS_CONVERGED", 2))
+        self.assertIn("uuidv7 2n", row_ok["notes"])
+
+        with patch.object(b18, "pq", side_effect=lambda *a: "50" if "count(*)" in a[4] else ""), \
+             patch.object(b18, "_ref"), \
+             patch.object(b18, "pb_run_pg18", return_value=(200.0, 3.0, 0.2, 4.0, 80, 0, 0)), \
+             patch.object(b18.time, "sleep"):
+            row_div = b18.run_append_only_pg18("pg18-logical", ["n1", "n2"], 5432, "u", "pw", 2)
+        self.assertEqual((row_div["convergence_status"], row_div["balance_drift"]), ("DIVERGED", -30))
+
+        # Sysbench prepare failure -> EXPECTED_LIMITATION_UNSUPPORTED
+        with patch.object(b18, "_sb_cmd", side_effect=[0, 1]), \
+             patch.object(b18, "bc", return_value=sp.CompletedProcess([], 0, "prep error\nline2", "")), \
+             patch.object(b18, "_drop_sb_sub"):
+            prep_fail = b18.run_sysbench_pg18("pg18-standalone", ["n1"], 5432, "u", "pw", 2, [("E_sysbench_oltp_rw", "oltp_read_write", 8, 10, False)])
+        self.assertEqual(prep_fail["E_sysbench_oltp_rw"]["convergence_status"], "EXPECTED_LIMITATION_UNSUPPORTED")
+        self.assertIn("prep:", prep_fail["E_sysbench_oltp_rw"]["notes"])
+
+        # Sysbench run + ps=off fallback failure -> EXPECTED_LIMITATION_UNSUPPORTED
+        with patch.object(b18, "_sb_cmd", side_effect=[0, 0, 1, 1, 0]), \
+             patch.object(b18, "bc", return_value=sp.CompletedProcess([], 0, "run boom", "")):
+            run_fail = b18.run_sysbench_pg18("pg18-standalone", ["n1"], 5432, "u", "pw", 2, [("E_sysbench_oltp_rw", "oltp_read_write", 8, 10, False)])
+        self.assertEqual(run_fail["E_sysbench_oltp_rw"]["convergence_status"], "EXPECTED_LIMITATION_UNSUPPORTED")
+        self.assertIn("run:", run_fail["E_sysbench_oltp_rw"]["notes"])
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            p = Path(tmp) / "pg18_hdr.csv"
+            b18.upsert_pg18_csv(p, "pg18-birep", [row_ok], ["pg18-birep"], ["H_append_only_insert"])
+            with p.open(encoding="utf-8", newline="") as fh:
+                reader = csv.reader(fh)
+                self.assertEqual(next(reader), b18.COLS)
 
 
 class TestBenchResourceHygiene(unittest.TestCase):
