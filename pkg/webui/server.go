@@ -161,6 +161,7 @@ type Server struct {
 	jobs     []*Job
 	jobMap   map[string]*Job
 	opsStore *opsJobStore
+	catStore *catJobStore
 }
 
 // DetectEnv returns "innodb97" if MySQL 9.7 is running and 8.4 is not, else "innodb".
@@ -227,7 +228,7 @@ func NewServer(cfg Config) *Server {
 	for _, d := range specs {
 		dsMap[d.ID] = d
 	}
-	return &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodeMap, datasets: specs, dsMap: dsMap, jobMap: make(map[string]*Job), opsStore: newOpsJobStore()}
+	return &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodeMap, datasets: specs, dsMap: dsMap, jobMap: make(map[string]*Job), opsStore: newOpsJobStore(), catStore: newCatJobStore()}
 }
 
 func (s *Server) directStatsURL() string {

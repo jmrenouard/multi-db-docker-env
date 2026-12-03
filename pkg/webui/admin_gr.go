@@ -15,10 +15,7 @@ import (
 	"time"
 )
 
-var (
-	adminServerRouteRegistrar func(*Server, *http.ServeMux)
-	reAdminUUID               = regexp.MustCompile(`^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$`)
-)
+var reAdminUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$`)
 
 func init() {
 	adminRouteRegistrar = (*Server).registerAdminRoutes
@@ -68,9 +65,7 @@ type nodeProbe struct {
 func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/gr/details", s.guardAPI(s.handleAdminGRDetails))
 	mux.HandleFunc("/api/admin/gr/action", s.guardAPI(s.handleAdminGRAction))
-	if adminServerRouteRegistrar != nil {
-		adminServerRouteRegistrar(s, mux)
-	}
+	s.registerAdminServerRoutes(mux)
 }
 
 func writeAdminErr(w http.ResponseWriter, status int, msg string) {
