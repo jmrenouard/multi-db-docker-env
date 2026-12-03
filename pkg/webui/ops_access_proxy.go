@@ -18,23 +18,19 @@ import (
 )
 
 const (
-	opsPasswordHint = "Commands reference $DB_ROOT_PASSWORD from .env. Configure strong credentials before production use."
-	opsWSLHint      = "On Windows WSL2 mirrored networking, if direct 127.0.0.1 TCP times out, use the docker exec command or apply the WSL2 loopback0 iptables fix."
+	opsPasswordHint   = "Commands reference $DB_ROOT_PASSWORD from .env. Configure strong credentials before production use."
+	opsPasswordHintFR = "Les commandes utilisent $DB_ROOT_PASSWORD depuis .env. Configurez des identifiants robustes avant toute mise en production."
+	opsWSLHint        = "On Windows WSL2 mirrored networking, if direct 127.0.0.1 TCP times out, use the docker exec command or apply the WSL2 loopback0 iptables fix."
+	opsWSLHintFR      = "Sous Windows WSL2 en mode réseau miroir, si la connexion TCP directe sur 127.0.0.1 expire, utilisez la commande docker exec ou appliquez le correctif iptables WSL2 loopback0."
 )
 
 var (
-	opsPortMapRe      = regexp.MustCompile(`(?:[0-9.]+|\[::\]):(\d+)->(\d+)/tcp`)
-	opsValidCtrRe     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
-	opsScriptTagRe    = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script\s*>`)
-	opsInlineEventRe  = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')`)
-	opsHTTPGet        = defaultOpsHTTPGet
-	opsProxyRegistrar func(*Server, *http.ServeMux)
+	opsPortMapRe     = regexp.MustCompile(`(?:[0-9.]+|\[::\]):(\d+)->(\d+)/tcp`)
+	opsValidCtrRe    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	opsScriptTagRe   = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script\s*>`)
+	opsInlineEventRe = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')`)
+	opsHTTPGet       = defaultOpsHTTPGet
 )
-
-func init() {
-	opsAccessProxyRegistrar = (*Server).registerOpsAccessProxyRoutes
-	opsEnvContainerMatcher = opsSpecMatchesContainer
-}
 
 // OpsProxyEndpoint describes a proxy connection endpoint for an environment.
 type OpsProxyEndpoint struct {
@@ -157,9 +153,6 @@ func (s *Server) registerOpsAccessProxyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/access", s.guardAPI(s.handleOpsAccess))
 	mux.HandleFunc("/api/ops/proxies", s.guardAPI(s.handleOpsProxies))
 	mux.HandleFunc("/api/ops/proxies/", s.guardAPI(s.handleOpsProxyRaw))
-	if opsProxyRegistrar != nil {
-		opsProxyRegistrar(s, mux)
-	}
 }
 
 func opsSpecMatchesContainer(envID, name, svc string) bool {
@@ -402,9 +395,14 @@ func (s *Server) handleOpsAccess(w http.ResponseWriter, r *http.Request) {
 	if selected.PodEndpoints == nil {
 		selected.PodEndpoints = []OpsPodEndpoint{}
 	}
+	pwHint, wslHint := opsPasswordHint, opsWSLHint
+	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("lang")), "fr") {
+		pwHint, wslHint = opsPasswordHintFR, opsWSLHintFR
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"env": selected.Env, "engine": selected.Engine, "version": selected.Version, "running": selected.Running,
-		"password_hint": opsPasswordHint, "wsl_hint": opsWSLHint,
+		"password_hint": pwHint, "password_hint_fr": opsPasswordHintFR,
+		"wsl_hint": wslHint, "wsl_hint_fr": opsWSLHintFR,
 		"proxy_endpoints": selected.ProxyEndpoints, "pod_endpoints": selected.PodEndpoints,
 		"environments": envsOut, "available_envs": avail,
 	})

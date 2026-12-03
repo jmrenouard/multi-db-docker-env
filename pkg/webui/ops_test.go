@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 type opsMockRunner struct {
@@ -336,14 +338,25 @@ func TestOpsTopologySpecsAndPortParser(t *testing.T) {
 		t.Fatalf("innodb97 container matching failed")
 	}
 	envs := opsCatalogEnvs()
-	if len(envs) < 32 {
-		t.Fatalf("expected >= 32 active catalog solutions including innodb97, got %d", len(envs))
+	wantEnvs := catalog.DefaultCatalog().Filter("", "", true, false)
+	if len(envs) != 32 || len(envs) != len(wantEnvs) {
+		t.Fatalf("expected 32 active catalog solutions matching pkg/catalog, got %d vs %d", len(envs), len(wantEnvs))
 	}
-	for _, e := range envs {
+	hasInnoDB97 := false
+	for i, e := range envs {
+		if e.ID != wantEnvs[i].ID {
+			t.Fatalf("catalog parity mismatch at %d: got %s want %s", i, e.ID, wantEnvs[i].ID)
+		}
+		if e.ID == "innodb97" {
+			hasInnoDB97 = true
+		}
 		sp := opsSpecForEnv(e)
 		if len(sp.pods) == 0 {
 			t.Fatalf("env %s missing pod specs", e.ID)
 		}
+	}
+	if !hasInnoDB97 {
+		t.Fatal("expected innodb97 in active catalog solutions")
 	}
 }
 
@@ -560,5 +573,75 @@ func TestOpsHardeningProxyOwnershipScriptsAndNoRootpass(t *testing.T) {
 	}
 	if r := opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/haproxy_innodb/raw", nil); r.Code != 200 || r.Body.String() != "<html><input type=\"checkbox\">OK</html>" {
 		t.Fatalf("script/event strip: %d %q", r.Code, r.Body.String())
+	}
+}
+
+func TestOpsAccessBilingualHintsAndServerStoreIsolation(t *testing.T) {
+	psOut := "mysql_node1\tmysql:8.4\tUp\t0.0.0.0:4411->3306/tcp\tmysql_node1\tdocker-compose-innodb-cluster.yml"
+	origDir := opsBackupDir
+	opsBackupDir = filepath.Join(t.TempDir(), "backups")
+	t.Cleanup(func() { opsBackupDir = origDir })
+	origStream := opsStreamExec
+	t.Cleanup(func() { opsStreamExec = origStream })
+	opsStreamExec = func(_ context.Context, _ io.Reader, stdout io.Writer, _ string, _ ...string) ([]byte, int, error) {
+		_, _ = io.WriteString(stdout, "-- ok\n")
+		return nil, 0, nil
+	}
+
+	s1 := NewServer(Config{Env: "innodb", Password: "secret-lab-password", Runner: opsPSRunner(psOut)})
+	s2 := NewServer(Config{Env: "innodb", Password: "secret-lab-password", Runner: opsPSRunner(psOut)})
+	h1, h2 := s1.Handler(), s2.Handler()
+
+	// Verify English defaults + *_fr fields and ?lang=fr localization with zero password leak.
+	for _, tc := range []struct {
+		query, wantPW, wantWSL string
+	}{
+		{"", opsPasswordHint, opsWSLHint},
+		{"?lang=fr", opsPasswordHintFR, opsWSLHintFR},
+	} {
+		rec := opsDoReq(t, h1, http.MethodGet, "/api/ops/access"+tc.query, nil)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || strings.Contains(body, "secret-lab-password") || strings.Contains(strings.ToLower(body), "rootpass") {
+			t.Fatalf("access %s failed or leaked secret: %d %s", tc.query, rec.Code, body)
+		}
+		var out struct {
+			PasswordHint   string `json:"password_hint"`
+			PasswordHintFR string `json:"password_hint_fr"`
+			WSLHint        string `json:"wsl_hint"`
+			WSLHintFR      string `json:"wsl_hint_fr"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.PasswordHint != tc.wantPW || out.WSLHint != tc.wantWSL || out.PasswordHintFR != opsPasswordHintFR || out.WSLHintFR != opsWSLHintFR {
+			t.Fatalf("access %s hints mismatch: %+v", tc.query, out)
+		}
+	}
+
+	// Verify per-Server opsJobStore isolation across two NewServer instances and &Server{} fallback.
+	rec := opsDoReq(t, h1, http.MethodPost, "/api/ops/backups/create", map[string]any{"env": "innodb"})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("create backup on s1: want 202 got %d: %s", rec.Code, rec.Body.String())
+	}
+	var created OpsJob
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	if done := opsWaitJob(t, h1, created.ID); done.Status != "succeeded" {
+		t.Fatalf("s1 job failed: %+v", done)
+	}
+	var jobs1, jobs2 struct {
+		Jobs []OpsJob `json:"jobs"`
+	}
+	_ = json.Unmarshal(opsDoReq(t, h1, http.MethodGet, "/api/ops/jobs", nil).Body.Bytes(), &jobs1)
+	_ = json.Unmarshal(opsDoReq(t, h2, http.MethodGet, "/api/ops/jobs", nil).Body.Bytes(), &jobs2)
+	if len(jobs1.Jobs) != 1 || len(jobs2.Jobs) != 0 {
+		t.Fatalf("expected isolated job stores (s1=1, s2=0), got s1=%d s2=%d", len(jobs1.Jobs), len(jobs2.Jobs))
+	}
+	if rec := opsDoReq(t, h2, http.MethodGet, "/api/ops/jobs/"+created.ID, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("s2 must not see s1 job %s, got %d", created.ID, rec.Code)
+	}
+	zero := &Server{}
+	j := zero.opsJobs().create("backup", "innodb", "mysql", "", "f.sql", "mysql_node1")
+	if got := zero.opsJobs().list(); len(got) != 1 || got[0].ID != j.ID {
+		t.Fatalf("zero-constructed Server opsJobs fallback failed: %+v", got)
 	}
 }
