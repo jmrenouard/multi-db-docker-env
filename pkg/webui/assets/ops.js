@@ -7,8 +7,13 @@
 
   const $ = (id) => document.getElementById(id);
   const mdb = () => window.MDB || {};
+  const common = () => window.MDBCommon || {};
   const isFr = () => mdb().lang === 'fr';
   const RAW_URL_RE = /^\/api\/ops\/proxies\/[a-zA-Z0-9._-]+\/raw$/;
+  const ACCESS_HINT_FR = {
+    pw: 'Les commandes référencent $DB_ROOT_PASSWORD depuis .env. Configurez des identifiants robustes avant toute mise en production.',
+    wsl: 'Sous Windows WSL2 en réseau miroir, si le TCP direct 127.0.0.1 expire, utilisez docker exec ou appliquez le correctif iptables loopback0 WSL2.',
+  };
 
   const FR = {
     kick: 'OPÉRATIONS // INFRASTRUCTURE', title: 'Opérations & Proxies', ready: 'Prêt', ref: 'Actualiser',
@@ -75,6 +80,7 @@
     lastProxyCount: undefined,
     lastJob: null,
     lastProxies: null,
+    lastAccessData: null,
   };
 
   // Build DOM nodes strictly via textContent (zero raw HTML parsing).
@@ -116,12 +122,9 @@
   }
 
   function fmtBytes(n) {
-    let x = Number(n);
-    if (!Number.isFinite(x) || x <= 0) return '0 B';
-    const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let i = 0;
-    while (x >= 1024 && i < u.length - 1) { x /= 1024; i += 1; }
-    return (i === 0 ? x.toFixed(0) : x.toFixed(x >= 100 ? 0 : 1)) + ' ' + u[i];
+    if (typeof common().fmtBytes === 'function') return common().fmtBytes(n);
+    const x = Number(n);
+    return Number.isFinite(x) && x > 0 ? x.toFixed(0) + ' B' : '0 B';
   }
 
   function fmtTime(iso) {
@@ -474,6 +477,24 @@
     );
   }
 
+  function renderAccessHint(data) {
+    const elHint = $('ops-acc-hint');
+    if (!elHint) return;
+    if (!data) {
+      elHint.textContent = '';
+      elHint.hidden = true;
+      return;
+    }
+    const hints = isFr()
+      ? [
+          data.password_hint_fr || (data.password_hint ? ACCESS_HINT_FR.pw : ''),
+          data.wsl_hint_fr || (data.wsl_hint ? ACCESS_HINT_FR.wsl : ''),
+        ].filter(Boolean)
+      : [data.password_hint, data.wsl_hint].filter(Boolean);
+    elHint.textContent = hints.join(' — ');
+    elHint.hidden = hints.length === 0;
+  }
+
   async function loadAccess(envId) {
     setError('');
     const seq = ++state.accessSeq;
@@ -482,6 +503,7 @@
     try {
       const data = await api(url);
       if (seq !== state.accessSeq) return;
+      state.lastAccessData = data;
       if (Array.isArray(data.available_envs)) state.availableEnvs = data.available_envs;
       state.selectedEnv = data.env || target || '';
       populateCatalogEnvs(state.selectedEnv);
@@ -494,9 +516,7 @@
       $('ops-acc-meta').textContent = metaText;
       $('ops-acc-meta').hidden = !metaText;
 
-      const hints = [data.password_hint, data.wsl_hint].filter(Boolean);
-      $('ops-acc-hint').textContent = hints.join(' — ');
-      $('ops-acc-hint').hidden = hints.length === 0;
+      renderAccessHint(data);
 
       const proxies = Array.isArray(data.proxy_endpoints) ? data.proxy_endpoints : [];
       const proxyBox = $('ops-acc-proxies');
@@ -519,11 +539,9 @@
   // --- Sub-tab 3: All-Proxies Live Inspector ---
 
   function fmtDur(sec) {
+    if (typeof common().fmtDur === 'function') return common().fmtDur(sec);
     const s = Number(sec);
-    if (!Number.isFinite(s) || s <= 0) return '0s';
-    if (s < 60) return s + 's';
-    if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
-    return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+    return Number.isFinite(s) && s > 0 ? s + 's' : '0s';
   }
 
   function isSafeRawURL(url) {
@@ -759,14 +777,18 @@
 
   function applyLang() {
     const fr = isFr();
-    root.querySelectorAll('[data-oi18n]').forEach((n) => {
-      if (!n.dataset.en) n.dataset.en = n.textContent;
-      n.textContent = fr ? (FR[n.dataset.oi18n] || n.dataset.en) : n.dataset.en;
-    });
-    root.querySelectorAll('[data-oi18n-ph]').forEach((n) => {
-      if (!n.dataset.enPh) n.dataset.enPh = n.placeholder;
-      n.placeholder = fr ? (FR[n.dataset.oi18nPh] || n.dataset.enPh) : n.dataset.enPh;
-    });
+    if (typeof common().applyI18nAttrs === 'function') {
+      common().applyI18nAttrs(root, 'data-oi18n', 'data-oi18n-ph', FR, fr);
+    } else {
+      root.querySelectorAll('[data-oi18n]').forEach((n) => {
+        if (n.dataset.en === undefined) n.dataset.en = n.textContent;
+        n.textContent = fr ? (FR[n.dataset.oi18n] || n.dataset.en) : n.dataset.en;
+      });
+      root.querySelectorAll('[data-oi18n-ph]').forEach((n) => {
+        if (n.dataset.enPh === undefined) n.dataset.enPh = n.placeholder;
+        n.placeholder = fr ? (FR[n.dataset.oi18nPh] || n.dataset.enPh) : n.dataset.enPh;
+      });
+    }
     if (state.hasSummary) updateSummary(state.lastProxyCount);
     if (state.availableEnvs.length) {
       populateRunningEnvs($('ops-bk-env'));
@@ -776,6 +798,7 @@
     renderJobs();
     if (state.lastJob && !$('ops-job-banner').hidden) showJobBanner(state.lastJob);
     if (state.confirm) openConfirm(state.confirm.mode, state.confirm.backup);
+    if (state.lastAccessData) renderAccessHint(state.lastAccessData);
     if (state.viewActive && state.subTab === 'access') loadAccess();
     if (state.lastProxies) renderProxiesList(state.lastProxies);
   }

@@ -7,13 +7,10 @@
 
   const $ = (id) => document.getElementById(id);
   const M = () => window.MDB || {};
+  const C = () => window.MDBCommon || {};
   const api = (path, opts) => (M().api ? M().api(path, opts) : Promise.reject(new Error('MDB API unavailable')));
   const toast = (msg, kind) => { if (M().toast) M().toast(msg, kind); };
   const lang = () => (M().lang === 'fr' ? 'fr' : 'en');
-
-  // Snapshot SSR English strings so HTML stays the single source of truth.
-  const enBase = {};
-  root.querySelectorAll('[data-ct]').forEach((n) => { enBase[n.dataset.ct] = n.textContent; });
 
   const FR = {
     close: 'Fermer', kpiTotal: 'Solutions', kpiRunning: 'En cours', kpiContainers: 'Conteneurs actifs',
@@ -146,10 +143,14 @@
 
   function applyLang() {
     const isFr = lang() === 'fr';
-    root.querySelectorAll('[data-ct]').forEach((n) => {
-      const k = n.dataset.ct;
-      n.textContent = isFr ? (FR[k] || enBase[k] || '') : (enBase[k] || '');
-    });
+    if (typeof C().applyI18nAttrs === 'function') {
+      C().applyI18nAttrs(root, 'data-ct', null, FR, isFr);
+    } else {
+      root.querySelectorAll('[data-ct]').forEach((n) => {
+        if (n.dataset.en === undefined) n.dataset.en = n.textContent;
+        n.textContent = isFr ? (FR[n.dataset.ct] || n.dataset.en) : n.dataset.en;
+      });
+    }
     $('cat-search').placeholder = tr('searchPh');
     renderEnginePills();
     renderCatalog();
