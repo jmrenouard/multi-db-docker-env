@@ -531,3 +531,47 @@ func TestSolutionDatasetsAndSecurityBoundaries(t *testing.T) {
 		t.Fatalf("cross-origin must 403, got %d", rec.Code)
 	}
 }
+
+func TestCatalogJobStoreIsolationPerServer(t *testing.T) {
+	origBin := catMDBBinary
+	catMDBBinary = func() string { return "mdb-test" }
+	t.Cleanup(func() { catMDBBinary = origBin })
+
+	r := &catMockRunner{t: t, fn: func(_ context.Context, _ []byte, _ string, _ ...string) ([]byte, []byte, int, error) {
+		return []byte("ok\n"), nil, 0, nil
+	}}
+	s1 := NewServer(Config{Env: "innodb", Password: "supersecret-pw", Runner: r})
+	s2 := NewServer(Config{Env: "innodb", Password: "supersecret-pw", Runner: r})
+	h1, h2 := s1.Handler(), s2.Handler()
+
+	rec := doCatReq(h1, http.MethodPost, "/api/catalog/lifecycle", map[string]any{"env": "mysql84", "action": "stop"})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 on s1, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var created CatalogJob
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	if done := waitCatJobDone(t, h1, created.ID); done.Status != "succeeded" {
+		t.Fatalf("s1 catalog job failed: %+v", done)
+	}
+
+	var list1, list2 struct {
+		Jobs []CatalogJob `json:"jobs"`
+	}
+	_ = json.Unmarshal(doCatReq(h1, http.MethodGet, "/api/catalog/jobs", nil).Body.Bytes(), &list1)
+	_ = json.Unmarshal(doCatReq(h2, http.MethodGet, "/api/catalog/jobs", nil).Body.Bytes(), &list2)
+	if len(list1.Jobs) != 1 || len(list2.Jobs) != 0 {
+		t.Fatalf("expected isolated catalog stores (s1=1, s2=0), got s1=%d s2=%d", len(list1.Jobs), len(list2.Jobs))
+	}
+	if rec := doCatReq(h2, http.MethodGet, "/api/catalog/jobs/"+created.ID, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("s2 must not see s1 catalog job %s, got %d", created.ID, rec.Code)
+	}
+
+	zero := &Server{}
+	_, snap, err := zero.catJobs().start("mysql84", "stop", "init")
+	if err != nil {
+		t.Fatalf("zero-constructed Server catJobs fallback failed: %v", err)
+	}
+	if got := zero.catJobs().snapshot(); len(got) != 1 || got[0].ID != snap.ID {
+		t.Fatalf("zero-constructed Server catJobs persistence failed: %+v", got)
+	}
+}

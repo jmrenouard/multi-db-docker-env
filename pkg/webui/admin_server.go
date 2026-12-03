@@ -12,10 +12,6 @@ import (
 	"time"
 )
 
-func init() {
-	adminServerRouteRegistrar = (*Server).registerAdminServerRoutes
-}
-
 var (
 	reAdminUser = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,32}$`)
 	reAdminHost = regexp.MustCompile(`^[a-zA-Z0-9_.:%-]{1,64}$`)

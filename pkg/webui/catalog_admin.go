@@ -28,7 +28,6 @@ const (
 
 var (
 	errCatJobBusy = errors.New("job already running for environment")
-	catStores     sync.Map // map[*Server]*catJobStore
 	catMDBBinary  = defaultMDBBinary
 )
 
@@ -122,12 +121,17 @@ type catJobStore struct {
 	jobMap map[string]*CatalogJob
 }
 
-func (s *Server) catStore() *catJobStore {
-	if v, ok := catStores.Load(s); ok {
-		return v.(*catJobStore)
+func newCatJobStore() *catJobStore {
+	return &catJobStore{jobMap: make(map[string]*CatalogJob)}
+}
+
+func (s *Server) catJobs() *catJobStore {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.catStore == nil {
+		s.catStore = newCatJobStore()
 	}
-	actual, _ := catStores.LoadOrStore(s, &catJobStore{jobMap: make(map[string]*CatalogJob)})
-	return actual.(*catJobStore)
+	return s.catStore
 }
 
 func cloneCatJob(j *CatalogJob) CatalogJob {
@@ -336,7 +340,7 @@ func (s *Server) handleCatalogLifecycle(w http.ResponseWriter, r *http.Request) 
 		writeCatErr(w, http.StatusBadRequest, "confirmation required for "+act)
 		return
 	}
-	st := s.catStore()
+	st := s.catJobs()
 	job, snap, err := st.start(env.ID, act, fmt.Sprintf("Starting %s for %s...", act, env.ID))
 	if err != nil {
 		writeCatErr(w, http.StatusConflict, err.Error())
@@ -400,7 +404,7 @@ func (s *Server) runLifecycleJob(st *catJobStore, job *CatalogJob, env catalog.E
 
 func (s *Server) handleCatalogJobs(w http.ResponseWriter, r *http.Request) {
 	if allowMethod(w, r, http.MethodGet) {
-		writeJSON(w, http.StatusOK, map[string][]CatalogJob{"jobs": s.catStore().snapshot()})
+		writeJSON(w, http.StatusOK, map[string][]CatalogJob{"jobs": s.catJobs().snapshot()})
 	}
 }
 
@@ -408,7 +412,7 @@ func (s *Server) handleCatalogJobByID(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	if job, ok := s.catStore().get(strings.TrimPrefix(r.URL.Path, "/api/catalog/jobs/")); ok {
+	if job, ok := s.catJobs().get(strings.TrimPrefix(r.URL.Path, "/api/catalog/jobs/")); ok {
 		writeJSON(w, http.StatusOK, job)
 		return
 	}
@@ -793,7 +797,7 @@ func (s *Server) handleSolutionDatasetInject(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
-	st := s.catStore()
+	st := s.catJobs()
 	job, snap, err := st.start(env.ID, "inject:"+spec.id, fmt.Sprintf("Queued dataset %s on %s (%s)", spec.id, target, env.ID))
 	if err != nil {
 		writeCatErr(w, http.StatusConflict, err.Error())
