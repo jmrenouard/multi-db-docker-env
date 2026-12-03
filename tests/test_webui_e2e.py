@@ -1,0 +1,298 @@
+"""Static contract and live cluster end-to-end tests for the mdb Web UI."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ASSETS = ROOT / "pkg" / "webui" / "assets"
+ENV_FILE = ROOT / ".env"
+
+
+def _find_mdb_bin() -> Path | None:
+    """Locate compiled mdb binary in bin/ if present."""
+    for name in ("mdb.exe", "mdb"):
+        p = ROOT / "bin" / name
+        if p.is_file():
+            return p
+    return None
+
+
+def _innodb_cluster_running() -> bool:
+    """Return True when all 4 MySQL 8.4 GR + HAProxy containers are running."""
+    docker_bin = shutil.which("docker")
+    if not docker_bin:
+        return False
+    try:
+        res = subprocess.run([docker_bin, "ps", "--format", "{{.Names}}"], capture_output=True, text=True, check=False)
+    except OSError:
+        return False
+    if res.returncode != 0:
+        return False
+    return {"mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"}.issubset(res.stdout.splitlines())
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _read_dotenv_password() -> str:
+    if ENV_FILE.is_file():
+        for line in ENV_FILE.read_text(encoding="utf-8", errors="ignore").splitlines():
+            s = line.strip()
+            if s.startswith("DB_ROOT_PASSWORD="):
+                return s.split("=", 1)[1].strip().strip('"').strip("'")
+    return os.environ.get("DB_ROOT_PASSWORD", "")
+
+
+_DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _http_req(
+    base_url: str, path: str, method: str = "GET", payload: dict | None = None,
+    headers: dict[str, str] | None = None, timeout: float = 15.0,
+) -> tuple[int, str]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(f"{base_url}{path}", data=data, method=method)
+    if payload is not None:
+        req.add_header("Content-Type", "application/json")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    try:
+        with _DIRECT_OPENER.open(req, timeout=timeout) as resp:
+            return resp.status, resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        with exc:
+            return exc.code, exc.read().decode("utf-8", errors="replace")
+
+
+class TestWebUIStaticContracts(unittest.TestCase):
+    """Verify Web UI JS syntax, Go template pairing, i18n coverage, and secret hygiene."""
+
+    def test_js_syntax_when_node_available(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node not installed")
+        js_files = sorted(ASSETS.glob("*.js"))
+        self.assertGreaterEqual(len(js_files), 4)
+        for js in js_files:
+            res = subprocess.run([node_bin, "--check", str(js)], capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, f"node --check failed for {js.name}: {res.stderr}")
+
+    def test_html_template_blocks_and_defines_pair(self) -> None:
+        index_html = (ASSETS / "index.html").read_text(encoding="utf-8")
+        blocks = set(re.findall(r'\{\{block\s+"([^"]+)"', index_html))
+        self.assertEqual(blocks, {"admin_panel", "catalog_panel", "ops_panel"})
+        defined: set[str] = set()
+        for html in sorted(ASSETS.glob("*.html")):
+            txt = html.read_text(encoding="utf-8")
+            defined.update(re.findall(r'\{\{define\s+"([^"]+)"', txt))
+            opens = len(re.findall(r"\{\{(?:block|define|if|range|with)\b", txt))
+            ends = len(re.findall(r"\{\{end\}\}", txt))
+            self.assertEqual(opens, ends, f"Unbalanced Go template directives in {html.name}")
+        self.assertTrue(blocks.issubset(defined), f"Missing template defines: {blocks - defined}")
+
+    def test_i18n_attributes_have_fr_translations(self) -> None:
+        specs = [
+            ("index.html", "data-i18n", "app.js", r"FR_STATIC\s*=\s*\{(.*?)\};"),
+            ("admin_panel.html", "data-ai18n", "admin.js", r"const FR\s*=\s*\{(.*?)\};"),
+            ("catalog_panel.html", "data-ct", "catalog.js", r"const FR\s*=\s*\{(.*?)\};"),
+            ("ops_panel.html", "data-oi18n", "ops.js", r"const FR\s*=\s*\{(.*?)\};"),
+        ]
+        for html_name, attr, js_name, js_pat in specs:
+            html_path = ASSETS / html_name
+            if not html_path.is_file():
+                continue
+            htxt = html_path.read_text(encoding="utf-8")
+            hkeys = set(re.findall(rf'{attr}="([^"]+)"', htxt))
+            if not hkeys:
+                continue
+            jtxt = (ASSETS / js_name).read_text(encoding="utf-8")
+            m = re.search(js_pat, jtxt, re.S)
+            self.assertIsNotNone(m, f"Missing FR dictionary in {js_name}")
+            jkeys = set(re.findall(r"(?:^|[,{\s])([A-Za-z0-9_]+)\s*:", m.group(1)))
+            missing = sorted(hkeys - jkeys)
+            self.assertEqual(missing, [], f"Missing FR keys in {js_name} for {html_name} ({attr}): {missing}")
+
+    def test_no_raw_password_leaks_in_assets(self) -> None:
+        secret = _read_dotenv_password()
+        for asset in sorted(ASSETS.iterdir()):
+            if not asset.is_file() or asset.name == ".keep":
+                continue
+            txt = asset.read_text(encoding="utf-8", errors="ignore")
+            self.assertNotIn("rootpass", txt, f"Hardcoded default password found in {asset.name}")
+            if secret and len(secret) >= 6:
+                self.assertNotIn(secret, txt, f"Raw .env password leaked in {asset.name}")
+
+
+class TestWebUILiveClusterE2E(unittest.TestCase):
+    """End-to-end HTTP tests against a live mdb ui subprocess and InnoDB Cluster."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        req = os.environ.get("MDB_REQUIRE_LIVE_E2E") == "1"
+        cls.mdb_bin = _find_mdb_bin()
+        if cls.mdb_bin is None or not _innodb_cluster_running():
+            msg = "Live E2E requires bin/mdb(.exe) and running mysql_node1..3 + haproxy_innodb"
+            if req:
+                raise AssertionError(msg)
+            raise unittest.SkipTest(msg)
+
+        cls.port = _free_port()
+        cls.base_url = f"http://127.0.0.1:{cls.port}"
+        cls.proc = subprocess.Popen(
+            [str(cls.mdb_bin), "ui", "innodb", "--port", str(cls.port)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        deadline, raw = time.monotonic() + 20.0, ""
+        while time.monotonic() < deadline:
+            if cls.proc.poll() is not None:
+                out, err = cls.proc.communicate()
+                cls.tearDownClass()
+                raise RuntimeError(f"mdb ui exited ({cls.proc.returncode}): {out}\n{err}")
+            try:
+                code, raw = _http_req(cls.base_url, "/api/status", timeout=2.0)
+                if code == 200:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.25)
+        else:
+            cls.tearDownClass()
+            raise TimeoutError(f"Timed out waiting for mdb ui at {cls.base_url}")
+
+        online = sum(1 for n in json.loads(raw).get("nodes", []) if n.get("member_state") == "ONLINE")
+        if online != 3:
+            cls.tearDownClass()
+            msg = f"InnoDB Cluster GR is not 3/3 ONLINE ({online}/3)"
+            if req:
+                raise AssertionError(msg)
+            raise unittest.SkipTest(msg)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        proc = getattr(cls, "proc", None)
+        if proc is None:
+            return
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None:
+                pipe.close()
+        cls.proc = None
+
+    def test_static_routes_origin_guard_and_live_status(self) -> None:
+        for path, code_want in (("/", 200), ("/styles.css", 200), ("/app.js", 200), ("/admin.js", 200), ("/catalog.js", 200), ("/ops.js", 200), ("/favicon.ico", 204)):
+            code, _ = _http_req(self.base_url, path)
+            self.assertEqual(code, code_want, path)
+        code, _ = _http_req(self.base_url, "/api/status", headers={"Origin": "https://evil.example"})
+        self.assertEqual(code, 403)
+        code, raw = _http_req(self.base_url, "/api/status")
+        self.assertEqual(code, 200)
+        st = json.loads(raw)
+        self.assertEqual(len(st["nodes"]), 3)
+        self.assertEqual(sum(1 for n in st["nodes"] if n["member_state"] == "ONLINE"), 3)
+
+    def test_sql_workbench_queries_across_nodes_and_haproxy(self) -> None:
+        for target in ("mysql_node1", "mysql_node2", "haproxy_rw", "haproxy_ro"):
+            code, raw = _http_req(self.base_url, "/api/query", "POST", {"target": target, "sql": "SELECT @@hostname AS h, @@read_only AS ro;"})
+            self.assertEqual(code, 200, target)
+            data = json.loads(raw)
+            self.assertTrue(data["ok"], f"{target}: {data}")
+            self.assertTrue(data["hostname"])
+
+    def test_gr_admin_details_schema_user_and_tunable_var(self) -> None:
+        code, raw = _http_req(self.base_url, "/api/admin/gr/details")
+        self.assertEqual(code, 200)
+        gr = json.loads(raw)
+        self.assertEqual(gr["online_members"], 3)
+        self.assertTrue(gr["haproxy_primary_match"])
+
+        try:
+            code, raw = _http_req(self.base_url, "/api/admin/schemas", "POST", {"action": "create", "name": "_e2e_suite_db", "charset": "utf8mb4"})
+            self.assertEqual(code, 200, raw)
+            self.assertTrue(json.loads(raw)["ok"])
+        finally:
+            code, raw = _http_req(self.base_url, "/api/admin/schemas", "POST", {"action": "drop", "name": "_e2e_suite_db", "confirm": True})
+            self.assertEqual(code, 200, raw)
+
+        try:
+            code, raw = _http_req(self.base_url, "/api/admin/users", "POST", {"action": "create", "user": "_e2e_u", "host": "%", "password": "E2eUser!23", "role": "readonly", "schema": "*"})
+            self.assertEqual(code, 200, raw)
+            for act in ("lock", "unlock"):
+                c, r = _http_req(self.base_url, "/api/admin/users", "POST", {"action": act, "user": "_e2e_u", "host": "%"})
+                self.assertEqual(c, 200, r)
+        finally:
+            code, raw = _http_req(self.base_url, "/api/admin/users", "POST", {"action": "drop", "user": "_e2e_u", "host": "%", "confirm": True})
+            self.assertEqual(code, 200, raw)
+
+        try:
+            c, r = _http_req(self.base_url, "/api/admin/variables", "POST", {"target": "mysql_node1", "name": "group_replication_autorejoin_tries", "value": "4"})
+            self.assertEqual(c, 200, r)
+        finally:
+            c, r = _http_req(self.base_url, "/api/admin/variables", "POST", {"target": "mysql_node1", "name": "group_replication_autorejoin_tries", "value": "3"})
+            self.assertEqual(c, 200, r)
+
+    def test_solutions_ops_backup_access_and_proxy_raw(self) -> None:
+        code, raw = _http_req(self.base_url, "/api/catalog/solutions")
+        self.assertEqual(code, 200)
+        cat = json.loads(raw)
+        self.assertGreaterEqual(cat["total"], 32)
+        c, r = _http_req(self.base_url, "/api/solution/innodb/status")
+        self.assertEqual(c, 200)
+        self.assertTrue(json.loads(r)["running"])
+
+        code, raw = _http_req(self.base_url, "/api/ops/access")
+        self.assertEqual(code, 200)
+        self.assertIn("$DB_ROOT_PASSWORD", raw)
+        secret = _read_dotenv_password()
+        if secret and len(secret) >= 6:
+            self.assertNotIn(secret, raw)
+
+        code, raw = _http_req(self.base_url, "/api/ops/proxies/haproxy_innodb/raw")
+        self.assertEqual(code, 200)
+        self.assertNotRegex(raw, r"(?is)<script\b")
+        self.assertNotRegex(raw, r'(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\')')
+
+        filename = ""
+        try:
+            c, r = _http_req(self.base_url, "/api/ops/backups/create", "POST", {"env": "innodb", "database": "sakila"})
+            self.assertEqual(c, 202, r)
+            job = json.loads(r)
+            job_id, filename = job["id"], job["filename"]
+            deadline = time.monotonic() + 30.0
+            while time.monotonic() < deadline:
+                jc, jr = _http_req(self.base_url, f"/api/ops/jobs/{job_id}")
+                self.assertEqual(jc, 200, jr)
+                jdata = json.loads(jr)
+                if jdata["status"] in ("succeeded", "failed"):
+                    self.assertEqual(jdata["status"], "succeeded", jr)
+                    break
+                time.sleep(0.3)
+            else:
+                self.fail(f"Backup job {job_id} timed out")
+        finally:
+            if filename:
+                dc, dr = _http_req(self.base_url, f"/api/ops/backups/{filename}", "DELETE")
+                self.assertEqual(dc, 200, dr)
+
+
+if __name__ == "__main__":
+    unittest.main()
