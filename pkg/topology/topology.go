@@ -44,12 +44,15 @@ type BaseTopology struct {
 	requiredCerts []string
 }
 
-var certFileChecks = map[string][]string{
-	"mariadb": {"ssl/ca-cert.pem", "ssl/server-cert.pem", "ssl/client-cert.pem"},
-	"innodb":  {"ssl/innodb/ca-cert.pem", "ssl/innodb/server-cert.pem"},
-	"innodb97": {"ssl/innodb97/ca-cert.pem", "ssl/innodb97/server-cert.pem"},
-	"pgpool":  {"ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt"},
-	"patroni": {"certs_patroni/ca.crt", "certs_patroni/postgresql-server.crt"},
+// requiredCertPaths resolves TLS certificate file paths from the catalog for a PKI key or environment ID.
+func requiredCertPaths(key string) []string {
+	if key == "mariadb" {
+		key = "galera"
+	}
+	if env, ok := catalog.DefaultCatalog().Lookup(key); ok {
+		return env.RequiredCerts
+	}
+	return nil
 }
 
 func NewBaseTopology(name, description string, composeFiles, requiredCerts []string) *BaseTopology {
@@ -257,7 +260,7 @@ func (b *BaseTopology) EnsureCerts(ctx context.Context, client *docker.Client) e
 		return nil
 	}
 	if b.name == "patroni" || b.requiredCerts[0] == "patroni" {
-		if filesExist(certFileChecks["patroni"]...) {
+		if filesExist(requiredCertPaths("patroni")...) {
 			return nil
 		}
 		if _, se, code, err := client.RunWithEnv(ctx, []string{"CERT_DIR=certs_patroni"}, "bash", "scripts/patroni/generate_certs.sh"); err != nil || code != 0 {
@@ -266,7 +269,7 @@ func (b *BaseTopology) EnsureCerts(ctx context.Context, client *docker.Client) e
 		return nil
 	}
 	paths, pkiTarget := b.requiredCerts, b.name
-	if mapped, ok := certFileChecks[b.requiredCerts[0]]; ok {
+	if mapped := requiredCertPaths(b.requiredCerts[0]); len(mapped) > 0 {
 		paths, pkiTarget = mapped, b.requiredCerts[0]
 	}
 	if filesExist(paths...) {
