@@ -27,16 +27,12 @@ const (
 )
 
 var (
-	opsBackupDir            = "backups"
-	opsStreamExec           = defaultOpsStreamExec
-	opsRemove               = os.Remove
-	opsAccessProxyRegistrar func(*Server, *http.ServeMux)
-	opsEnvContainerMatcher  func(envID, name, svc string) bool
-	opsValidFileRe          = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.(sql|archive|gz)$`)
-	opsValidDBRe            = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$`)
-	opsEnvPrefixRe          = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9-]*?)_\d{8}_\d{6}`)
-	opsJobStoresMu          sync.Mutex
-	opsJobStores            = map[*Server]*opsJobStore{}
+	opsBackupDir   = "backups"
+	opsStreamExec  = defaultOpsStreamExec
+	opsRemove      = os.Remove
+	opsValidFileRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.(sql|archive|gz)$`)
+	opsValidDBRe   = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$`)
+	opsEnvPrefixRe = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9-]*?)_\d{8}_\d{6}`)
 )
 
 func init() { opsRouteRegistrar = (*Server).registerOpsRoutes }
@@ -100,20 +96,20 @@ func (s *Server) registerOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/backups/", s.guardAPI(s.handleOpsBackupByName))
 	mux.HandleFunc("/api/ops/jobs", s.guardAPI(s.handleOpsJobs))
 	mux.HandleFunc("/api/ops/jobs/", s.guardAPI(s.handleOpsJobByID))
-	if opsAccessProxyRegistrar != nil {
-		opsAccessProxyRegistrar(s, mux)
-	}
+	s.registerOpsAccessProxyRoutes(mux)
+}
+
+func newOpsJobStore() *opsJobStore {
+	return &opsJobStore{jobs: make(map[string]*OpsJob)}
 }
 
 func (s *Server) opsJobs() *opsJobStore {
-	opsJobStoresMu.Lock()
-	defer opsJobStoresMu.Unlock()
-	if st, ok := opsJobStores[s]; ok {
-		return st
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.opsStore == nil {
+		s.opsStore = newOpsJobStore()
 	}
-	st := &opsJobStore{jobs: make(map[string]*OpsJob)}
-	opsJobStores[s] = st
-	return st
+	return s.opsStore
 }
 
 func (st *opsJobStore) create(kind, env, engine, db, file, ctr string) *OpsJob {
@@ -187,18 +183,7 @@ func opsCloneJob(j *OpsJob) *OpsJob {
 }
 
 func opsCatalogEnvs() []catalog.Environment {
-	envs := catalog.DefaultCatalog().Filter("", "", true, false)
-	for _, e := range envs {
-		if e.ID == "innodb97" {
-			return envs
-		}
-	}
-	return append(envs, catalog.Environment{
-		ID: "innodb97", Category: catalog.CategoryCluster, Engine: "mysql", Version: "9.7",
-		Description: "MySQL 9.7 InnoDB Cluster + HAProxy", ComposeFiles: []string{"docker-compose-innodb97-cluster.yml"},
-		Container: "mysql97_node1", Status: catalog.StatusActive, DefaultPort: 6946,
-		RequiredCerts: []string{"ssl/innodb97/ca-cert.pem", "ssl/innodb97/server-cert.pem"},
-	})
+	return catalog.DefaultCatalog().Filter("", "", true, false)
 }
 
 func opsLookupEnv(id string) (catalog.Environment, bool) {
@@ -393,7 +378,7 @@ func opsMatchEnvLive(env catalog.Environment, live []opsLiveCtr) []opsLiveCtr {
 			continue
 		}
 		byCompose := len(env.ComposeFiles) > 0 && strings.Contains(strings.ToLower(c.ConfigFiles), strings.ToLower(env.ComposeFiles[0]))
-		byExtra := opsEnvContainerMatcher != nil && opsEnvContainerMatcher(env.ID, c.Name, c.Service)
+		byExtra := opsSpecMatchesContainer(env.ID, c.Name, c.Service)
 		if byCompose || c.Name == env.Container || c.Service == env.Container || byExtra {
 			matched = append(matched, c)
 		}
