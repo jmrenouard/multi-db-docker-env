@@ -125,3 +125,35 @@ func TestDefaultCatalog_FilterLookupRender(t *testing.T) {
 		t.Fatal(err, out)
 	}
 }
+
+func TestCatalog_ClusterComposeAndCerts(t *testing.T) {
+	c := DefaultCatalog()
+	wantCerts := map[string][]string{
+		"galera":   {"ssl/ca-cert.pem", "ssl/server-cert.pem", "ssl/client-cert.pem"},
+		"repli":    {"ssl/ca-cert.pem", "ssl/server-cert.pem", "ssl/client-cert.pem"},
+		"innodb":   {"ssl/innodb/ca-cert.pem", "ssl/innodb/server-cert.pem"},
+		"innodb97": {"ssl/innodb97/ca-cert.pem", "ssl/innodb97/server-cert.pem"},
+		"patroni":  {"certs_patroni/ca.crt", "certs_patroni/postgresql-server.crt"},
+		"pgpool":   {"ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt"},
+		"mongo":    {"ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem"},
+		"mongo8":   {"ssl/certs/mongo8/ca.pem", "ssl/certs/mongo8/mongodb.pem"},
+	}
+	for id, want := range wantCerts {
+		e, ok := c.Lookup(id)
+		if !ok || !slices.Equal(e.RequiredCerts, want) {
+			t.Fatalf("%s RequiredCerts=%v want %v", id, e.RequiredCerts, want)
+		}
+		e.RequiredCerts[0] = "mutated"
+		if again, _ := c.Lookup(id); !slices.Equal(again.RequiredCerts, want) {
+			t.Fatalf("%s RequiredCerts mutated in catalog", id)
+		}
+	}
+	for _, e := range c.Filter(CategoryCluster, "", true, false) {
+		if len(e.ComposeFiles) == 0 || e.ComposeFiles[0] == "" {
+			t.Fatalf("cluster %s missing ComposeFiles", e.ID)
+		}
+		if _, hasTLS := wantCerts[e.ID]; !hasTLS && len(e.RequiredCerts) != 0 {
+			t.Fatalf("cluster %s unexpected RequiredCerts: %v", e.ID, e.RequiredCerts)
+		}
+	}
+}

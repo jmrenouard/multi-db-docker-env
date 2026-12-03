@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
 )
 
@@ -272,6 +274,55 @@ func TestMongoTopologies_RequiredCerts(t *testing.T) {
 		topo, _ := DefaultRegistry().Get(name)
 		if got := topo.RequiredCerts(); got[0] != want[0] || got[1] != want[1] {
 			t.Fatalf("%s: %v != %v", name, got, want)
+		}
+	}
+}
+
+func TestTopology_CatalogCertAndComposeParity(t *testing.T) {
+	cat := catalog.DefaultCatalog()
+	for key, catID := range map[string]string{
+		"mariadb":  "galera",
+		"innodb":   "innodb",
+		"innodb97": "innodb97",
+		"pgpool":   "pgpool",
+		"patroni":  "patroni",
+	} {
+		env, ok := cat.Lookup(catID)
+		if !ok {
+			t.Fatalf("missing catalog entry %s", catID)
+		}
+		if got := requiredCertPaths(key); !slices.Equal(got, env.RequiredCerts) {
+			t.Fatalf("requiredCertPaths(%q)=%v want %v", key, got, env.RequiredCerts)
+		}
+	}
+	if got := requiredCertPaths("unknown"); len(got) != 0 {
+		t.Fatalf("expected empty certs for unknown key, got %v", got)
+	}
+
+	for _, topo := range DefaultRegistry().List() {
+		if topo.Name() == "standalone" {
+			if !slices.Equal(topo.ComposeFiles(), []string{"docker-compose.yml"}) || len(topo.RequiredCerts()) != 0 {
+				t.Fatalf("standalone mismatch: compose=%v certs=%v", topo.ComposeFiles(), topo.RequiredCerts())
+			}
+			continue
+		}
+		env, ok := cat.Lookup(topo.Name())
+		if !ok || env.Status != catalog.StatusActive {
+			t.Fatalf("topology %s missing active catalog entry", topo.Name())
+		}
+		if !slices.Equal(topo.ComposeFiles(), env.ComposeFiles) {
+			t.Fatalf("%s ComposeFiles=%v want %v", topo.Name(), topo.ComposeFiles(), env.ComposeFiles)
+		}
+		var gotCerts []string
+		if rc := topo.RequiredCerts(); len(rc) > 0 {
+			if mapped := requiredCertPaths(rc[0]); len(mapped) > 0 {
+				gotCerts = mapped
+			} else {
+				gotCerts = rc
+			}
+		}
+		if !slices.Equal(gotCerts, env.RequiredCerts) {
+			t.Fatalf("%s certs=%v want %v", topo.Name(), gotCerts, env.RequiredCerts)
 		}
 	}
 }

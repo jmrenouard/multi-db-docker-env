@@ -478,7 +478,10 @@ func TestAdminCommands(t *testing.T) {
 		t.Fatalf("wslMountPath: %q", got)
 	}
 	var mountCalls []string
-	winMock := &docker.MockCommandRunner{Custom: func(_ context.Context, _ string, a ...string) ([]byte, []byte, int, error) {
+	winMock := &docker.MockCommandRunner{Custom: func(_ context.Context, name string, a ...string) ([]byte, []byte, int, error) {
+		if name != "docker" {
+			return nil, nil, 0, nil
+		}
 		s := strings.Join(a, " ")
 		mountCalls = append(mountCalls, s)
 		if strings.Contains(s, `source=C:\repo`) {

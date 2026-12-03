@@ -153,10 +153,25 @@ func runAuditCmd(ctx context.Context, args []string) error {
 	return nil
 }
 
-// shortcut: Assumes /mnt/<drive> WSL automount; use wslpath -u for custom wsl.conf automount.root.
+// wslMountPath converts a Windows drive path to the default /mnt/<drive>/... mount path.
 func wslMountPath(p string) string {
 	if len(p) >= 2 && p[1] == ':' {
 		return "/mnt/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], `\`, "/")
+	}
+	return p
+}
+
+// resolveWSLPath converts a Windows drive path via wsl.exe wslpath -u, falling back to wslMountPath.
+func resolveWSLPath(ctx context.Context, r docker.CommandRunner, p string) string {
+	if len(p) >= 2 && p[1] == ':' {
+		if r != nil {
+			stdout, _, code, err := r.Run(ctx, "wsl.exe", "wslpath", "-u", p)
+			out := strings.TrimSpace(string(stdout))
+			if err == nil && code == 0 && strings.HasPrefix(out, "/") {
+				return out
+			}
+		}
+		return wslMountPath(p)
 	}
 	return p
 }
@@ -170,8 +185,10 @@ func runAlpineCleanup(ctx context.Context, client *docker.Client, wd string, fai
 		return rmArgs
 	}
 	_, se, code, err := client.Runner().Run(ctx, "docker", buildArgs(wd)...)
-	if (err != nil || code != 0) && wslMountPath(wd) != wd {
-		_, se, code, err = client.Runner().Run(ctx, "docker", buildArgs(wslMountPath(wd))...)
+	if err != nil || code != 0 {
+		if wslPath := resolveWSLPath(ctx, client.Runner(), wd); wslPath != wd {
+			_, se, code, err = client.Runner().Run(ctx, "docker", buildArgs(wslPath)...)
+		}
 	}
 	if err != nil || code != 0 {
 		return fmt.Errorf("cleanup failed (%d): %s: %w", code, strings.TrimSpace(string(se)), err)
