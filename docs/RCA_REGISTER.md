@@ -1132,6 +1132,13 @@
 - **Applied Change / Fix**: Merged 10 atomic sub-15K PRs (`#737`, `#739`, `#742`-`#749`): empty-host row filter + 5s/20s GR timeouts + bootstrap/cleanup + schema `charset` allowlist (`admin_gr.go`, `admin_server.go`); `opsRemove` 5x80ms retry + dataset metadata (`ops_backup.go`, `datasets.go`); CSS dark scrollbars, `.card { min-width: 0 }`, `.nodes.uniform`, 2x2 `.ds-grid`, and compact topbar/Processlist/Client Access (`styles.css`, `admin.css`, `ops.css`); `#cat-ws-test`, badge dedup, and accented FR (`catalog_panel.html`, `catalog.js`); `pointerdown` tooltip dismiss, `FRONTEND NOT ROUTABLE`, and full `app.js` FR badges/tooltips; GR bootstrap CTA + HAProxy sync + `#adm-sch-cs` (`admin_panel.html`, `admin.js`); and `DocumentFragment.replaceChildren` + `about:blank` unmount + full Ops FR i18n (`ops_panel.html`, `ops.js`).
 - **Result & Non-Regression Test**: `node --check` (`4/4` JS files exit `0`), `go vet ./...` (`0`), `go test -count=1 ./...` (`12/12` PASS), `python -m unittest discover -s tests -v` (`111` OK, `6` skipped), and `/ponytail-review` PASS (`@verifier-5`).
 
+### RCA-153 -- CLI/Topology/Web UI Technical Debt, PG Verifier Gaps & E2E Test Coverage (`#752`-`#758`, `#760`, `#763`, `#770`)
+- **Date / Linked Action**: `2026-12-03` (`ACT-199` / Issues `#752`-`#758`, `#760`, `#763`, `#770`)
+- **Observed Symptom**: Six debt and coverage gaps remained: (1) `cmd/mdb/commands_admin.go` held a hardcoded `/mnt/<drive>` shortcut comment and `pkg/topology/topology.go` duplicated `certFileChecks` from `pkg/catalog`; (2) `pkg/dbclient/postgres.go` lacked native `VerifyCluster` checks for 10 PG topologies (`IDEA-007`, `IDEA-008`, `IDEA-011`); (3) `pkg/webui` retained global `opsJobStores`/`catStores` maps, redundant route/matcher helpers, and EN-only `/api/ops/access` hints; (4) Web UI JS duplicated `esc`/`fmtBytes`/`fmtDur`/`applyI18nAttrs`, `ops.js` lacked live EN/FR hint switching, and GR Processlist overflowed; (5) catalog/Makefile/docs parity (`IDEA-006`, `IDEA-013`) and `bench_pg18_lib`/`bench_pg_optimized_lib` (`IDEA-010`) lacked regression tests; and (6) `pkg/webui` lacked Go `httptest.Server` and Python static/live-cluster E2E tests.
+- **Root Cause Analysis**: Path resolution and cert checks bypassed `wsl.exe wslpath -u` and `catalog.DefaultCatalog()`; newer PG topologies relied on generic fallbacks; Web UI handlers used package-level maps and per-file JS helpers prior to `common.js`; and parity/E2E gates were not yet encoded as automated tests.
+- **Applied Change / Fix**: Merged 9 atomic sub-15K PRs (`#759`, `#761`, `#762`, `#764`-`#769`): `resolveWSLPath` + `requiredCertPaths` (`#762`), native `PostgresVerifier` checks for 10 PG topologies (`#759`), per-`Server` `opsStore`/`catStore` + bilingual `/api/ops/access` (`#765`, `#767`), `common.js` + `ops.js` EN/FR hint caching + compact Processlist (`#764`), parity & shortcut linter (`#761`), expanded `test_pg_libs.py` (`#766`), and `pkg/webui/webui_e2e_test.go` + `tests/test_webui_e2e.py` (`#768`, `#769`).
+- **Result & Non-Regression Test**: `node --check` (`5/5` exit `0`), `go vet ./...` (`0`), `go test -count=1 ./...` (`12/12` PASS), `python -m unittest discover -s tests -v` (`125` OK, `7` skipped), and `/ponytail-review` PASS (`@verifier-6`) on all 9 PRs.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
@@ -1410,37 +1417,37 @@
 - **Priority / Target**: `High` · `pkg/bench/sysbench.go`, `cmd/mdb`
 - **Description**: Automatically compare parsed sysbench TPS and 95th percentile latency against historical baseline thresholds, failing CI on performance degradation.
 
-### IDEA-006 — Documentation-to-Compose Port and Target Drift Linter
-- **Priority / Target**: `Medium` · `tests/test_documentation_drift.py`
-- **Description**: Static governance test asserting compose ports and Makefile targets are documented in `documentation/*.md`.
+### IDEA-006 — Documentation-to-Compose Port and Target Drift Linter *(Resolved — PR `#761`)*
+- **Priority / Target**: `Medium` · `tests/test_catalog_makefile_docs_parity.py` (`ACT-199`, `RCA-153`)
+- **Description**: Static governance test asserting compose files, strict setup scripts, `Makefile` targets, and EN/FR docs coverage across all 32 active catalog environments. *(Implemented in `tests/test_catalog_makefile_docs_parity.py` via Issue `#754` / PR `#761`.)*
 
-### IDEA-007 — Native Go Verifiers for Multi-Master Topologies in `pkg/dbclient/`
-- **Priority / Target**: `Medium` · `pkg/dbclient/`
-- **Description**: Extend `NewVerifier()` to inspect `spock.sub_show_status()`, `pg_subscription`, `bucardo status`, `pg_dist_node`, CockroachDB `gossip_nodes`, and YugabyteDB `yb_servers()`.
+### IDEA-007 — Native Go Verifiers for Multi-Master Topologies in `pkg/dbclient/` *(Resolved — PR `#759`)*
+- **Priority / Target**: `Medium` · `pkg/dbclient/postgres.go`, `pkg/dbclient/postgres_topologies_test.go` (`ACT-199`, `RCA-153`)
+- **Description**: Extend `NewVerifier()` to inspect `spock.sub_show_status()`, `pg_subscription`, `bucardo status`, `pg_dist_node`, CockroachDB `gossip_nodes`, and YugabyteDB `yb_servers()`. *(Implemented in `pkg/dbclient/postgres.go` with unit tests in `pkg/dbclient/postgres_topologies_test.go` via Issue `#752` / PR `#759`.)*
 
-### IDEA-008 -- Native Go Verifiers for `pg-streaming` and `pg-logical` in `pkg/dbclient/`
-- **Priority / Target**: `Medium` | `pkg/dbclient/`
-- **Description**: Add dedicated verifier branches inspecting `pg_stat_replication` (`state='streaming'`, `sync_state`) for `pg-streaming` and `pg_subscription` / `pg_stat_subscription_stats` for `pg-logical`.
+### IDEA-008 -- Native Go Verifiers for `pg-streaming` and `pg-logical` in `pkg/dbclient/` *(Resolved — PR `#759`)*
+- **Priority / Target**: `Medium` | `pkg/dbclient/postgres.go`, `pkg/dbclient/postgres_topologies_test.go` (`ACT-199`, `RCA-153`)
+- **Description**: Add dedicated verifier branches inspecting `pg_stat_replication` (`state='streaming'`) for `pg-streaming`/`pg18-streaming` and `pg-logical`/`pg18-logical`. *(Implemented in `pkg/dbclient/postgres.go` via Issue `#752` / PR `#759`.)*
 
 ### IDEA-009 -- Scheduled Live Multi-Node Docker E2E Matrix on Self-Hosted CI Runners
 - **Priority / Target**: `Medium` | `.github/workflows/ci.yml`
 - **Description**: Run live cluster E2E suites (`test_lab.py`, `test_failover.sh`, `make test-all-topologies`) on a scheduled self-hosted runner with Docker daemon capacity so live container paths are verified continuously alongside deterministic unit/static tests.
 
-### IDEA-010 -- PostgreSQL 19 Logical Sequence Sync (`FOR ALL SEQUENCES`) & Unit Tests for `bench_pg18_lib.py`
-- **Priority / Target**: `Medium` | `tests/test_pg_libs.py`, `docker-compose-pg19-*.yml`
-- **Description**: Add deterministic unit tests for `scripts/bench_pg18_lib.py` and add a PostgreSQL 19 stack once GA to validate native `FOR ALL SEQUENCES` / `REFRESH SEQUENCES` logical failover parity.
+### IDEA-010 -- PostgreSQL 19 Logical Sequence Sync (`FOR ALL SEQUENCES`) & Unit Tests for `bench_pg18_lib.py` *(Unit Tests Resolved — PR `#766`; PG 19 Stack Pending GA)*
+- **Priority / Target**: `Medium` | `tests/test_pg_libs.py` *(done)*, `docker-compose-pg19-*.yml` *(pending GA)*
+- **Description**: Deterministic unit tests for `scripts/bench_pg18_lib.py` and `scripts/bench_pg_optimized_lib.py` are implemented in `tests/test_pg_libs.py` (Issue `#757` / PR `#766`, `ACT-199`, `RCA-153`); PostgreSQL 19 `FOR ALL SEQUENCES` / `REFRESH SEQUENCES` stack remains pending upstream GA.
 
-### IDEA-011 -- Dedicated Go Verifier Branch for `yt-cluster` (`yt_info('o')`)
-- **Priority / Target**: `Low` | `pkg/dbclient/postgres.go`
-- **Description**: Extend `PostgresVerifier` to inspect `SELECT yt_info('o');` directly and report active YT Cluster leader and working node count (`3` expected).
+### IDEA-011 -- Dedicated Go Verifier Branch for `yt-cluster` (`yt_info('o')`) *(Resolved — PR `#759`)*
+- **Priority / Target**: `Low` | `pkg/dbclient/postgres.go`, `cmd/mdb/main_test.go` (`ACT-199`, `RCA-153`)
+- **Description**: Extend `PostgresVerifier` to inspect `SELECT yt_info('o');` directly and report active YT Cluster leader and working node count (`3` expected). *(Implemented via `verifyYTCluster` in `pkg/dbclient/postgres.go` and verified in `cmd/mdb/main_test.go` + `pkg/dbclient/postgres_topologies_test.go` via Issue `#752` / PR `#759`.)*
 
 ### IDEA-012 -- Retire Legacy `mysql_docker.py` & `interactive_runner.py` in `v3.0`
 - **Priority / Target**: `Medium` | `mysql_docker.py`, `interactive_runner.py`
 - **Description**: Remove deprecated Python wrappers once external CI pipelines and course materials fully adopt `./mdb` / `mdb.cmd`.
 
-### IDEA-013 -- Full Parity Matrix Automated Drift Check (`pkg/catalog` vs `Makefile` vs Docs)
-- **Priority / Target**: `Low` | `tests/`
-- **Description**: Assert every environment key in `pkg/catalog` has matching `Makefile` wrapper targets and EN/FR documentation coverage.
+### IDEA-013 -- Full Parity Matrix Automated Drift Check (`pkg/catalog` vs `Makefile` vs Docs) *(Resolved — PR `#761`)*
+- **Priority / Target**: `Low` | `tests/test_catalog_makefile_docs_parity.py` (`ACT-199`, `RCA-153`)
+- **Description**: Assert every environment key in `pkg/catalog` has matching `Makefile` wrapper targets and EN/FR documentation coverage. *(Implemented in `tests/test_catalog_makefile_docs_parity.py` via Issue `#754` / PR `#761`.)*
 
 ### IDEA-014 -- Automated `PG_SCALE=20` Optimized vs Baseline Comparative Report Generator
 - **Priority / Target**: `Medium` | `scripts/bench_pg_optimized_runner.sh`, `reports/`
