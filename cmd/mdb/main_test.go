@@ -623,6 +623,9 @@ func TestSetupLintAndTestSuite(t *testing.T) {
 		if strings.Contains(j, "replication_group_members") {
 			return []byte("ONLINE 3\n"), nil, 0, nil
 		}
+		if strings.Contains(j, "yt_info") {
+			return []byte("Node 1, Working, Leader\nNode 2, Working\nNode 3, Working\n"), nil, 0, nil
+		}
 		return []byte("1\n"), nil, 0, nil
 	}}
 	client := docker.NewClientWithRunner(mock)
