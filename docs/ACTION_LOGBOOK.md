@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-223 -- Lot 1 PR-9: Remove Migrated `innodb_cluster` and `patroni_cluster` Flat Guides (`#818`)
+- **Timestamp / Issue / Branch**: `2026-12-04T15:43Z` | `#818` | `chore/issue-818-lot1-rm-batch-5`
+- **Request**: Remove batch 5 of retired flat `documentation/*.md` guides (`innodb_cluster.md`, `patroni_cluster.md`) (`< 15K` chars).
+- **Changes**: Deleted `documentation/{innodb_cluster,patroni_cluster}.md` via `git rm`; recorded `ACT-223`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-222 -- Lot 1 PR-8: Remove Migrated `mongo_replicaset` and `pgpool_cluster` Flat Guides (`#816`)
 - **Timestamp / Issue / Branch**: `2026-12-04T15:39Z` | `#816` | `chore/issue-816-lot1-rm-batch-4`
 - **Request**: Remove batch 4 of retired flat `documentation/*.md` guides (`mongo_replicaset.md`, `pgpool_cluster.md`) (`< 15K` chars).
