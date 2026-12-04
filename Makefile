@@ -175,21 +175,27 @@ bench-pg-optimized: ## Run sequential production-tuned benchmarks across 18 PG t
 clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-down ## Stop and remove all PG 18 / YT Cluster stacks and volumes
 
 # --- Main Targets ---
+STANDALONE_PROFILES = mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15
+EOL_TARGETS = mysql57 mysql80 mysql96 mariadb106 percona80
+MARIA_TOPOS = galera repli
+INJECT_DBS = employees sakila
 SSL_TOPOS = innodb pgpool mongo patroni
+IMAGE_OPS = build pull check
 .PHONY: help catalog doctor interactive lint test mycnf client info $(STANDALONE_PROFILES) $(EOL_TARGETS) stop status logs \
-        build-image galera-up galera-down galera-status galera-logs repli-up repli-down repli-status repli-logs test-repli test-galera \
+        build-image $(addsuffix -images,$(IMAGE_OPS)) install-client \
+        $(addsuffix -up,$(MARIA_TOPOS)) $(addsuffix -down,$(MARIA_TOPOS)) $(addsuffix -status,$(MARIA_TOPOS)) $(addsuffix -logs,$(MARIA_TOPOS)) \
+        $(addprefix up-,$(MARIA_TOPOS)) $(addprefix down-,$(MARIA_TOPOS)) $(addprefix logs-,$(MARIA_TOPOS)) $(addprefix test-,$(MARIA_TOPOS)) \
+        $(addprefix clean-,$(MARIA_TOPOS)) $(addprefix emergency-,$(MARIA_TOPOS)) $(addprefix check-,$(MARIA_TOPOS)) $(addprefix renew-ssl-,$(MARIA_TOPOS)) \
+        $(addprefix inject-employee-,$(MARIA_TOPOS)) $(addprefix inject-sakila-,$(MARIA_TOPOS)) \
         $(addprefix up-,$(PG_STACKS)) $(addprefix down-,$(PG_STACKS)) $(addprefix setup-,$(PG_STACKS)) \
         $(addsuffix -up,$(PG_STACKS)) $(addsuffix -down,$(PG_STACKS)) $(addsuffix -status,$(PG_STACKS)) $(addsuffix -logs,$(PG_STACKS)) $(addsuffix -ps,$(PG_STACKS)) $(addprefix test-,$(PG_STACKS)) $(addsuffix -test,$(PG_STACKS)) \
         $(addsuffix -up,$(HA_TOPOS)) $(addsuffix -down,$(HA_TOPOS)) $(addsuffix -status,$(HA_TOPOS)) $(addsuffix -logs,$(HA_TOPOS)) $(addsuffix -ps,$(HA_TOPOS)) $(addprefix test-,$(HA_TOPOS)) patroni-gen-certs patroni-test \
         $(addsuffix -up,$(MONGO_TOPOS)) $(addsuffix -down,$(MONGO_TOPOS)) $(addsuffix -status,$(MONGO_TOPOS)) $(addsuffix -logs,$(MONGO_TOPOS)) $(addsuffix -ps,$(MONGO_TOPOS)) $(addprefix test-,$(MONGO_TOPOS)) \
         bench-pg-multimaster test-pg-extended bench-pg-v2 bench-pg18 bench-yt-cluster bench-pg-optimized clean-pg18 \
-        up-galera down-galera logs-galera up-repli down-repli logs-repli \
-        clean-data clean-galera clean-repli full-galera full-repli clone-test-db inject-employee-galera \
-        inject-sakila-galera inject-employee-repli inject-sakila-repli inject-employees inject-employee inject-sakila \
-        gen-ssl clean-ssl renew-ssl renew-ssl-galera renew-ssl-repli emergency-galera emergency-repli check-galera check-repli \
-        $(addprefix gen-ssl-,$(SSL_TOPOS)) gen-ssl-all check-ssl-all \
-        test-config start verify inject sync-test-db test-all-topologies test-all-environments \
-        build-go test-go
+        clean-data full-galera full-repli clone-test-db inject-data $(addprefix inject-,$(INJECT_DBS)) inject-employee inject \
+        gen-ssl clean-ssl renew-ssl $(addprefix gen-ssl-,$(SSL_TOPOS)) gen-ssl-all check-ssl-all \
+        test-config test-all test-all-report test-failover test-backup-restore test-all-topologies test-all-environments \
+        start verify sync-test-db build-go test-go
 
 # --- Paths ---
 TEST_DB_DIR = test_db
@@ -227,7 +233,6 @@ verify: test-config ## Alias for test-config
 inject: inject-employees ## Alias for inject-employees
 inject-employee: inject-employees ## Alias for inject-employees
 
-INJECT_DBS = employees sakila
 $(addprefix inject-,$(INJECT_DBS)): inject-%: ## Inject sample database into detected running environment
 	@if [ -n "$$(docker compose -f $(COMPOSE_GALERA) ps -q galera_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(COMPOSE_GALERA) ps --services --filter "status=running" | grep galera_01)" ]; then \
 		make inject-$(patsubst %s,%,$*)-galera; \
@@ -265,7 +270,6 @@ client: ## Start interactive database client on active DB
 	@if $(MDB_CHECK); then ./mdb client; else echo "Build bin/mdb or install Go to run ./mdb client" >&2; exit 1; fi
 
 # --- Data Injection ---
-.PHONY: inject-data
 inject-data: ## Inject sample database (Usage: make inject-data service=<svc> db=<employees|sakila>)
 	@[ -n "$(service)" ] && [ -n "$(db)" ] || { echo "❌ Error: 'service' and 'db' are required (make inject-data service=<svc> db=<employees|sakila>)." >&2; exit 1; }
 	@if $(MDB_CHECK); then ./mdb inject "$(db)" "$(service)"; else \
@@ -273,7 +277,6 @@ inject-data: ## Inject sample database (Usage: make inject-data service=<svc> db
 	fi
 
 # --- Full Test Suite ---
-.PHONY: test-all test-all-report test-failover test-backup-restore test-all-topologies test-all-environments
 test-all: ## Run E2E verification across all standalone database profiles
 	@for s in $(STANDALONE_PROFILES); do \
 		printf "\n--- Testing service: %s ---\n" "$$s"; make "$$s" || exit 1; \
@@ -318,8 +321,6 @@ test-go: ## Run complete Go test suite
 	@echo "🧪 Running Go test suite..."
 	go test -v ./...
 
-
-
 # --- MySQLTuner Integration ---
 # Set MYSQLTUNER_PATH to the path of mysqltuner.pl if not in a sibling directory.
 
@@ -340,9 +341,6 @@ mysqltuner-all: ## Run MySQLTuner audit on all HA topologies sequentially
 	@echo "✅ MySQLTuner audit complete for all topologies. Reports in ./reports/"
 
 # --- Start-up Targets by Profile ---
-STANDALONE_PROFILES = mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15
-EOL_TARGETS = mysql57 mysql80 mysql96 mariadb106 percona80
-
 traefik: stop
 	@echo "🚀 Starting Traefik..."
 	@docker compose --profile traefik up -d
@@ -365,25 +363,16 @@ COMPOSE_GALERA = docker-compose-galera.yml
 COMPOSE_REPLI = docker-compose-repli.yml
 
 ## Image Management
-.PHONY: build-images pull-images check-images
 build-image: ## Build the base mariadb_ssh image
 	docker build -t $(IMAGE_NAME) .
 
-build-images: ## Build custom E2E images via ./mdb images build [TARGET]
-	@./mdb images build $(TARGET)
-
-pull-images: ## Pull upstream E2E images via ./mdb images pull [TARGET]
-	@./mdb images pull $(TARGET)
-
-check-images: ## Verify all required E2E images exist locally via ./mdb images check
-	@./mdb images check
+$(addsuffix -images,$(IMAGE_OPS)): %-images: ## Manage E2E images via ./mdb images <build|pull|check> [TARGET]
+	@./mdb images $* $(TARGET)
 
 install-client: ## Install MariaDB client on the host (Ubuntu/Debian)
 	sudo apt-get update && sudo apt-get install -y mariadb-client
 
 ## Galera & Replication Clusters
-MARIA_TOPOS = galera repli
-
 up-galera: stop build-image gen-ssl down-repli ## Start Galera cluster
 	@if $(MDB_CHECK); then ./mdb up galera; else \
 		MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d --no-recreate galera_01 && \
@@ -544,23 +533,12 @@ $(addprefix logs-slow-,$(MARIA_TOPOS)): logs-slow-%:
 $(addprefix follow-slow-,$(MARIA_TOPOS)): follow-slow-%:
 	$(call MARIA_LOG_EXEC,-f,-slow.log)
 
-check-galera: ## Check Galera cluster status and key variables (Usage: make check-galera [NODE=1|2|3])
-	@NODE_PORT=$$(case "$(NODE)" in 2) echo "3512";; 3) echo "3513";; *) echo "3511";; esac); \
-	echo ">> 📊 Galera Status (Node $${NODE:-1} @ port $$NODE_PORT)..."; \
-	MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$NODE_PORT -u root -e "\
-		SELECT VARIABLE_NAME, VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME IN ('WSREP_CLUSTER_SIZE', 'WSREP_LOCAL_STATE_COMMENT', 'WSREP_CONNECTED', 'WSREP_READY'); \
-		SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; \
-		SHOW VARIABLES LIKE 'wsrep_slave_threads'; \
-		SHOW VARIABLES LIKE 'wsrep_provider_options';"
-
-check-repli: ## Check Replication cluster status and key variables (Usage: make check-repli [NODE=1|2|3])
-	@NODE_PORT=$$(case "$(NODE)" in 2) echo "3412";; 3) echo "3413";; *) echo "3411";; esac); \
-	echo ">> 📊 Replication Status (Node $${NODE:-1} @ port $$NODE_PORT)..."; \
-	MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$NODE_PORT -u root -e "\
-		SHOW SLAVE STATUS\G \
-		SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; \
-		SHOW VARIABLES LIKE 'read_only';" ; \
-	if [ "$$NODE_PORT" = "3411" ]; then \
-		echo ">> 🛡️ Master Status:"; \
-		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root -e "SHOW MASTER STATUS\G"; \
+$(addprefix check-,$(MARIA_TOPOS)): check-%: ## Check MariaDB cluster status and key variables (NODE=1|2|3)
+	@port=$$([ "$*" = "galera" ] && case "$(NODE)" in 2) echo 3512;; 3) echo 3513;; *) echo 3511;; esac || case "$(NODE)" in 2) echo 3412;; 3) echo 3413;; *) echo 3411;; esac); \
+	echo ">> 📊 $* Status (Node $${NODE:-1} @ port $$port)..."; \
+	if [ "$*" = "galera" ]; then \
+		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SELECT VARIABLE_NAME, VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME IN ('WSREP_CLUSTER_SIZE','WSREP_LOCAL_STATE_COMMENT','WSREP_CONNECTED','WSREP_READY'); SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'wsrep_slave_threads'; SHOW VARIABLES LIKE 'wsrep_provider_options';"; \
+	else \
+		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SHOW SLAVE STATUS\G SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'read_only';"; \
+		[ "$$port" = "3411" ] && { echo ">> 🛡️ Master Status:"; MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root -e "SHOW MASTER STATUS\G"; } || true; \
 	fi
