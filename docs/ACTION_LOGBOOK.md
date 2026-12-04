@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-231 -- Lot 1 PR-17: Trim First Half of Migrated `makefile.md` Before Removal (`#834`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:20Z` | `#834` | `chore/issue-834-lot1-trim-makefile`
+- **Request**: Trim the first ~50% of retired flat guide `documentation/makefile.md` (`< 15K` chars) before final `git rm` in `PR-18`.
+- **Changes**: Removed lines 3–92 (CLI/global/standalone sections, already migrated to `docs/`) from `documentation/makefile.md`; recorded `ACT-231`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-230 -- Lot 1 PR-16: Remove Migrated `makefile_fr.md` Flat Guide (`#832`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:16Z` | `#832` | `chore/issue-832-lot1-rm-makefile-fr`
 - **Request**: Remove retired flat guide `documentation/makefile_fr.md` (`< 15K` chars).
