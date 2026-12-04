@@ -29,22 +29,11 @@ pgpool-up: gen-ssl-pgpool
 innodb-up: gen-ssl-innodb
 innodb97-up: gen-ssl-innodb
 $(addsuffix -up,$(HA_TOPOS)): %-up:
-	@if $(MDB_CHECK); then ./mdb up $*; else \
-		docker compose -f $(COMPOSE_$*) up -d && \
-		case "$*" in \
-			pgpool) bash ./scripts/pgpool/setup_replication.sh ;; \
-			innodb) bash ./conf/innodb-cluster/setup_cluster.sh ;; \
-			innodb97) INNODB_NODES="mysql97_node1 mysql97_node2 mysql97_node3" INNODB_PRIMARY="mysql97_node1" bash ./conf/innodb-cluster/setup_cluster.sh ;; \
-			*) true ;; \
-		esac; \
-	fi
-
+	@./mdb up $*
 $(addsuffix -down,$(HA_TOPOS)): %-down:
 	docker compose -f $(COMPOSE_$*) down -v
-
 $(addsuffix -logs,$(HA_TOPOS)): %-logs:
 	docker compose -f $(COMPOSE_$*) logs -f
-
 $(addsuffix -ps,$(HA_TOPOS)): %-ps:
 	docker compose -f $(COMPOSE_$*) ps
 
@@ -58,8 +47,7 @@ innodb97-status:
 	@docker exec -e MYSQL_PWD="$${DB_ROOT_PASSWORD:-rootpass}" mysql97_node1 mysql -uroot -e "SELECT MEMBER_HOST, MEMBER_STATE, MEMBER_ROLE FROM performance_schema.replication_group_members;" 2>/dev/null
 
 $(addprefix test-,$(HA_TOPOS)): test-%:
-	@if $(MDB_CHECK); then ./mdb test $* --suite; elif [ "$*" = "innodb" ]; then bash ./tests/test_innodb_cluster.sh; elif [ "$*" = "innodb97" ]; then INNODB_NODES="mysql97_node1 mysql97_node2 mysql97_node3" bash ./tests/test_innodb_cluster.sh; else bash "./tests/test_$*.sh"; fi
-
+	@./mdb test $* --suite
 patroni-test: test-patroni ## Alias for test-patroni
 
 # --- MONGODB REPLICASET (7.0 ssl/mongo & 8.0 ssl/certs/mongo8) ---
@@ -70,28 +58,18 @@ COMPOSE_mongo8 = docker-compose-mongo8-rs.yml
 mongo-up: gen-ssl-mongo
 mongo8-up: gen-ssl-mongo
 $(addsuffix -up,$(MONGO_TOPOS)): %-up:
-	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "mongo" ]; then \
-		docker compose -f $(COMPOSE_mongo) up -d && bash ./conf/mongo-rs/setup_rs.sh; \
-	else \
-		docker compose -f $(COMPOSE_mongo8) up -d && MONGO_NODES="mongo8_n1 mongo8_n2 mongo8_n3" bash ./conf/mongo-rs/setup_rs.sh; \
-	fi
-
+	@./mdb up $*
 $(addsuffix -down,$(MONGO_TOPOS)): %-down:
 	docker compose -f $(COMPOSE_$*) down -v
-
 $(addsuffix -logs,$(MONGO_TOPOS)): %-logs:
 	docker compose -f $(COMPOSE_$*) logs -f
-
 $(addsuffix -ps,$(MONGO_TOPOS)): %-ps:
 	docker compose -f $(COMPOSE_$*) ps
-
 $(addsuffix -status,$(MONGO_TOPOS)): %-status:
 	@n=mongo1; [ "$*" = "mongo8" ] && n=mongo8_n1; \
 	docker exec "$$n" mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --quiet --eval "var s=rs.status(); s.members.forEach(function(m){print(m.name+' | '+m.stateStr+' | health='+m.health);});" 2>/dev/null
-
 $(addprefix test-,$(MONGO_TOPOS)): test-%:
-	@if $(MDB_CHECK); then ./mdb test $* --suite; elif [ "$*" = "mongo8" ]; then MONGO_NODES="mongo8_n1 mongo8_n2 mongo8_n3" bash ./tests/test_mongo_rs.sh; else bash ./tests/test_mongo_rs.sh; fi
-
+	@./mdb test $* --suite
 test-perf-mongo: ## Run performance benchmark suite on MongoDB ReplicaSet
 	@bash ./tests/test_perf_mongo.sh $${PROFILE:-light} $${ACTION:-run}
 
@@ -100,41 +78,19 @@ PG_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus 
 
 $(addprefix up-,$(PG_STACKS)): up-%:
 	docker compose -f docker-compose-$*.yml up -d
-
 $(addprefix down-,$(PG_STACKS)): down-%:
 	docker compose -f docker-compose-$*.yml down -v
-
 $(addprefix setup-,$(PG_STACKS)): setup-%:
-	@if $(MDB_CHECK); then ./mdb setup $*; else \
-		case "$*" in \
-			pg17-baseline) echo "No setup script required for pg17-baseline." ;; \
-			pg-birep) bash ./scripts/pg_birep/setup_birep.sh ;; \
-			pg18-birep) bash ./scripts/pg18_birep/setup_pg18_birep.sh ;; \
-			pg-*) s="$*"; s="$${s//-/_}"; PG_STREAM_MODE=$${PG_STREAM_MODE:-async} bash "./scripts/$${s}/setup_$${s}.sh" ;; \
-			pgedge|bucardo|citus|cockroach|yugabyte) bash "./scripts/$*/setup_$*.sh" ;; \
-			yt-cluster) bash ./scripts/yt_cluster/setup_yt_cluster.sh ;; \
-		esac; \
-	fi
-
+	@./mdb setup $*
 $(addsuffix -up,$(PG_STACKS)): %-up:
-	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "pg17-baseline" ]; then docker compose -f docker-compose-$*.yml up -d; elif [ "$*" = "bucardo" ]; then docker compose -f docker-compose-$*.yml up -d --build && make setup-$*; else docker compose -f docker-compose-$*.yml up -d && make setup-$*; fi
-
+	@./mdb up $*
 $(addsuffix -down,$(PG_STACKS)): %-down: down-% ;
-
 $(addsuffix -logs,$(PG_STACKS)): %-logs:
 	docker compose -f docker-compose-$*.yml logs -f
-
 $(addsuffix -ps,$(PG_STACKS)): %-ps:
 	docker compose -f docker-compose-$*.yml ps
-
 $(addprefix test-,$(PG_STACKS)): test-%:
-	@if [ "$*" = "pg17-baseline" ]; then \
-		if $(MDB_CHECK); then ./mdb test pg17-baseline; else \
-			docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_standalone psql -U postgres -d labdb -c "SELECT 1;" >/dev/null && \
-			docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_sync_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;"; \
-		fi; \
-	elif $(MDB_CHECK); then ./mdb test $* --suite; else s="$*"; bash "./tests/test_$${s//-/_}.sh"; fi
-
+	@if [ "$*" = "pg17-baseline" ]; then ./mdb test pg17-baseline; else ./mdb test $* --suite; fi
 $(addsuffix -test,$(PG_STACKS)): %-test: test-% ;
 
 $(addsuffix -status,$(PG_STACKS)): %-status:
@@ -156,22 +112,16 @@ $(addsuffix -status,$(PG_STACKS)): %-status:
 
 bench-pg-multimaster: ## Run sequential empirical benchmarks across 8 PostgreSQL topologies
 	@bash ./scripts/bench_pg_multimaster.sh
-
 test-pg-extended: ## Run sequential extended empirical test matrix (T11-T18) across 10 PG topologies
 	@bash ./scripts/test_pg_extended_matrix.sh
-
 bench-pg-v2: ## Run sequential V2 empirical benchmark suite (Suites A-H, WAN & concurrency sweeps)
 	@bash ./scripts/bench_pg_v2_runner.sh
-
 bench-pg18: ## Run sequential empirical benchmarks across all 5 PG 18.6 topologies
 	@bash ./scripts/bench_pg18_runner.sh
-
 bench-yt-cluster: ## Run sequential empirical benchmarks on YT Cluster 1.21.3 (sync-2PC & async)
 	@bash ./scripts/bench_yt_runner.sh
-
 bench-pg-optimized: ## Run sequential production-tuned benchmarks across 18 PG topologies
 	@bash ./scripts/bench_pg_optimized_runner.sh
-
 clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-down ## Stop and remove all PG 18 / YT Cluster stacks and volumes
 
 # --- Main Targets ---
@@ -211,21 +161,15 @@ MDB_CHECK = [ -x ./mdb ] && { [ -x ./bin/mdb ] || command -v go >/dev/null 2>&1;
 
 # Default target, displays help
 help: ## Display unified ./mdb CLI help and Makefile compatibility summary
-	@if $(MDB_CHECK); then ./mdb help; else \
-		printf "Usage: make <target> (build bin/mdb or install Go for ./mdb)\n  General: start stop status info logs client mycnf catalog doctor interactive lint test\n  Catalog: $(STANDALONE_PROFILES) galera repli $(HA_TOPOS) $(MONGO_TOPOS) $(PG_STACKS)\n"; \
-	fi
-
+	@./mdb help
 catalog: ## List all supported database environments and clusters via mdb
-	@if $(MDB_CHECK); then ./mdb catalog; else echo "Standalone: $(STANDALONE_PROFILES)" && echo "Clusters: galera repli $(HA_TOPOS) $(MONGO_TOPOS) $(PG_STACKS)"; fi
-
+	@./mdb catalog
 doctor: ## Run environment and dependency diagnostics via mdb
-	@if $(MDB_CHECK); then ./mdb doctor; else echo "Docker: $$(command -v docker || echo missing) | Go: $$(command -v go || echo missing) | OpenSSL: $$(command -v openssl || echo missing)"; fi
-
-interactive: ## Launch unified interactive wizard via mdb (with Python fallback)
-	@if $(MDB_CHECK); then ./mdb interactive; else python3 interactive_runner.py; fi
-
+	@./mdb doctor
+interactive: ## Launch unified interactive wizard via mdb
+	@./mdb interactive
 lint: ## Validate shell script syntax and all Docker Compose configurations
-	@if $(MDB_CHECK); then ./mdb lint; else rc=0; for f in $$(git ls-files '*.sh' 2>/dev/null); do bash -n "$$f" || rc=1; done; exit $$rc; fi
+	@./mdb lint
 
 test: test-config ## Alias for test-config
 start: $(DEFAULT_SERVICE) ## Start default database service
@@ -246,43 +190,29 @@ $(addprefix inject-,$(INJECT_DBS)): inject-%: ## Inject sample database into det
 
 # --- Management Commands ---
 stop: ## Stop and remove all containers, networks, and orphans
-	@if $(MDB_CHECK); then ./mdb stop; else \
-		docker compose --profile "*" down -v --remove-orphans >/dev/null 2>&1 || true; \
-		for cf in docker-compose-*.yml; do [ -f "$$cf" ] && docker compose -f "$$cf" down -v --remove-orphans >/dev/null 2>&1 || true; done; \
-	fi
-
+	@./mdb stop
 status: ## Display status of active containers
-	@if $(MDB_CHECK); then ./mdb status; else docker compose ps; fi
-
+	@./mdb status
 info: ## Display active DB service info and recent logs
-	@if $(MDB_CHECK); then ./mdb info; else DB_SERVICE=$$($(GET_ACTIVE_SERVICE)); [ -n "$$DB_SERVICE" ] && docker compose ps && docker compose logs -n 10 $$DB_SERVICE || make status; fi
-
+	@./mdb info
 logs: ## Follow logs (Usage: make logs [service=<name>])
 	@DB_SERVICE=$(if $(service),$(service),$$($(GET_ACTIVE_SERVICE))); docker compose logs -f $$DB_SERVICE
-
 mycnf: ## Generate secured ~/.my.cnf (backing up existing to ~/.my.cnf.bak)
-	@if $(MDB_CHECK); then ./mdb mycnf; else \
-		[ -f "$${HOME}/.my.cnf" ] && cp "$${HOME}/.my.cnf" "$${HOME}/.my.cnf.bak" && chmod 600 "$${HOME}/.my.cnf.bak" || true; \
-		printf "[client]\nuser=root\npassword=%s\nhost=127.0.0.1\n" "$(DB_ROOT_PASSWORD)" > "$${HOME}/.my.cnf" && chmod 600 "$${HOME}/.my.cnf"; \
-	fi
-
+	@./mdb mycnf
 client: ## Start interactive database client on active DB
-	@if $(MDB_CHECK); then ./mdb client; else echo "Build bin/mdb or install Go to run ./mdb client" >&2; exit 1; fi
+	@./mdb client
 
 # --- Data Injection ---
 inject-data: ## Inject sample database (Usage: make inject-data service=<svc> db=<employees|sakila>)
 	@[ -n "$(service)" ] && [ -n "$(db)" ] || { echo "❌ Error: 'service' and 'db' are required (make inject-data service=<svc> db=<employees|sakila>)." >&2; exit 1; }
-	@if $(MDB_CHECK); then ./mdb inject "$(db)" "$(service)"; else \
-		echo "Build bin/mdb or install Go to run ./mdb inject $(db) $(service)" >&2; exit 1; \
-	fi
+	@./mdb inject "$(db)" "$(service)"
 
 # --- Full Test Suite ---
 test-all: ## Run E2E verification across all standalone database profiles
 	@for s in $(STANDALONE_PROFILES); do \
-		printf "\n--- Testing service: %s ---\n" "$$s"; make "$$s" || exit 1; \
-		if $(MDB_CHECK); then ./mdb test "$$s" || exit 1; fi; \
-		case "$$s" in postgres*) ;; *) make inject-data service="$$s" db=employees && make inject-data service="$$s" db=sakila && python3 tests/test_lab.py || exit 1 ;; esac; \
-		docker compose down -v; \
+		./mdb up "$$s" && ./mdb test "$$s" || exit 1; \
+		case "$$s" in postgres*) ;; *) ./mdb inject employees "$$s" && ./mdb inject sakila "$$s" && python3 tests/test_lab.py || exit 1 ;; esac; \
+		./mdb down "$$s"; \
 	done
 	@echo "✅ All services tested successfully!"
 
@@ -346,15 +276,11 @@ traefik: stop
 	@docker compose --profile traefik up -d
 
 $(STANDALONE_PROFILES): %: stop traefik
-	@if $(MDB_CHECK); then ./mdb up $*; else docker compose --profile $* up -d; fi
+	@./mdb up $*
 
 # --- Decommissioned End-of-Life (EOL) Targets ---
 $(EOL_TARGETS): %:
-	@if $(MDB_CHECK); then ./mdb up $*; else \
-		printf "\033[1;31m❌ Decommissioned target: $* (EOL).\033[0m\n" >&2; \
-		printf "👉 Use a supported LTS target instead (run: make catalog).\n" >&2; \
-		exit 1; \
-	fi
+	@./mdb up $*
 
 # --- MariaDB Clusters (Merged from mariadb subfolder) ---
 

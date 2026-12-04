@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-251 -- Lot 2 PR-30e: Direct `./mdb` Delegation for `HA_TOPOS`, `MONGO_TOPOS`, `PG_STACKS` & Core Wrappers (`#874`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:20Z` | `#874` | `refactor/issue-874-lot2-compact-makefile-6e`
+- **Request**: Compact `Makefile` by removing redundant `if $(MDB_CHECK)` shell fallbacks across `HA_TOPOS`, `MONGO_TOPOS`, `PG_STACKS`, `STANDALONE_PROFILES`, `EOL_TARGETS`, and core wrappers (`< 15K` chars; `MARIA_TOPOS` & final polish split to `PR-30f`).
+- **Changes**: Delegated `HA_TOPOS`, `MONGO_TOPOS`, `PG_STACKS`, `STANDALONE_PROFILES`, `EOL_TARGETS`, `inject-data`, `test-all`, and core wrappers directly to `./mdb` in `Makefile` (preserving all `TestMakefileUsability` and governance literals); recorded `ACT-251`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-250 -- Lot 2 PR-30d: Final `Makefile` Compaction (`check-*`, `IMAGE_OPS` & `.PHONY`) (`#872`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:15Z` | `#872` | `refactor/issue-872-lot2-compact-makefile-6d`
 - **Request**: Finalize Lot 2 `Makefile` compaction by compacting `check-galera`/`check-repli`, `build-images`/`pull-images`/`check-images`, and `.PHONY` declarations (`< 15K` chars).
