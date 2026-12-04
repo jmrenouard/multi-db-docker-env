@@ -5,6 +5,11 @@ from pathlib import Path
 from urllib.parse import unquote
 
 try:
+    from tests.test_docs_hygiene import _makefile_targets
+except ImportError:
+    from test_docs_hygiene import _makefile_targets
+
+try:
     import yaml
 except ImportError:
     yaml = None
@@ -330,7 +335,7 @@ class TestDocsExecutableAndI18n(unittest.TestCase):
             for rel in composes:
                 data = yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))
                 self.assertIsInstance(data.get("services"), dict, rel)
-        mk_targets = set(re.findall(r"(?m)^([a-zA-Z0-9_-]+):", (ROOT / "Makefile").read_text(encoding="utf-8")))
+        mk_targets = _makefile_targets()
         self.assertEqual(sorted(t for t in targets if t not in mk_targets), [])
         mdb_src = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "cmd/mdb").glob("*.go"))
         for sc in subcmds:

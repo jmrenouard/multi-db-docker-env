@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-239 -- Lot 2 PR-25a: Expand Makefile Target Discovery & Compact First 5 PG Stacks (`#850`)
+- **Timestamp / Issue / Branch**: `2026-12-04T17:15Z` | `#850` | `refactor/issue-850-lot2-compact-makefile-1a`
+- **Request**: Update Makefile target discovery in doc tests and compact `PG_V1_STACKS` (`pg17-baseline`..`pgedge`) in `Makefile` (`< 15K` chars).
+- **Changes**: Updated `_makefile_targets()` in `tests/test_docs_hygiene.py` and `tests/test_diataxis_documentation.py` for `addprefix`/`addsuffix`; compacted 5 PG stacks via `PG_V1_STACKS` static pattern rules in `Makefile`; recorded `ACT-239`.
+- **Result**: `go test -count=1 ./...` (`199` passed in `12` packages) and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-238 -- Lot 2 PR-24b: Wire CLI & WebUI Callers to Shared Client Builder (`#848`)
 - **Timestamp / Issue / Branch**: `2026-12-04T17:10Z` | `#848` | `refactor/issue-848-lot2-wire-client-cmd`
 - **Request**: Wire `cmd/mdb/commands_ops.go`, `pkg/webui/ops_access_proxy.go`, and `pkg/webui/engine_exec.go` to `pkg/catalog.BuildClientCommand` / `ResolveEnginePort` / `ResolveCACert` (`< 15K` chars).
