@@ -1182,6 +1182,13 @@
 - **Applied Change / Fix**: Added standalone readiness polling in `runTestCmd`, guaranteed `./mdb down` with exit propagation in `Makefile` `test-all`, `testDBDir()` in `runInjectCmd`, and `--` separator in `splitFlagsAndArgs` + `Makefile` backup/restore targets.
 - **Result & Non-Regression Test**: Added Go unit tests in `cmd/mdb/main_test.go`; `test_config.sh`, `wsl make -n`, `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass.
 
+### RCA-159 -- Remaining `Makefile` Fallback, Quoting, Override & Error-Masking Defects (`#884`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-256` / `#884`)
+- **Observed Symptom**: Sourcery findings flagged unquoted `$(TARGET)` in `%-images`, `MDB_CHECK` fallbacks in `MARIA_TOPOS`, bash-substitution `/workspace/backups_*` risk in `clean-%`, `|| true` masking in `check-repli`/`mysqltuner-all`, missing error checks on `FLUSH SSL`/`docker compose cp`, and ignored `COMPOSE_GALERA`/`COMPOSE_REPLI` overrides in `MARIA_LOG_EXEC`/`down-%`/`logs-%`.
+- **Root Cause Analysis**: Incremental compaction preserved legacy `|| true` and unquoted Make variables across `MARIA_TOPOS` targets.
+- **Applied Change / Fix**: Removed `MDB_CHECK` and `MARIA_TOPOS` fallbacks, quoted `"$(TARGET)"`/`"$(FILE)"`, fixed `clean-%` explicit `/workspace/...` paths, propagated errors across `check-%`/`renew-ssl-%`/`mysqltuner-all`/`inject-*`, honored `COMPOSE_GALERA`/`COMPOSE_REPLI` via `COMPOSE_galera`/`COMPOSE_repli`, and compacted `Makefile` to `467` lines.
+- **Result & Non-Regression Test**: `wsl bash ./tests/test_config.sh`, `wsl make -n`, `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

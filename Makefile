@@ -157,8 +157,6 @@ DEFAULT_SERVICE ?= mariadb114
 GET_ACTIVE_SERVICE = docker compose ps --services --filter "status=running" | grep -v traefik | head -n 1
 GET_CONTAINER_NAME = docker compose ps $$( $(GET_ACTIVE_SERVICE) ) --format "{{.Names}}"
 
-MDB_CHECK = [ -x ./mdb ] && { [ -x ./bin/mdb ] || command -v go >/dev/null 2>&1; }
-
 # Default target, displays help
 help: ## Display unified ./mdb CLI help and Makefile compatibility summary
 	@./mdb help
@@ -268,9 +266,9 @@ mysqltuner-repli: up-repli inject-employee-repli ## Run MySQLTuner audit on Repl
 
 mysqltuner-all: ## Run MySQLTuner audit on all HA topologies sequentially
 	@echo "🔍 Running MySQLTuner on ALL HA topologies..."
-	@for t in galera:down-galera innodb:innodb-down repli:down-repli; do \
-		make "mysqltuner-$${t%%:*}" || true; make "$${t#*:}"; \
-	done
+	@rc=0; for t in galera:down-galera innodb:innodb-down repli:down-repli; do \
+		make "mysqltuner-$${t%%:*}" || rc=$$?; make "$${t#*:}" || rc=$$?; \
+	done; [ "$$rc" -eq 0 ] || exit "$$rc"
 	@echo "✅ MySQLTuner audit complete for all topologies. Reports in ./reports/"
 
 # --- Start-up Targets by Profile ---
@@ -288,28 +286,24 @@ $(EOL_TARGETS): %:
 # --- MariaDB Clusters (Merged from mariadb subfolder) ---
 
 IMAGE_NAME = mariadb_ssh:004
-COMPOSE_GALERA = docker-compose-galera.yml
-COMPOSE_REPLI = docker-compose-repli.yml
+COMPOSE_GALERA ?= docker-compose-galera.yml
+COMPOSE_REPLI ?= docker-compose-repli.yml
+COMPOSE_galera = $(COMPOSE_GALERA)
+COMPOSE_repli = $(COMPOSE_REPLI)
 
 ## Image Management
 build-image: ## Build the base mariadb_ssh image
 	docker build -t $(IMAGE_NAME) .
 
 $(addsuffix -images,$(IMAGE_OPS)): %-images: ## Manage E2E images via ./mdb images <build|pull|check> [TARGET]
-	@./mdb images $* $(TARGET)
+	@./mdb images $* $(if $(TARGET),"$(TARGET)",)
 
 install-client: ## Install MariaDB client on the host (Ubuntu/Debian)
 	sudo apt-get update && sudo apt-get install -y mariadb-client
 
 ## Galera & Replication Clusters
 up-galera: stop build-image gen-ssl down-repli ## Start Galera cluster
-	@if $(MDB_CHECK); then ./mdb up galera; else \
-		MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d --no-recreate galera_01 && \
-		for n in galera_01 galera_02 galera_03; do \
-			[ "$$n" != "galera_01" ] && docker compose -f $(COMPOSE_GALERA) up -d --no-recreate "$$n"; \
-			for i in $$(seq 1 60); do docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" "$$n" mariadb -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced" && break; [ $$i -eq 60 ] && exit 1; sleep 2; done; \
-		done && docker compose -f $(COMPOSE_GALERA) up -d --no-recreate haproxy_galera; \
-	fi
+	@./mdb up galera
 
 bootstrap-galera: stop build-image gen-ssl down-repli ## Bootstrap a NEW Galera cluster (Sequential)
 	MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d galera_01
@@ -320,13 +314,13 @@ bootstrap-galera: stop build-image gen-ssl down-repli ## Bootstrap a NEW Galera 
 	docker compose -f $(COMPOSE_GALERA) up -d --no-recreate haproxy_galera
 
 up-repli: stop build-image gen-ssl down-galera ## Start Replication cluster
-	@if $(MDB_CHECK); then ./mdb up repli; else docker compose -f $(COMPOSE_REPLI) up -d; fi
+	@./mdb up repli
 
 $(addprefix down-,$(MARIA_TOPOS)): down-%:
-	docker compose -f docker-compose-$*.yml down
+	docker compose -f $(COMPOSE_$*) down
 
 $(addprefix logs-,$(MARIA_TOPOS)): logs-%:
-	docker compose -f docker-compose-$*.yml logs -f
+	docker compose -f $(COMPOSE_$*) logs -f
 
 $(addprefix emergency-,$(MARIA_TOPOS)): emergency-%:
 	@if [ -z "$(NODE)" ]; then echo "❌ Error: NODE variable is required (e.g., make emergency-$* NODE=1)"; exit 1; fi
@@ -348,7 +342,7 @@ repli-status: check-repli ## Alias for check-repli
 repli-logs: logs-repli ## Alias for logs-repli
 
 $(addprefix test-,$(MARIA_TOPOS)): test-%:
-	@if $(MDB_CHECK); then ./mdb test $* --suite; else bash ./tests/test_$*.sh; fi
+	@./mdb test $* --suite
 
 setup-repli: ## Configure Master/Slave relationship
 	bash ./scripts/setup_repli.sh
@@ -361,13 +355,13 @@ $(addprefix test-perf-,$(MARIA_TOPOS)): test-perf-%:
 
 ## Backup & Restore (Logical & Physical)
 $(addprefix backup-,$(MARIA_TOPOS)): backup-%:
-	@if $(MDB_CHECK); then ./mdb backup $* -- $(if $(DB),"$(DB)",); else bash ./scripts/backup_logical.sh $* "$(DB)"; fi
+	@./mdb backup $* -- $(if $(DB),"$(DB)",)
 $(addprefix restore-,$(MARIA_TOPOS)): restore-%:
-	@if $(MDB_CHECK); then ./mdb restore $* -- $(if $(FILE),"$(FILE)",); else bash ./scripts/restore_logical.sh $* "$(FILE)"; fi
+	@./mdb restore $* -- $(if $(FILE),"$(FILE)",)
 $(addprefix backup-phys-,$(MARIA_TOPOS)): backup-phys-%:
-	@if $(MDB_CHECK); then ./mdb backup $* --physical; else bash ./scripts/backup_physical.sh $*; fi
+	@./mdb backup $* --physical
 $(addprefix restore-phys-,$(MARIA_TOPOS)): restore-phys-%:
-	@if $(MDB_CHECK); then ./mdb restore $* --physical -- $(if $(FILE),"$(FILE)",); else bash ./scripts/restore_physical.sh $* "$(FILE)"; fi
+	@./mdb restore $* --physical -- $(if $(FILE),"$(FILE)",)
 
 ## Data Injection
 sync-test-db: ## Synchronize the test database submodule from remote master
@@ -380,8 +374,8 @@ $(addprefix inject-employee-,$(MARIA_TOPOS)): inject-employee-%: ## Inject emplo
 	@if [ "$*" = "galera" ] && [ "$${GITHUB_ACTIONS:-false}" = "true" ]; then \
 		docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_01 mariadb -u root -e "CREATE DATABASE IF NOT EXISTS employees; USE employees; CREATE TABLE IF NOT EXISTS departments (dept_no CHAR(4) PRIMARY KEY, dept_name VARCHAR(40) UNIQUE KEY); INSERT IGNORE INTO departments VALUES ('d001','Marketing'),('d002','Finance'),('d003','Human Resources'),('d004','Production');"; \
 	elif [ "$*" = "galera" ]; then \
-		[ -f $(TEST_DB_DIR)/employees/employees.sql ] || git submodule update --init --recursive $(TEST_DB_DIR) || git clone $(TEST_DB_REPO) $(TEST_DB_DIR); \
-		docker compose -f $(COMPOSE_GALERA) cp $(TEST_DB_DIR)/employees galera_01:/var/backups/employees; \
+		( [ -f $(TEST_DB_DIR)/employees/employees.sql ] || git submodule update --init --recursive $(TEST_DB_DIR) || git clone $(TEST_DB_REPO) $(TEST_DB_DIR) ) && \
+		docker compose -f $(COMPOSE_GALERA) cp $(TEST_DB_DIR)/employees galera_01:/var/backups/employees && \
 		docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" -w /var/backups/employees galera_01 sh -c "mariadb -u root < employees.sql"; \
 	else \
 		cd $(TEST_DB_DIR)/employees && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root < employees.sql; \
@@ -404,8 +398,8 @@ full-galera: clean-galera clean-ssl clean-reports bootstrap-galera down-galera u
 
 ## Utility
 $(addprefix clean-,$(MARIA_TOPOS)): clean-%: down-% ## Stop cluster and remove all data/backups (CAUTION!)
-	@pfx="datadir_* backups_*"; [ "$*" = "galera" ] && pfx="gdatadir_* gbackups_*"; \
-	docker run --rm -v "$(CURDIR):/workspace" alpine sh -c "rm -rf /workspace/$${pfx/ / /workspace/}" 2>/dev/null || rm -rf $$pfx
+	@if [ "$*" = "galera" ]; then dirs="gdatadir_* gbackups_*"; wdirs="/workspace/gdatadir_* /workspace/gbackups_*"; else dirs="datadir_* backups_*"; wdirs="/workspace/datadir_* /workspace/backups_*"; fi; \
+	docker run --rm -v "$(CURDIR):/workspace" alpine sh -c "rm -rf $$wdirs" 2>/dev/null || rm -rf $$dirs
 
 gen-profiles: ## Generate shell profile files with aliases
 	bash ./scripts/gen_profiles.sh
@@ -420,7 +414,7 @@ $(addprefix renew-ssl-,$(MARIA_TOPOS)): renew-ssl-%: ## Regenerate SSL certs and
 	@echo ">> 🔄 Regenerating SSL certificates..."
 	rm -rf ssl/ && bash ./scripts/gen_ssl.sh
 	@ports="3411 3412 3413"; [ "$*" = "galera" ] && ports="3511 3512 3513"; \
-	for p in $$ports; do MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$p -u root -e "FLUSH SSL;" && echo "✅ Port $$p reloaded"; done
+	for p in $$ports; do MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$p -u root -e "FLUSH SSL;" && echo "✅ Port $$p reloaded" || exit 1; done
 
 renew-ssl: renew-ssl-galera ## [DEPRECATED] Use renew-ssl-galera or renew-ssl-repli
 
@@ -451,7 +445,7 @@ define MARIA_LOG_EXEC
 		SVC=$$(case "$(NODE)" in 2) echo mariadb_02;; 3) echo mariadb_03;; *) echo mariadb_01;; esac); \
 		HOST=$$(case "$(NODE)" in 2) echo frm02;; 3) echo frm03;; *) echo frm01;; esac); \
 	fi; \
-	docker compose -f docker-compose-$*.yml exec $$SVC tail $(1) /var/lib/mysql/$$HOST$(2)
+	docker compose -f $(COMPOSE_$*) exec $$SVC tail $(1) /var/lib/mysql/$$HOST$(2)
 endef
 $(addprefix logs-error-,$(MARIA_TOPOS)): logs-error-%:
 	$(call MARIA_LOG_EXEC,-n 100,.err)
@@ -469,5 +463,5 @@ $(addprefix check-,$(MARIA_TOPOS)): check-%: ## Check MariaDB cluster status and
 		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SELECT VARIABLE_NAME, VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME IN ('WSREP_CLUSTER_SIZE','WSREP_LOCAL_STATE_COMMENT','WSREP_CONNECTED','WSREP_READY'); SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'wsrep_slave_threads'; SHOW VARIABLES LIKE 'wsrep_provider_options';"; \
 	else \
 		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SHOW SLAVE STATUS\G SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'read_only';"; \
-		[ "$$port" = "3411" ] && { echo ">> 🛡️ Master Status:"; MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root -e "SHOW MASTER STATUS\G"; } || true; \
+		if [ "$$port" = "3411" ]; then echo ">> 🛡️ Master Status:"; MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root -e "SHOW MASTER STATUS\G" || exit 1; fi; \
 	fi

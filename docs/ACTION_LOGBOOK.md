@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-256 -- Fix PR-C: `MARIA_TOPOS` `./mdb` Delegation, Quoting, Error Propagation & Final Compaction (`#884`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:55Z` | `#884` | `fix/issue-884-makefile-hardening-compaction`
+- **Request**: Fix all remaining Sourcery `Makefile` findings (`#875`, `#873`, `#867`, `#865`, `#863`, `#853`) and complete `Makefile` compaction (`< 15K` chars).
+- **Changes**: Removed `MDB_CHECK` and `MARIA_TOPOS` fallbacks, quoted `"$(TARGET)"`, fixed `clean-%` paths, removed `|| true` in `check-%`/`mysqltuner-all`, propagated errors in `FLUSH SSL`/`docker compose cp`, honored `COMPOSE_GALERA`/`COMPOSE_REPLI`, compacted `Makefile`, and recorded `RCA-159` & `ACT-256`.
+- **Result**: `wsl bash ./tests/test_config.sh`, `wsl make -n`, `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-255 -- Fix PR-B2: Standalone Readiness Wait, `test-all` Teardown, `TEST_DB_DIR` & `--` Arg Parsing (`#882`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:50Z` | `#882` | `fix/issue-882-cli-readiness-testdb-dash-args`
 - **Request**: Fix remaining Sourcery `#871`/`#863` findings: standalone readiness polling in `./mdb test`, guaranteed teardown in `Makefile` `test-all`, `TEST_DB_DIR` support in `./mdb inject`, and `--` end-of-flags handling in `splitFlagsAndArgs` (`< 15K` chars).
