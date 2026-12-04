@@ -191,9 +191,12 @@ class TestDocsHygiene(unittest.TestCase):
         self.assertTrue((REPO_ROOT / ".agent/rules/03_execution_rules.md").is_file())
         self.assertTrue((REPO_ROOT / ".agent/rules/04_best_practices.md").is_file())
 
+    def test_legacy_documentation_dir_only_contains_redirects(self):
+        self.assertEqual(sorted(p.name for p in (REPO_ROOT / "documentation").glob("*")), ["INDEX.md", "INDEX_fr.md"])
+
     def test_relative_links_and_gfm_anchors_resolve(self):
         for rel in _tracked_markdown_files():
-            if rel in EXCLUDED_LINK_DOCS or (rel.startswith("documentation/") and rel not in ("documentation/INDEX.md", "documentation/INDEX_fr.md")):
+            if rel in EXCLUDED_LINK_DOCS:
                 continue
             src = REPO_ROOT / rel
             text = _strip_code_and_html(src.read_text(encoding="utf-8"))
@@ -216,7 +219,7 @@ class TestDocsHygiene(unittest.TestCase):
     def test_cited_make_targets_exist(self):
         targets = _makefile_targets()
         for rel in _tracked_markdown_files():
-            if rel in EXCLUDED_LINK_DOCS or (rel.startswith("documentation/") and rel not in ("documentation/INDEX.md", "documentation/INDEX_fr.md")):
+            if rel in EXCLUDED_LINK_DOCS:
                 continue
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             for m in re.finditer(r"`make\s+([A-Za-z0-9_.<>*/-]+)", text):
