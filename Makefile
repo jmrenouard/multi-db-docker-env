@@ -703,103 +703,56 @@ check-images: ## Verify all required E2E images exist locally via ./mdb images c
 install-client: ## Install MariaDB client on the host (Ubuntu/Debian)
 	sudo apt-get update && sudo apt-get install -y mariadb-client
 
-## Galera Cluster
+## Galera & Replication Clusters
+MARIA_TOPOS = galera repli
+
 up-galera: stop build-image gen-ssl down-repli ## Start Galera cluster
-	@echo ">> 🚀 Starting Node 1 (Primary)..."
-	MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d --no-recreate galera_01
-	@echo ">> ⏳ Waiting for Node 1 to start..."
-	@for i in $$(seq 1 60); do \
-		if docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_01 mariadb -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced"; then break; fi; \
-		if [ $$i -eq 60 ]; then docker compose -f $(COMPOSE_GALERA) exec -T galera_01 cat /var/log/supervisor/mariadb.err.log /var/log/supervisor/mariadb.out.log 2>/dev/null || true; exit 1; fi; \
-		sleep 1; \
-	done
-	@echo "✅ Node 1 is Synced."
-	@echo ">> 🚀 Joining Node 2..."
-	docker compose -f $(COMPOSE_GALERA) up -d --no-recreate galera_02
-	@echo ">> ⏳ Waiting for Node 2 to join..."
-	@for i in $$(seq 1 60); do \
-		if docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_02 mariadb -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced"; then break; fi; \
-		if [ $$i -eq 60 ]; then docker compose -f $(COMPOSE_GALERA) exec -T galera_02 cat /var/log/supervisor/mariadb.err.log /var/log/supervisor/mariadb.out.log 2>/dev/null || true; exit 1; fi; \
-		sleep 2; \
-	done
-	@echo "✅ Node 2 is Synced."
-	@echo ">> 🚀 Joining Node 3..."
-	docker compose -f $(COMPOSE_GALERA) up -d --no-recreate galera_03
-	@echo ">> ⏳ Waiting for Node 3 to join..."
-	@for i in $$(seq 1 60); do \
-		if docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_03 mariadb -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced"; then break; fi; \
-		if [ $$i -eq 60 ]; then docker compose -f $(COMPOSE_GALERA) exec -T galera_03 cat /var/log/supervisor/mariadb.err.log /var/log/supervisor/mariadb.out.log 2>/dev/null || true; exit 1; fi; \
-		sleep 2; \
-	done
-	@echo "✅ Node 3 is Synced."
-	@echo ">> 🚀 Starting Load Balancer..."
-	docker compose -f $(COMPOSE_GALERA) up -d --no-recreate haproxy_galera
-	@echo "✅ Cluster is fully SEQUENTIALLY BOOTSTRAPPED and ready."
+	@if $(MDB_CHECK); then ./mdb up galera; else \
+		MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d --no-recreate galera_01 && \
+		for n in galera_01 galera_02 galera_03; do \
+			[ "$$n" != "galera_01" ] && docker compose -f $(COMPOSE_GALERA) up -d --no-recreate "$$n"; \
+			for i in $$(seq 1 60); do docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" "$$n" mariadb -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced" && break; [ $$i -eq 60 ] && exit 1; sleep 2; done; \
+		done && docker compose -f $(COMPOSE_GALERA) up -d --no-recreate haproxy_galera; \
+	fi
 
 bootstrap-galera: stop build-image gen-ssl down-repli ## Bootstrap a NEW Galera cluster (Sequential)
-	@echo ">> 🚀 Bootstrapping Node 1 (Primary)..."
 	MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d galera_01
-	@echo ">> ⏳ Waiting for Node 1 to bootstrap..."
-	@until MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3511 -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced"; do sleep 1; done
-	@echo "✅ Node 1 is Synced."
-	@echo ">> 🚀 Joining Node 2..."
-	docker compose -f $(COMPOSE_GALERA) up -d --no-recreate galera_02
-	@echo ">> ⏳ Waiting for Node 2 to join..."
-	@until MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3512 -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced"; do sleep 2; done
-	@echo "✅ Node 2 is Synced."
-	@echo ">> 🚀 Joining Node 3..."
-	docker compose -f $(COMPOSE_GALERA) up -d --no-recreate galera_03
-	@echo ">> ⏳ Waiting for Node 3 to join..."
-	@until MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3513 -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced"; do sleep 2; done
-	@echo "✅ Node 3 is Synced."
-	@echo ">> 🚀 Starting Load Balancer..."
+	@for n in "galera_01:3511" "galera_02:3512" "galera_03:3513"; do \
+		svc="$${n%:*}"; port="$${n#*:}"; [ "$$svc" != "galera_01" ] && docker compose -f $(COMPOSE_GALERA) up -d --no-recreate "$$svc"; \
+		until MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P "$$port" -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced"; do sleep 2; done; \
+	done
 	docker compose -f $(COMPOSE_GALERA) up -d --no-recreate haproxy_galera
-	@echo "✅ Cluster is fully SEQUENTIALLY BOOTSTRAPPED and ready."
 
-emergency-galera: ## Emergency start of a single Galera node (Usage: make emergency-galera NODE=1|2|3)
-	@if [ -z "$(NODE)" ]; then echo "❌ Error: NODE variable is required (e.g., make emergency-galera NODE=1)"; exit 1; fi
-	@SERVICE=$$(case "$(NODE)" in 2) echo "galera_02";; 3) echo "galera_03";; *) echo "galera_01";; esac); \
-	echo ">> 🚨 Stopping all Galera nodes for emergency restart..."; \
-	docker compose -f $(COMPOSE_GALERA) down; \
-	echo ">> 🚨 Emergency Bootstrapping Node $(NODE) ($$SERVICE)..."; \
-	MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d $$SERVICE
+up-repli: stop build-image gen-ssl down-galera ## Start Replication cluster
+	@if $(MDB_CHECK); then ./mdb up repli; else docker compose -f $(COMPOSE_REPLI) up -d; fi
 
-down-galera: ## Stop Galera cluster
-	docker compose -f $(COMPOSE_GALERA) down
+$(addprefix down-,$(MARIA_TOPOS)): down-%:
+	docker compose -f docker-compose-$*.yml down
 
-logs-galera: ## Follow Galera cluster logs
-	docker compose -f $(COMPOSE_GALERA) logs -f
+$(addprefix logs-,$(MARIA_TOPOS)): logs-%:
+	docker compose -f docker-compose-$*.yml logs -f
+
+$(addprefix emergency-,$(MARIA_TOPOS)): emergency-%:
+	@if [ -z "$(NODE)" ]; then echo "❌ Error: NODE variable is required (e.g., make emergency-$* NODE=1)"; exit 1; fi
+	@if [ "$*" = "galera" ]; then \
+		SVC=$$(case "$(NODE)" in 2) echo galera_02;; 3) echo galera_03;; *) echo galera_01;; esac); \
+		docker compose -f $(COMPOSE_GALERA) down && MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d $$SVC; \
+	else \
+		SVC=$$(case "$(NODE)" in 2) echo mariadb_02;; 3) echo mariadb_03;; *) echo mariadb_01;; esac); \
+		docker compose -f $(COMPOSE_REPLI) down && docker compose -f $(COMPOSE_REPLI) up -d $$SVC; \
+	fi
 
 galera-up: up-galera ## Alias for up-galera
 galera-down: down-galera ## Alias for down-galera
 galera-status: check-galera ## Alias for check-galera
 galera-logs: logs-galera ## Alias for logs-galera
-
-## Replication Cluster
-up-repli: stop build-image gen-ssl down-galera ## Start Replication cluster
-	docker compose -f $(COMPOSE_REPLI) up -d
-
-emergency-repli: ## Emergency start of a single Replication node (Usage: make emergency-repli NODE=1|2|3)
-	@if [ -z "$(NODE)" ]; then echo "❌ Error: NODE variable is required (e.g., make emergency-repli NODE=1)"; exit 1; fi
-	@SERVICE=$$(case "$(NODE)" in 2) echo "mariadb_02";; 3) echo "mariadb_03";; *) echo "mariadb_01";; esac); \
-	echo ">> 🚨 Stopping all Replication nodes for emergency restart..."; \
-	docker compose -f $(COMPOSE_REPLI) down; \
-	echo ">> 🚨 Emergency Starting Node $(NODE) ($$SERVICE)..."; \
-	docker compose -f $(COMPOSE_REPLI) up -d $$SERVICE
-
-down-repli: ## Stop Replication cluster
-	docker compose -f $(COMPOSE_REPLI) down
-
-logs-repli: ## Follow Replication cluster logs
-	docker compose -f $(COMPOSE_REPLI) logs -f
-
 repli-up: up-repli ## Alias for up-repli
 repli-down: down-repli ## Alias for down-repli
 repli-status: check-repli ## Alias for check-repli
 repli-logs: logs-repli ## Alias for logs-repli
 
-test-repli: ## Run replication tests on the active cluster
-	bash ./tests/test_repli.sh
+$(addprefix test-,$(MARIA_TOPOS)): test-%:
+	@if $(MDB_CHECK); then ./mdb test $* --suite; else bash ./tests/test_$*.sh; fi
 
 setup-repli: ## Configure Master/Slave relationship
 	bash ./scripts/setup_repli.sh
@@ -807,14 +760,8 @@ setup-repli: ## Configure Master/Slave relationship
 test-lb-galera: ## Specifically test the HAProxy load balancer for Galera
 	bash ./tests/test_haproxy_galera.sh
 
-test-galera: ## Run the Galera functional test suite
-	bash ./tests/test_galera.sh
-
-test-perf-repli: ## Run performance tests on Replication (Usage: make test-perf-repli PROFILE=light ACTION=run)
-	bash ./tests/test_perf_repli.sh $(PROFILE) $(ACTION)
-
-test-perf-galera: ## Run performance tests on Galera (Usage: make test-perf-galera PROFILE=light ACTION=run)
-	bash ./tests/test_perf_galera.sh $(PROFILE) $(ACTION)
+$(addprefix test-perf-,$(MARIA_TOPOS)): test-perf-%:
+	bash ./tests/test_perf_$*.sh $(PROFILE) $(ACTION)
 
 ## Backup & Restore (Logical)
 backup-galera: ## Backup Galera cluster (Usage: make backup-galera [DB=name])
