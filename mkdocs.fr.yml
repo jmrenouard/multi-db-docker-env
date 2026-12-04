@@ -95,9 +95,9 @@ nav:
     - 03-reference-fr/index.md
     - 03-reference-fr/produits-supportes-et-eol.md
     - 03-reference-fr/tde-et-chiffrement.md
+    - 03-reference-fr/cli-mdb-et-makefile.md
     - 03-reference-fr/scripts-utilitaires.md
     - 03-reference-fr/suites-de-tests.md
-    - documentation/makefile_fr.md
   - Présentation:
     - Aperçu du projet: overview-fr.md
     - Explications:
