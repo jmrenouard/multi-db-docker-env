@@ -232,26 +232,22 @@ func runPKICmd(args []string, stdout io.Writer) error {
 		return fmt.Errorf("Usage: mdb pki <generate|gen|verify> [topology] [--dir <dir>] [--force] [--chown <uid:gid>]")
 	}
 	action := strings.ToLower(args[0])
-	dir, topo, chownSpec, force := "ssl", "all", "", false
+	dir, topo, chownSpec, chownSet, force := "ssl", "all", "", false, false
 	for i := 1; i < len(args); i++ {
 		arg := args[i]
 		switch {
-		case arg == "--dir":
-			if i+1 >= len(args) {
-				return fmt.Errorf("Error: --dir requires a path")
-			}
+		case arg == "--dir" && i+1 < len(args):
 			dir = args[i+1]
 			i++
 		case strings.HasPrefix(arg, "--dir="):
 			dir = strings.TrimPrefix(arg, "--dir=")
-		case arg == "--chown":
-			if i+1 >= len(args) {
-				return fmt.Errorf("Error: --chown requires uid:gid")
-			}
-			chownSpec = args[i+1]
+		case arg == "--chown" && i+1 < len(args):
+			chownSpec, chownSet = args[i+1], true
 			i++
 		case strings.HasPrefix(arg, "--chown="):
-			chownSpec = strings.TrimPrefix(arg, "--chown=")
+			chownSpec, chownSet = strings.TrimPrefix(arg, "--chown="), true
+		case arg == "--dir", arg == "--chown":
+			return fmt.Errorf("Error: %s requires a value", arg)
 		case arg == "--force" || arg == "-f":
 			force = true
 		case strings.HasPrefix(arg, "-"):
@@ -260,25 +256,34 @@ func runPKICmd(args []string, stdout io.Writer) error {
 			topo = arg
 		}
 	}
+	if chownSet {
+		if action == "verify" {
+			return fmt.Errorf("Error: --chown is only supported with generate/gen")
+		}
+		if _, _, err := pki.ParseOwner(chownSpec); err != nil {
+			return fmt.Errorf("Error: %v", err)
+		}
+	}
 	engine := pki.NewPKIEngine(dir)
 	switch action {
 	case "generate", "gen":
+		msg := "generated"
 		if !force {
 			if ok, err := engine.VerifyTopologyCerts(topo); ok && err == nil {
-				if err := engine.ChownTopologyCerts(topo, chownSpec); err != nil {
-					return fmt.Errorf("Error: %v", err)
-				}
-				fmt.Fprintf(stdout, "Certificates for %s already valid in %s\n", topo, dir)
-				return nil
+				msg = "already valid"
 			}
 		}
-		if err := engine.GenerateTopologyCerts(topo); err != nil {
-			return fmt.Errorf("Error: %v", err)
+		if msg == "generated" {
+			if err := engine.GenerateTopologyCerts(topo); err != nil {
+				return fmt.Errorf("Error: %v", err)
+			}
 		}
-		if err := engine.ChownTopologyCerts(topo, chownSpec); err != nil {
-			return fmt.Errorf("Error: %v", err)
+		if chownSet {
+			if err := engine.ChownTopologyCerts(topo, chownSpec); err != nil {
+				return fmt.Errorf("Error: %v", err)
+			}
 		}
-		fmt.Fprintf(stdout, "Certificates for %s generated in %s\n", topo, dir)
+		fmt.Fprintf(stdout, "Certificates for %s %s in %s\n", topo, msg, dir)
 		return nil
 	case "verify":
 		if ok, err := engine.VerifyTopologyCerts(topo); !ok || err != nil {

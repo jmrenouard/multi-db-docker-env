@@ -1,6 +1,7 @@
 package pki
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -263,6 +264,11 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 	if spec.sub != "" {
 		dir = filepath.Join(p.BaseDir, spec.sub)
 	}
+	for _, f := range runtimeTLSFiles(spec) {
+		if info, err := os.Stat(filepath.Join(dir, f)); err != nil || info.Size() == 0 {
+			return false, fmt.Errorf("missing or empty %s", f)
+		}
+	}
 	ca, err := os.ReadFile(filepath.Join(dir, spec.caCert))
 	if err != nil {
 		return false, err
@@ -286,11 +292,14 @@ var (
 	lookPathFn = exec.LookPath
 	chownFn    = os.Chown
 	dockerRun  = func(args ...string) ([]byte, error) {
-		return exec.Command("docker", args...).CombinedOutput()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	}
 )
 
-func parseOwner(owner string) (int, int, error) {
+// ParseOwner parses a uid:gid specification within 32-bit unsigned bounds.
+func ParseOwner(owner string) (int, int, error) {
 	p := strings.Split(strings.TrimSpace(owner), ":")
 	if len(p) != 2 {
 		return 0, 0, fmt.Errorf("invalid --chown %q", owner)
@@ -303,8 +312,8 @@ func parseOwner(owner string) (int, int, error) {
 	return int(u), int(g), nil
 }
 
-func topoTargetFiles(spec topoSpec) []string {
-	f := []string{spec.caCert, keyName(spec.caCert), spec.srvCert, keyName(spec.srvCert)}
+func runtimeTLSFiles(spec topoSpec) []string {
+	f := []string{spec.caCert, spec.srvCert, keyName(spec.srvCert)}
 	if spec.cliCert != "" {
 		f = append(f, spec.cliCert, keyName(spec.cliCert))
 	}
@@ -312,6 +321,10 @@ func topoTargetFiles(spec topoSpec) []string {
 		f = append(f, spec.combined)
 	}
 	return f
+}
+
+func topoTargetFiles(spec topoSpec) []string {
+	return append([]string{keyName(spec.caCert)}, runtimeTLSFiles(spec)...)
 }
 
 func chownFilesOrDir(dir string, scopedFiles []string, uid, gid int) error {
@@ -385,7 +398,7 @@ func (p *PKIEngine) ChownTopologyCerts(topology, owner string) error {
 	if strings.TrimSpace(owner) == "" {
 		return nil
 	}
-	uid, gid, err := parseOwner(owner)
+	uid, gid, err := ParseOwner(owner)
 	if err != nil {
 		return err
 	}

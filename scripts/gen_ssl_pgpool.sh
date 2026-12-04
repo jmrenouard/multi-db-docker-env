@@ -28,4 +28,16 @@ if [ "${1:-}" != "--force" ] && check_certificates; then
     exit 0
 fi
 
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+can_run_mdb() {
+    [ -x "$ROOT_DIR/mdb" ] || return 1
+    if command -v go >/dev/null 2>&1; then
+        return 0
+    fi
+    [ -x "$ROOT_DIR/bin/mdb" ] && [ -z "$(find "$ROOT_DIR/cmd" "$ROOT_DIR/pkg" -name '*.go' -newer "$ROOT_DIR/bin/mdb" 2>/dev/null | head -n 1)" ] && [ ! "$ROOT_DIR/go.mod" -nt "$ROOT_DIR/bin/mdb" ]
+}
+
+if can_run_mdb; then
+    exec "$ROOT_DIR/mdb" pki gen pgpool --chown 999:999 "$@"
+fi
 exec bash "$(dirname "$0")/gen_pki.sh" --dir "$SSL_DIR" --cn "PostgreSQL-PgPool" --mode standard --chown 999:999 --san "DNS:localhost,DNS:pgpool,DNS:node1,DNS:node2,DNS:node3,DNS:pg_node1,DNS:pg_node2,DNS:pg_node3,DNS:haproxy_pgpool,IP:127.0.0.1" "$@"

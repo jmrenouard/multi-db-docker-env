@@ -92,6 +92,26 @@ func TestPKIEngine_Topologies(t *testing.T) {
 		t.Fatal("expected verify failure with non-nil error for tampered cert")
 	}
 
+	// Verify patroni passes without ca-key.pem, and missing mongodb.pem returns non-nil error.
+	md := t.TempDir()
+	me := NewPKIEngine(md)
+	if err := me.GenerateTopologyCerts("patroni"); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(filepath.Join(md, "patroni", "ca-key.pem"))
+	if ok, err := me.VerifyTopologyCerts("patroni"); !ok || err != nil {
+		t.Fatalf("patroni without ca-key.pem failed: (%v, %v)", ok, err)
+	}
+	if err := me.GenerateTopologyCerts("mongo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(md, "mongo", "mongodb.pem")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := me.VerifyTopologyCerts("mongo"); ok || err == nil {
+		t.Fatalf("expected (false, non-nil err) when mongodb.pem is missing, got (%v, %v)", ok, err)
+	}
+
 	// Test invalid directory write returns error in GenerateTopologyCerts
 	badDir := filepath.Join(d, "file_blocking_dir")
 	if err := os.WriteFile(badDir, []byte("blocker"), 0644); err != nil {

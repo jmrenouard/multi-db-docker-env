@@ -192,8 +192,14 @@ func TestMain_InProcessSubcommands(t *testing.T) {
 	if err := runPKICmd([]string{"gen", "pgpool", "--dir", sslDir, "--force", "--chown", owner}, &pkiBuf); err != nil || !strings.Contains(pkiBuf.String(), "Certificates for pgpool generated") {
 		t.Fatalf("expected pki gen pgpool --force --chown to succeed, got %q, %v", pkiBuf.String(), err)
 	}
-	if err := runPKICmd([]string{"gen", "galera", "--dir", sslDir, "--unknown"}, &pkiBuf); err == nil {
-		t.Fatal("expected unknown flag error")
+	fresh := filepath.Join(tmp, "fresh_ssl")
+	for _, bad := range [][]string{{"gen", "galera", "--dir", sslDir, "--unknown"}, {"gen", "galera", "--dir", sslDir, "--chown="}, {"verify", "galera", "--dir", sslDir, "--chown", owner}, {"gen", "galera", "--dir", fresh, "--chown", "bad"}} {
+		if err := runPKICmd(bad, &pkiBuf); err == nil {
+			t.Fatalf("want err for %v", bad)
+		}
+	}
+	if _, err := os.Stat(fresh); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("%s created despite early --chown err", fresh)
 	}
 }
 
