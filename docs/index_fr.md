@@ -22,5 +22,5 @@
 
 Voir aussi [l'index des guides](../documentation/INDEX_fr.md), le
 [pipeline de release GitHub Actions](04-explications/pipeline-release-github-actions.md),
-la fiche [MySQL InnoDB Cluster](../documentation/innodb_cluster_fr.md) et la
-[matrice TDE](../documentation/tde_encryption_fr.md).
+[l'architecture des clusters](04-explications/architecture-clusters-et-routage.md) et la
+[matrice TDE](03-reference-fr/tde-et-chiffrement.md).

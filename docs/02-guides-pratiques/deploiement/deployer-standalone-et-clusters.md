@@ -42,13 +42,22 @@ make bootstrap-galera
 ./mdb status innodb97
 ```
 
+6. Construisez ou vérifiez les images Patroni et PgPool-II ou MongoDB selon le besoin.
+
+```bash
+./mdb images build patroni
+./mdb images check
+psql -h 127.0.0.1 -p 9999 -U postgres -c "SHOW pool_nodes;"
+mongosh --tls --tlsAllowInvalidCertificates --host 127.0.0.1 --port 27100
+```
+
 > [!CAUTION]
 > Arrêtez tous les services avant le nettoyage des volumes. La commande `make clean-data` supprime les répertoires de données locaux.
 
 ## Vérification
 
-Exécutez `./mdb status all` et `./mdb test innodb97 --suite`. Vérifiez le statut sain de chaque conteneur.
+Exécutez `./mdb status all` et `./mdb test innodb97 --suite`. Pour `repli`, vérifiez `Slave_IO_Running` et `Slave_SQL_Running` avec `SHOW SLAVE STATUS\G`. Vérifiez le statut sain de chaque conteneur.
 
 ## Retour arrière
 
-Exécutez `./mdb down all` pour arrêter tous les conteneurs du laboratoire. Consultez [l'index des guides](../../../documentation/INDEX_fr.md).
+Exécutez `./mdb down all` pour arrêter tous les conteneurs du laboratoire. Consultez [la référence des produits](../../03-reference-fr/produits-supportes-et-eol.md).
