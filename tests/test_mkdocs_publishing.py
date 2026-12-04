@@ -194,12 +194,12 @@ class TestMkdocsPublishing(unittest.TestCase):
             subprocess.run([sys.executable, str(BUILD_PATH), "--output", str(dist), "--main-ref", "WORKTREE", "--tags", "v2.6.4", "v2.3.0"], cwd=str(ROOT), capture_output=True, text=True, check=True)
             man = json.loads((dist / "versions.json").read_text(encoding="utf-8"))
             self.assertEqual([e["version"] for e in man], ["v2.6.4", "v2.3.0", "main"])
-            for rel in ("versions.json", "index.html", ".htaccess", "latest/index.html", "dev/index.html", "main/index.html", "v2.6.4/index.html", "v2.3.0/index.html", "main/documentation/INDEX/index.html"):
+            for rel in ("versions.json", "index.html", ".htaccess", "latest/index.html", "dev/index.html", "main/index.html", "v2.6.4/index.html", "v2.3.0/index.html", "main/03-reference/architecture-specs/supported-products-and-eol-matrix/index.html"):
                 self.assertTrue((dist / rel).is_file(), rel)
-            for rel in ("main/fr/index.html", "v2.6.4/fr/index.html", "v2.3.0/fr/index.html", "main/fr/documentation/INDEX_fr/index.html"):
+            for rel in ("main/fr/index.html", "v2.6.4/fr/index.html", "v2.3.0/fr/index.html", "main/fr/03-reference-fr/produits-supportes-et-eol/index.html"):
                 self.assertTrue((dist / rel).is_file(), rel)
-            self.assertFalse((dist / "main/documentation/INDEX_fr/index.html").exists())
-            self.assertFalse((dist / "main/fr/documentation/INDEX/index.html").exists())
+            self.assertFalse((dist / "main/03-reference-fr/index.html").exists())
+            self.assertFalse((dist / "main/fr/03-reference/index.html").exists())
             en_h = (dist / "main/index.html").read_text(encoding="utf-8")
             fr_h = (dist / "main/fr/index.html").read_text(encoding="utf-8")
             self.assertIn('<html lang="en"', en_h)

@@ -253,9 +253,10 @@ def on_files(files: Any, config: Any) -> Any:
         idx_f = File.generated(config, "index.md", abs_src_path=str(fr_idx))
         idx_f.inclusion = InclusionLevel.INCLUDED
         files.append(idx_f)
-    for p in sorted((root / "documentation").glob("*.md")):
-        if p.is_file() and p.name.endswith(("_fr.md", "-fr.md")) == (lang == "fr") and files.get_file_from_path(u := f"documentation/{p.name}") is None:
-            files.append(File.generated(config, u, abs_src_path=str(p)))
+    if not (dd / "03-reference-fr").is_dir():
+        for p in sorted((root / "documentation").glob("*.md")):
+            if p.is_file() and p.name.endswith(("_fr.md", "-fr.md")) == (lang == "fr") and files.get_file_from_path(u := f"documentation/{p.name}") is None:
+                files.append(File.generated(config, u, abs_src_path=str(p)))
     return files
 
 

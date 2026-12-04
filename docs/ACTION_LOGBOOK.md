@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-212 -- Lot 1 PR-4a: Switch MkDocs Nav, Hooks & Tests to `docs/` (`#796`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:29Z` | `#796` | `docs/issue-796-lot1-configs-tests-4a`
+- **Request**: Cut over MkDocs nav, hooks, and test gates from flat `documentation/*.md` to Diátaxis `docs/` (`< 15K` chars).
+- **Changes**: Removed legacy `documentation/*` entries from `mkdocs.yml` & `mkdocs.fr.yml`; gated `on_files` flat injection in `scripts/mkdocs_hooks.py` to historical releases lacking `03-reference-fr/`; updated `tests/test_docs_hygiene.py`, `tests/test_catalog_makefile_docs_parity.py`, and `tests/test_mkdocs_publishing.py` (workflows, `INDEX*.md` redirects, remaining STE `MIXED_STE_DOCS` cleanup, and `README*.md` links deferred to `PR-4b`/`PR-4c`).
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-211 -- Lot 1 PR-3e: Add FR Architecture Explanation & Update FR How-To Guides (`#794`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:22Z` | `#794` | `docs/issue-794-lot1-migrate-fr-3e`
 - **Request**: Migrate FR cluster architecture explanations and exclusive operational steps into `docs/04-explications/` and `docs/02-guides-pratiques/` (`< 15K` chars).
