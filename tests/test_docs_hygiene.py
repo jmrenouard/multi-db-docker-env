@@ -161,9 +161,12 @@ def _count_ste_words(sentence):
     return len(WORDISH_RE.findall(s))
 
 
-def _makefile_targets():
+def _makefile_targets(mk_text=None):
     """Extract literal and pattern-expanded targets defined in Makefile."""
-    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8") if mk_text is None else mk_text
+    # Exclude .PHONY directive lines (including backslash continuations) so
+    # .PHONY-only declarations without real rules are never counted as targets.
+    mk = re.sub(r"(?m)^\.PHONY\s*:.*(?:\\\r?\n.*)*$", "", mk)
     vars_map = {}
     for m in re.finditer(r"^([A-Z0-9_]+)\s*[:?]?=\s*(.+)$", mk, re.M):
         toks = []
@@ -198,7 +201,19 @@ class TestDocsHygiene(unittest.TestCase):
         self.assertTrue((REPO_ROOT / ".agent/rules/04_best_practices.md").is_file())
 
     def test_legacy_documentation_dir_only_contains_redirects(self):
-        self.assertEqual(sorted(p.name for p in (REPO_ROOT / "documentation").glob("*")), ["INDEX.md", "INDEX_fr.md"])
+        doc_dir = REPO_ROOT / "documentation"
+        files = sorted(doc_dir.glob("*"))
+        self.assertEqual([p.name for p in files], ["INDEX.md", "INDEX_fr.md"])
+        self.assertTrue(all(p.is_file() for p in files))
+        self.assertIn("../docs/index.md", (doc_dir / "INDEX.md").read_text(encoding="utf-8"))
+        self.assertIn("../docs/index_fr.md", (doc_dir / "INDEX_fr.md").read_text(encoding="utf-8"))
+
+    def test_makefile_targets_excludes_phony_directives(self):
+        targets = _makefile_targets(".PHONY: ghost-target \\\n\tanother-ghost\nreal-target: ; @true\n")
+        self.assertIn("real-target", targets)
+        self.assertNotIn(".PHONY", targets)
+        self.assertNotIn("ghost-target", targets)
+        self.assertNotIn("another-ghost", targets)
 
     def test_relative_links_and_gfm_anchors_resolve(self):
         for rel in _tracked_markdown_files():

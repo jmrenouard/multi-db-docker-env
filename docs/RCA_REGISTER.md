@@ -1203,6 +1203,13 @@
 - **Applied Change / Fix**: Guarded `resolveEnvContainer` against returning `haproxy*` for `pgpool`, routed `haproxy_pgpool` through `pg_node1` (`IsPod: false`, port `5100`) in `buildClientCommand`/`resolveExecContainer`, guarded generic `haproxy*` proxies when no DB node container is running, and verified `pkg/webui/ops_access_proxy.go` `ExecCtr` parity.
 - **Result & Non-Regression Test**: `go test -count=1 ./...`, `wsl bash ./tests/test_config.sh`, and `unittest` (`132` OK, `6` skipped) pass.
 
+### RCA-162 -- Docs Hygiene Checks & Missing V1 PG Multi-Master Caveats (`#890`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-259` / `#890`)
+- **Observed Symptom**: `test_docs_hygiene.py` did not verify redirect file types/links in `documentation/` or strip `.PHONY:` lines before scanning Makefile targets, and the Diataxis PG multi-master EN/FR reference pages omitted V1 Suite E error counts (`112..685`), CockroachDB `B1`/`B2` retry counts (`87`/`96`), WAN RTT percentage drops, and operational container/extension caveats from `ec7b74c:documentation/pg_multimaster.md`.
+- **Root Cause Analysis**: Diataxis table condensation dropped Suite E error columns and V1 takeaways, while `_makefile_targets()` scanned raw Makefile lines including `.PHONY:`.
+- **Applied Change / Fix**: Strengthened `test_legacy_documentation_dir_only_contains_redirects` and `_makefile_targets()` in `tests/test_docs_hygiene.py`, and restored V1 Suite E errors, CockroachDB retries, and STE-compliant operational caveats in the EN reference page (FR parity queued in follow-up PR).
+- **Result & Non-Regression Test**: `wsl bash ./tests/test_config.sh`, `go test -count=1 ./...`, `unittest`, and `mkdocs build --strict` (EN & FR) pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
