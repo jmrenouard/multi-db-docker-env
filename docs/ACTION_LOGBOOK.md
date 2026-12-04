@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-221 -- Lot 1 PR-7: Remove Migrated `postgresql_support` Flat Guides (`#814`)
+- **Timestamp / Issue / Branch**: `2026-12-04T15:34Z` | `#814` | `chore/issue-814-lot1-rm-batch-3`
+- **Request**: Remove batch 3 of retired flat `documentation/*.md` guides (`postgresql_support_fr.md`, `postgresql_support.md`) (`< 15K` chars).
+- **Changes**: Deleted `documentation/{postgresql_support_fr,postgresql_support}.md` via `git rm`; recorded `ACT-221`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-220 -- Lot 1 PR-6: Remove Migrated `tls_setup`, `tests_fr`, and `mongo_replicaset_fr` Flat Guides (`#812`)
 - **Timestamp / Issue / Branch**: `2026-12-04T15:29Z` | `#812` | `chore/issue-812-lot1-rm-batch-2`
 - **Request**: Remove batch 2 of retired flat `documentation/*.md` guides (`tls_setup.md`, `tests_fr.md`, `mongo_replicaset_fr.md`) (`< 15K` chars).
