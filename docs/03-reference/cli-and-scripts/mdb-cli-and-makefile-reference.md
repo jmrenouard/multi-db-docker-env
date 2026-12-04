@@ -29,7 +29,7 @@ CLI (`./mdb`, `mdb.cmd`) and [Makefile](../../../Makefile).
 | `make lint`, `make test`, `make verify`, `make test-config` | Validate `.sh` scripts, Compose files, `.env`, SSL, and profiles. |
 | `make build-go`, `make test-go`, `make build-image`, `make install-client` | Build `bin/mdb`, run `go test ./...`, build `mariadb_ssh:004`, or install host client. |
 | `make test-all`, `make test-all-topologies`, `make test-all-report`, `make test-failover`, `make test-backup-restore` | Run multi-version, HA, failover, backup/restore suites, and aggregate HTML reports. |
-| `make gen-ssl-all`, `make check-ssl-all`, `make gen-ssl`, `make renew-ssl-galera`, `make renew-ssl-repli`, `make gen-profiles` | Generate/verify PKI, rotate Galera/Repli TLS via `FLUSH SSL`, and write shell profiles. |
+| `make gen-ssl-all`, `make check-ssl-all`, `make gen-ssl`, `make renew-ssl-galera`, `make renew-ssl-repli`, `make gen-profiles` | Generate/verify PKI, rotate Galera/Repli TLS with `FLUSH SSL`, and write shell profiles. |
 | `make inject`, `make inject-employees`, `make inject-sakila`, `make inject-data`, `make sync-test-db` | Inject `employees`/`sakila` datasets or sync `test_db` submodule. |
 | `make clean-ssl`, `make clean-reports`, `make clean-galera`, `make clean-repli`, `make clean-data` | Purge certs, reports, cluster data, or all data/backups/SSL. |
 

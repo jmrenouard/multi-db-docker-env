@@ -17,12 +17,19 @@ MIXED_STE_DOCS = {
     "docs/03-reference/architecture-specs/supported-products-and-eol-matrix.md": "en",
     "docs/03-reference/configuration/environment-and-tls-matrix.md": "en",
     "docs/03-reference/configuration/tde-and-encryption-reference.md": "en",
+    "docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md": "en",
     "docs/03-reference/cli-and-scripts/utility-scripts-reference.md": "en",
+    "docs/03-reference/cli-and-scripts/test-suites-reference.md": "en",
     "docs/03-reference/troubleshooting-codes/error-and-alert-matrix.md": "en",
     "docs/04-explanation/architecture-overview/global-topology-and-routing.md": "en",
+    "docs/04-explanation/deep-dives/quorum-replication-and-tls.md": "en",
     "docs/03-reference-fr/produits-supportes-et-eol.md": "fr",
+    "docs/03-reference-fr/tde-et-chiffrement.md": "fr",
     "docs/03-reference-fr/cli-mdb-et-makefile.md": "fr",
+    "docs/03-reference-fr/pg-multimaster-et-benchmarks.md": "fr",
     "docs/03-reference-fr/scripts-utilitaires.md": "fr",
+    "docs/03-reference-fr/suites-de-tests.md": "fr",
+    "docs/04-explications/architecture-clusters-et-routage.md": "fr",
 }
 
 PROCEDURAL_STE_DOCS = {

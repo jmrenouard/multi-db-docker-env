@@ -13,7 +13,7 @@ Sync certification (`galera`) and Raft/2PC (`cockroach`, `yugabyte`, `yt-cluster
 
 ### Galera Bootstrap and GTID Replication Internals
 
-`make bootstrap-galera` starts `galera_01` with `MARIADB_GALERA_BOOTSTRAP=1` so `scripts/start_mariadb.sh` sets `safe_to_bootstrap: 1` in `grastate.dat` and appends `--wsrep-new-cluster` when no peer (`10.6.0.12`, `10.6.0.13`) answers on port `4567`, using `conf/gcustom_1.cnf`–`3` (`wsrep_on=ON`, `/usr/lib/galera/libgalera_smm.so`, `gcomm://10.6.0.11,10.6.0.12,10.6.0.13`). Once `wsrep_local_state_comment` reaches `Synced`, `galera_02` and `galera_03` join via IST/SST before `haproxy_galera` starts.
+`make bootstrap-galera` starts `galera_01` with `MARIADB_GALERA_BOOTSTRAP=1` so `scripts/start_mariadb.sh` sets `safe_to_bootstrap: 1` in `grastate.dat` and appends `--wsrep-new-cluster` when no peer (`10.6.0.12`, `10.6.0.13`) answers on port `4567`. It uses `conf/gcustom_1.cnf`–`3` (`wsrep_on=ON`, `/usr/lib/galera/libgalera_smm.so`, `gcomm://10.6.0.11,10.6.0.12,10.6.0.13`). Once `wsrep_local_state_comment` reaches `Synced`, `galera_02` and `galera_03` join with IST/SST before `haproxy_galera` starts.
 
 ```mermaid
 sequenceDiagram

@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-217 -- Lot 1 PR-4f: Mixed-Mode STE/STF Cleanup & `MIXED_STE_DOCS` Enrollment (`#806`)
+- **Timestamp / Issue / Branch**: `2026-12-04T15:06Z` | `#806` | `docs/issue-806-lot1-mixed-ste-4f`
+- **Request**: Apply mixed-mode STE/STF structural cleanup (`via`, semicolons, long sentence splits) and enroll migrated `docs/` pages in `MIXED_STE_DOCS` (`< 15K` chars; `pg-multimaster-and-benchmarks-reference.md` split to `PR-4g`).
+- **Changes**: Cleaned `mdb-cli-and-makefile-reference.md`, `test-suites-reference.md`, `quorum-replication-and-tls.md`, `tde-et-chiffrement.md`, `pg-multimaster-et-benchmarks.md`, `suites-de-tests.md`, and `architecture-clusters-et-routage.md`; enrolled all 7 in `MIXED_STE_DOCS` in `tests/test_docs_hygiene.py`; logged `ACT-217`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-216 -- Lot 1 PR-4e: Replace Remaining `documentation/*.md` Links in `docs/` (`#804`)
 - **Timestamp / Issue / Branch**: `2026-12-04T15:01Z` | `#804` | `docs/issue-804-lot1-docs-links-4e`
 - **Request**: Replace all remaining internal `documentation/*.md` links across 12 Diátaxis `docs/` pages with canonical `docs/` targets (`< 15K` chars; `MIXED_STE_DOCS` polish/enrollment deferred to `PR-4f`).
