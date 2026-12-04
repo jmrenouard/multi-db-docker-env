@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-259 -- Fix PR-E1: Strengthen `test_docs_hygiene.py` & Restore EN PG Multi-Master V1 Caveats (`#890`)
+- **Timestamp / Issue / Branch**: `2026-12-04T20:24Z` | `#890` | `fix/issue-890-docs-hygiene-and-pg-caveats`
+- **Request**: Strengthen `tests/test_docs_hygiene.py` (`documentation/` redirect checks & `.PHONY:` exclusion) and restore missing V1 Suite E error counts / operational caveats from `ec7b74c:documentation/pg_multimaster.md` (FR parity split to PR-E2 for `< 15K` diff).
+- **Changes**: Updated `tests/test_docs_hygiene.py`, restored V1 Suite E errors, Cockroach retries, and operational caveats in `docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md`, and logged `RCA-162` & `ACT-259`.
+- **Result**: `wsl bash ./tests/test_config.sh`, `go test -count=1 ./...`, `unittest`, and EN/FR `mkdocs build --strict` pass (`< 15K` diff chars).
+
 ### ACT-258 -- Fix PR-D2: `pgpool` / `haproxy_pgpool` Client Container Resolution (`#888`)
 - **Timestamp / Issue / Branch**: `2026-12-04T20:13Z` | `#888` | `fix/issue-888-pgpool-client-routing`
 - **Request**: Fix Sourcery `#849` `pgpool` / `haproxy_pgpool` resolution in `cmd/mdb/commands_ops.go` and verify `pkg/webui/ops_access_proxy.go` `ExecCtr` parity.
