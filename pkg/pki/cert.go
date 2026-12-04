@@ -264,9 +264,9 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 	if spec.sub != "" {
 		dir = filepath.Join(p.BaseDir, spec.sub)
 	}
-	for _, f := range topoTargetFiles(spec) {
+	for _, f := range runtimeTLSFiles(spec) {
 		if info, err := os.Stat(filepath.Join(dir, f)); err != nil || info.Size() == 0 {
-			return false, nil
+			return false, fmt.Errorf("missing or empty %s", f)
 		}
 	}
 	ca, err := os.ReadFile(filepath.Join(dir, spec.caCert))
@@ -312,8 +312,8 @@ func ParseOwner(owner string) (int, int, error) {
 	return int(u), int(g), nil
 }
 
-func topoTargetFiles(spec topoSpec) []string {
-	f := []string{spec.caCert, keyName(spec.caCert), spec.srvCert, keyName(spec.srvCert)}
+func runtimeTLSFiles(spec topoSpec) []string {
+	f := []string{spec.caCert, spec.srvCert, keyName(spec.srvCert)}
 	if spec.cliCert != "" {
 		f = append(f, spec.cliCert, keyName(spec.cliCert))
 	}
@@ -321,6 +321,10 @@ func topoTargetFiles(spec topoSpec) []string {
 		f = append(f, spec.combined)
 	}
 	return f
+}
+
+func topoTargetFiles(spec topoSpec) []string {
+	return append([]string{keyName(spec.caCert)}, runtimeTLSFiles(spec)...)
 }
 
 func chownFilesOrDir(dir string, scopedFiles []string, uid, gid int) error {
