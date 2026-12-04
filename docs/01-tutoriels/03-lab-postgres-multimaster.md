@@ -35,4 +35,4 @@ Sortie attendue : `./mdb bench` gère le cycle de vie complet et affiche latence
 
 ## Prochaine étape
 
-Lisez la fiche [réplication multimaître](../../documentation/pg_multimaster_fr.md) ou le [guide d'exploitation](../02-guides-pratiques/exploitation/sauvegarder-restaurer-et-changer-moteur.md).
+Lisez la fiche [réplication multimaître](../03-reference-fr/pg-multimaster-et-benchmarks.md) ou le [guide d'exploitation](../02-guides-pratiques/exploitation/sauvegarder-restaurer-et-changer-moteur.md).

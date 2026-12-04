@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-216 -- Lot 1 PR-4e: Replace Remaining `documentation/*.md` Links in `docs/` (`#804`)
+- **Timestamp / Issue / Branch**: `2026-12-04T15:01Z` | `#804` | `docs/issue-804-lot1-docs-links-4e`
+- **Request**: Replace all remaining internal `documentation/*.md` links across 12 Diátaxis `docs/` pages with canonical `docs/` targets (`< 15K` chars; `MIXED_STE_DOCS` polish/enrollment deferred to `PR-4f`).
+- **Changes**: Updated relative links in `01-tutoriels/{03,04}*`, `02-guides-pratiques/exploitation/administrer-clusters-avec-webui.md`, `02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md`, `03-reference/{index,architecture-specs/topology-and-port-matrix,configuration/environment-and-tls-matrix}.md`, `04-explanation/{index,architecture-overview/global-topology-and-routing,deep-dives/quorum-replication-and-tls}.md`, and `04-explications/{architecture-webui-et-healthchecks-gr,pipeline-release-github-actions}.md`; recorded `ACT-216`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-215 -- Lot 1 PR-4d: Update `README_fr.md` & `adr-002` to `docs/` Portal (`#802`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:56Z` | `#802` | `docs/issue-802-lot1-readme-fr-adr-4d`
 - **Request**: Update `README_fr.md` and `docs/04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md` to point exclusively to `docs/` (`< 15K` chars; remaining `docs/` links and `MIXED_STE_DOCS` cleanup split to `PR-4e`/`PR-4f`).

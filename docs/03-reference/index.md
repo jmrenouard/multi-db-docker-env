@@ -16,4 +16,4 @@ Ports, environment config, CLI flags, and error matrices.
 | Web UI & API | [Web UI API and Admin Reference](cli-and-scripts/webui-api-and-admin-reference.md) | `./mdb ui` flags, REST APIs, `test_db`, proxies. |
 | Troubleshooting | [Error and Alert Matrix](troubleshooting-codes/error-and-alert-matrix.md) | Errors and remediation links. |
 
-Legacy: [Supported Products](../../documentation/supported_products.md), [TDE](../../documentation/tde_encryption.md).
+See also: [Supported Products](architecture-specs/supported-products-and-eol-matrix.md), [TDE Reference](configuration/tde-and-encryption-reference.md).

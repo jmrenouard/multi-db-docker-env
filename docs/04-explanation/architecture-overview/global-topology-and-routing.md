@@ -71,5 +71,5 @@ Galera and Replication nodes enable Performance Schema (`performance_schema = ON
 
 ## Related Documentation
 
-- Visual topologies: [Legacy Architecture](../../../documentation/architecture.md)
+- Deployment procedures: [Deploy Standalone and Clusters](../../02-how-to-guides/deployment/deploy-standalone-and-clusters.md)
 - Ports and subnets: [Topology and Port Matrix](../../03-reference/architecture-specs/topology-and-port-matrix.md)

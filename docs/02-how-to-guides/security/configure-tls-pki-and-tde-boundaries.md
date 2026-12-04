@@ -1,6 +1,6 @@
 # Configure TLS PKI and TDE Boundaries
 
-Refer to the [Error and Alert Matrix](../../03-reference/troubleshooting-codes/error-and-alert-matrix.md) and [TDE Guide](../../../documentation/tde_encryption.md) for encryption scope.
+Refer to the [Error and Alert Matrix](../../03-reference/troubleshooting-codes/error-and-alert-matrix.md) and [TDE Reference](../../03-reference/configuration/tde-and-encryption-reference.md) for encryption scope.
 
 ## Preconditions
 

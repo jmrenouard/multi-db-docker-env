@@ -66,4 +66,4 @@ Source: [catalog.go](../../../pkg/catalog/catalog.go).
 | `pgedge` / `bucardo` / `citus` | Spock 5 / Bucardo 5 / Citus 14.2 | `15450`–`15453` / `15461`–`15462` / `15490`–`15492` |
 | `cockroach` / `yugabyte` / `yt-cluster` | CRDB `25.4` / YB `2026.1.3` / YT `1.21.3` | `15481`–`15483` (`18081`) / `15471`–`15473` (`17001`) / `5491`–`5493` |
 
-EOL (exit `1`): `mysql57`, `mysql80`, `mysql96`, `mariadb106`, `percona80` ([Supported Products](../../../documentation/supported_products.md)).
+EOL (exit `1`): `mysql57`, `mysql80`, `mysql96`, `mariadb106`, `percona80` ([Supported Products](supported-products-and-eol-matrix.md)).
