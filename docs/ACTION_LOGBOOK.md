@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-209 -- Lot 1 PR-3c: Migrate `mdb` CLI & Makefile FR Reference (`#790`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:14Z` | `#790` | `docs/issue-790-lot1-migrate-fr-3c`
+- **Request**: Migrate FR CLI `./mdb` and `Makefile` wrapper targets from `documentation/makefile_fr.md` into `docs/03-reference-fr/` (`< 15K` chars).
+- **Changes**: Created `docs/03-reference-fr/cli-mdb-et-makefile.md` (preserving `ATTENTION : ... make clean-data`); wired `docs/03-reference-fr/index.md` and `mkdocs.fr.yml` (`pg-multimaster-et-benchmarks.md` and FR `02-guides-pratiques/`/`04-explications/` deferred to `PR-3d`+); updated `docs/ACTION_LOGBOOK.md`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-208 -- Lot 1 PR-3b: Migrate TDE, Scripts & Test Suites FR References (`#788`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:10Z` | `#788` | `docs/issue-788-lot1-migrate-fr-3b`
 - **Request**: Migrate FR TDE, utility scripts, and test suites references into `docs/03-reference-fr/` (`< 15K` chars).
