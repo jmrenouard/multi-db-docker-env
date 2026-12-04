@@ -175,6 +175,7 @@ bench-pg-optimized: ## Run sequential production-tuned benchmarks across 18 PG t
 clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-down ## Stop and remove all PG 18 / YT Cluster stacks and volumes
 
 # --- Main Targets ---
+SSL_TOPOS = innodb pgpool mongo patroni
 .PHONY: help catalog doctor interactive lint test mycnf client info $(STANDALONE_PROFILES) $(EOL_TARGETS) stop status logs \
         build-image galera-up galera-down galera-status galera-logs repli-up repli-down repli-status repli-logs test-repli test-galera \
         $(addprefix up-,$(PG_STACKS)) $(addprefix down-,$(PG_STACKS)) $(addprefix setup-,$(PG_STACKS)) \
@@ -186,7 +187,7 @@ clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-dow
         clean-data clean-galera clean-repli full-galera full-repli clone-test-db inject-employee-galera \
         inject-sakila-galera inject-employee-repli inject-sakila-repli inject-employees inject-employee inject-sakila \
         gen-ssl clean-ssl renew-ssl renew-ssl-galera renew-ssl-repli emergency-galera emergency-repli check-galera check-repli \
-        gen-ssl-innodb gen-ssl-pgpool gen-ssl-mongo gen-ssl-patroni gen-ssl-all check-ssl-all \
+        $(addprefix gen-ssl-,$(SSL_TOPOS)) gen-ssl-all check-ssl-all \
         test-config start verify inject sync-test-db test-all-topologies test-all-environments \
         build-go test-go
 
@@ -576,29 +577,22 @@ test-go: ## Run complete Go test suite
 
 
 # --- MySQLTuner Integration ---
-# These targets run MySQLTuner against HA topologies for E2E validation.
 # Set MYSQLTUNER_PATH to the path of mysqltuner.pl if not in a sibling directory.
 
 mysqltuner-galera: up-galera inject-employee-galera ## Run MySQLTuner audit on Galera cluster
-	@echo "🔍 Running MySQLTuner on Galera Cluster..."
 	@bash ./scripts/run_mysqltuner.sh --topology galera
 
 mysqltuner-innodb: innodb-up ## Run MySQLTuner audit on InnoDB Cluster
-	@echo "🔍 Running MySQLTuner on InnoDB Cluster..."
 	@bash ./scripts/run_mysqltuner.sh --topology innodb_cluster
 
 mysqltuner-repli: up-repli inject-employee-repli ## Run MySQLTuner audit on Replication
-	@echo "🔍 Running MySQLTuner on Replication..."
 	@bash ./scripts/run_mysqltuner.sh --topology replication
 
 mysqltuner-all: ## Run MySQLTuner audit on all HA topologies sequentially
 	@echo "🔍 Running MySQLTuner on ALL HA topologies..."
-	@$(MAKE) mysqltuner-galera || true
-	@$(MAKE) down-galera
-	@$(MAKE) mysqltuner-innodb || true
-	@$(MAKE) innodb-down
-	@$(MAKE) mysqltuner-repli || true
-	@$(MAKE) down-repli
+	@for t in galera:down-galera innodb:innodb-down repli:down-repli; do \
+		make "mysqltuner-$${t%%:*}" || true; make "$${t#*:}"; \
+	done
 	@echo "✅ MySQLTuner audit complete for all topologies. Reports in ./reports/"
 
 # --- Start-up Targets by Profile ---
@@ -719,35 +713,24 @@ sync-test-db: ## Synchronize the test database submodule from remote master
 	@git submodule update --remote --merge $(TEST_DB_DIR)
 	@echo "✅ test_db submodule synchronized."
 
-inject-employee-galera: ## Sequential: Full Galera bootstrap and inject employees.sql
-	@echo ">> 💉 Injecting employees database into Galera..."
-	@if [ "$${GITHUB_ACTIONS:-false}" = "true" ]; then \
+$(addprefix inject-employee-,$(MARIA_TOPOS)): inject-employee-%: ## Inject employees.sql into MariaDB cluster
+	@echo ">> 💉 Injecting employees database into $*..."
+	@if [ "$*" = "galera" ] && [ "$${GITHUB_ACTIONS:-false}" = "true" ]; then \
 		docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_01 mariadb -u root -e "CREATE DATABASE IF NOT EXISTS employees; USE employees; CREATE TABLE IF NOT EXISTS departments (dept_no CHAR(4) PRIMARY KEY, dept_name VARCHAR(40) UNIQUE KEY); INSERT IGNORE INTO departments VALUES ('d001','Marketing'),('d002','Finance'),('d003','Human Resources'),('d004','Production');"; \
-	else \
-		if [ ! -f $(TEST_DB_DIR)/employees/employees.sql ]; then git submodule update --init --recursive $(TEST_DB_DIR) || git clone $(TEST_DB_REPO) $(TEST_DB_DIR); fi; \
+	elif [ "$*" = "galera" ]; then \
+		[ -f $(TEST_DB_DIR)/employees/employees.sql ] || git submodule update --init --recursive $(TEST_DB_DIR) || git clone $(TEST_DB_REPO) $(TEST_DB_DIR); \
 		docker compose -f $(COMPOSE_GALERA) cp $(TEST_DB_DIR)/employees galera_01:/var/backups/employees; \
 		docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" -w /var/backups/employees galera_01 sh -c "mariadb -u root < employees.sql"; \
+	else \
+		cd $(TEST_DB_DIR)/employees && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root < employees.sql; \
 	fi
-	@echo "✅ employees.sql injected into Galera cluster."
+	@echo "✅ employees.sql injected into $* cluster."
 
-inject-sakila-galera: ## Sequential: Full Galera bootstrap and inject sakila database
-	@echo ">> 💉 Injecting sakila schema into Galera..."
-	@cd $(TEST_DB_DIR)/sakila && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3511 -u root < sakila-mv-schema.sql
-	@echo ">> 💉 Injecting sakila data into Galera..."
-	@cd $(TEST_DB_DIR)/sakila && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3511 -u root < sakila-mv-data.sql
-	@echo "✅ sakila database injected into Galera cluster."
-
-inject-employee-repli: ## Sequential: Full Replication bootstrap and inject employees.sql
-	@echo ">> 💉 Injecting employees database into Replication (Master)..."
-	@cd $(TEST_DB_DIR)/employees && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root < employees.sql
-	@echo "✅ employees.sql injected into Replication cluster."
-
-inject-sakila-repli: ## Sequential: Full Replication bootstrap and inject sakila database
-	@echo ">> 💉 Injecting sakila schema into Replication (Master)..."
-	@cd $(TEST_DB_DIR)/sakila && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root < sakila-mv-schema.sql
-	@echo ">> 💉 Injecting sakila data into Replication (Master)..."
-	@cd $(TEST_DB_DIR)/sakila && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root < sakila-mv-data.sql
-	@echo "✅ sakila database injected into Replication cluster."
+$(addprefix inject-sakila-,$(MARIA_TOPOS)): inject-sakila-%: ## Inject sakila database into MariaDB cluster
+	@port=3411; [ "$*" = "galera" ] && port=3511; \
+	cd $(TEST_DB_DIR)/sakila && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root < sakila-mv-schema.sql && \
+	MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root < sakila-mv-data.sql
+	@echo "✅ sakila database injected into $* cluster."
 
 ## Full Cycle Targets (CI/CD style)
 clean-reports:
@@ -758,11 +741,9 @@ full-repli: clean-repli clean-ssl clean-reports up-repli setup-repli test-repli 
 full-galera: clean-galera clean-ssl clean-reports bootstrap-galera down-galera up-galera test-galera ## Full cycle for Galera: Clean, Start (Sequential), and Test
 
 ## Utility
-clean-galera: down-galera ## Stop Galera and remove all data/backups (CAUTION!)
-	@docker run --rm -v "$(CURDIR):/workspace" alpine sh -c 'rm -rf /workspace/gdatadir_* /workspace/gbackups_*' 2>/dev/null || rm -rf gdatadir_* gbackups_*
-
-clean-repli: down-repli ## Stop Replication and remove all data/backups (CAUTION!)
-	@docker run --rm -v "$(CURDIR):/workspace" alpine sh -c 'rm -rf /workspace/datadir_* /workspace/backups_*' 2>/dev/null || rm -rf datadir_* backups_*
+$(addprefix clean-,$(MARIA_TOPOS)): clean-%: down-% ## Stop cluster and remove all data/backups (CAUTION!)
+	@pfx="datadir_* backups_*"; [ "$*" = "galera" ] && pfx="gdatadir_* gbackups_*"; \
+	docker run --rm -v "$(CURDIR):/workspace" alpine sh -c "rm -rf /workspace/$${pfx/ / /workspace/}" 2>/dev/null || rm -rf $$pfx
 
 gen-profiles: ## Generate shell profile files with aliases
 	bash ./scripts/gen_profiles.sh
@@ -773,68 +754,29 @@ gen-ssl: ## Generate SSL certificates for MariaDB
 clean-ssl: ## Remove SSL certificates (REVERSIBLE)
 	@docker run --rm -v "$(CURDIR):/workspace" alpine sh -c 'rm -rf /workspace/ssl' 2>/dev/null || rm -rf ssl/
 
-renew-ssl-galera: ## Force SSL certificate regeneration and reload on active Galera nodes
+$(addprefix renew-ssl-,$(MARIA_TOPOS)): renew-ssl-%: ## Regenerate SSL certs and reload active cluster nodes
 	@echo ">> 🔄 Regenerating SSL certificates..."
-	rm -rf ssl/
-	bash ./scripts/gen_ssl.sh
-	@echo ">> 🚀 Reloading SSL on Galera nodes..."
-	@MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3511 -u root -e "FLUSH SSL;" && echo "✅ Node 1 reloaded"
-	@MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3512 -u root -e "FLUSH SSL;" && echo "✅ Node 2 reloaded"
-	@MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3513 -u root -e "FLUSH SSL;" && echo "✅ Node 3 reloaded"
-	@echo "✨ Galera zero-downtime SSL rotation completed."
-
-renew-ssl-repli: ## Force SSL certificate regeneration and reload on active Replication nodes
-	@echo ">> 🔄 Regenerating SSL certificates..."
-	rm -rf ssl/
-	bash ./scripts/gen_ssl.sh
-	@echo ">> 🚀 Reloading SSL on Replication nodes..."
-	@MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root -e "FLUSH SSL;" && echo "✅ Node 1 reloaded"
-	@MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3412 -u root -e "FLUSH SSL;" && echo "✅ Node 2 reloaded"
-	@MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3413 -u root -e "FLUSH SSL;" && echo "✅ Node 3 reloaded"
-	@echo "✨ Replication zero-downtime SSL rotation completed."
+	rm -rf ssl/ && bash ./scripts/gen_ssl.sh
+	@ports="3411 3412 3413"; [ "$*" = "galera" ] && ports="3511 3512 3513"; \
+	for p in $$ports; do MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$p -u root -e "FLUSH SSL;" && echo "✅ Port $$p reloaded"; done
 
 renew-ssl: renew-ssl-galera ## [DEPRECATED] Use renew-ssl-galera or renew-ssl-repli
 
-gen-ssl-innodb: ## Generate TLS certificates for MySQL InnoDB Cluster
-	bash ./scripts/gen_ssl_innodb.sh
+$(addprefix gen-ssl-,$(SSL_TOPOS)): gen-ssl-%: ## Generate TLS certificates for topology
+	bash ./scripts/gen_ssl_$*.sh
 
-gen-ssl-pgpool: ## Generate TLS certificates for PostgreSQL PgPool-II
-	bash ./scripts/gen_ssl_pgpool.sh
-
-gen-ssl-mongo: ## Generate TLS certificates for MongoDB ReplicaSet
-	bash ./scripts/gen_ssl_mongo.sh
-
-gen-ssl-patroni: ## Generate TLS certificates for Patroni PostgreSQL
-	bash ./scripts/gen_ssl_patroni.sh
-
-gen-ssl-all: gen-ssl gen-ssl-innodb gen-ssl-pgpool gen-ssl-mongo gen-ssl-patroni ## Generate TLS certificates for ALL products
+gen-ssl-all: gen-ssl $(addprefix gen-ssl-,$(SSL_TOPOS)) ## Generate TLS certificates for ALL products
 	@echo "✅ All TLS certificates generated."
 
 check-ssl-all: ## Verify TLS certificate validity for all products
 	@echo "🔍 Checking TLS certificates..."
-	@if command -v go >/dev/null 2>&1; then \
-		go run ./cmd/mdb pki verify all; \
-	fi
-	@RET=0; \
-	for d in ssl ssl/innodb ssl/innodb97 ssl/pgpool ssl/mongo ssl/certs/mongo8 ssl/patroni; do \
-		if [ -d "$$d" ]; then \
-			CA=$$(ls $$d/ca-cert.pem $$d/ca.pem 2>/dev/null | head -1); \
-			CERT=$$(ls $$d/server-cert.pem $$d/server.crt 2>/dev/null | head -1); \
-			if [ -n "$$CA" ] && [ -n "$$CERT" ]; then \
-				if openssl verify -CAfile "$$CA" "$$CERT" >/dev/null 2>&1; then \
-					echo "✅ $$d: valid"; \
-				else \
-					echo "❌ $$d: INVALID"; \
-					RET=1; \
-				fi; \
-			else \
-				echo "⚠️  $$d: no certificates found"; \
-			fi; \
-		else \
-			echo "⏭️  $$d: directory not found"; \
-		fi; \
-	done; \
-	exit $$RET
+	@if command -v go >/dev/null 2>&1; then go run ./cmd/mdb pki verify all; fi
+	@RET=0; for d in ssl ssl/innodb ssl/innodb97 ssl/pgpool ssl/mongo ssl/certs/mongo8 ssl/patroni; do \
+		[ -d "$$d" ] || { echo "⏭️  $$d: directory not found"; continue; }; \
+		CA=$$(ls $$d/ca-cert.pem $$d/ca.pem 2>/dev/null | head -1); CERT=$$(ls $$d/server-cert.pem $$d/server.crt 2>/dev/null | head -1); \
+		[ -n "$$CA" ] && [ -n "$$CERT" ] || { echo "⚠️  $$d: no certificates found"; continue; }; \
+		openssl verify -CAfile "$$CA" "$$CERT" >/dev/null 2>&1 && echo "✅ $$d: valid" || { echo "❌ $$d: INVALID"; RET=1; }; \
+	done; exit $$RET
 
 clean-data: clean-galera clean-repli clean-pg18 clean-ssl ## Remove ALL data, backup, and SSL directories (CAUTION!)
 
