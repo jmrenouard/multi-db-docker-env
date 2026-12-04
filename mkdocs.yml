@@ -94,7 +94,7 @@ nav:
       - documentation/pg_multimaster.md
   - Reference:
     - 03-reference/index.md
-    - Specs: [03-reference/architecture-specs/topology-and-port-matrix.md, 03-reference/architecture-specs/supported-products-and-eol-matrix.md]
+    - Specs: [03-reference/architecture-specs/topology-and-port-matrix.md, 03-reference/architecture-specs/supported-products-and-eol-matrix.md, 03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md]
     - Configuration: [03-reference/configuration/environment-and-tls-matrix.md, 03-reference/configuration/tde-and-encryption-reference.md]
     - CLI: [03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md, 03-reference/cli-and-scripts/utility-scripts-reference.md, 03-reference/cli-and-scripts/test-suites-reference.md, 03-reference/cli-and-scripts/release-pipeline-reference.md, 03-reference/cli-and-scripts/webui-api-and-admin-reference.md]
     - Troubleshooting: [03-reference/troubleshooting-codes/error-and-alert-matrix.md]
