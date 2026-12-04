@@ -86,11 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
-### ACT-261 -- Lot 3 PR-31a: `./mdb pki gen`, `--force`, `--chown` & `haproxy_mongo8` SAN (`#894`)
+### ACT-261 -- Lot 3 PR-31a: `./mdb pki gen`, `--force`, `--chown` & `haproxy_mongo8` (`#894`)
 - **Timestamp / Issue / Branch**: `2026-12-04T20:36Z` | `#894` | `feat/issue-894-lot3-pki-delegation`
-- **Request**: Implement Lot 3 PKI Go support (shell delegation in PR-31b for `< 15K` diff).
-- **Changes**: Added `runPKICmd` (`gen` alias, `--force`, `--chown`) in `cmd/mdb/main.go`, scoped `ChownTopologyCerts` + `haproxy_mongo8` SAN in `pkg/pki/cert.go`, unit tests (`cert_test.go`, `main_test.go`), and `ACT-261`.
-- **Result**: `go test -count=1 ./...` and `wsl bash ./tests/test_config.sh` pass (`< 15K` diff).
+- **Request**: Lot 3 PKI Go support (shell & CLI hardening in PR-31b).
+- **Changes**: `runPKICmd`, no-symlink `ChownTopologyCerts`, `ParseUint`, `haproxy_mongo8` SAN, tests.
+- **Result**: `go test` & `test_config.sh` pass (`< 14.9K`).
 
 ### ACT-260 -- Fix PR-E2: Restore FR PG Multi-Master V1 Suite E Errors & Operational Caveats (`#892`)
 - **Timestamp / Issue / Branch**: `2026-12-04T20:29Z` | `#892` | `fix/issue-892-fr-pg-multimaster-caveats`

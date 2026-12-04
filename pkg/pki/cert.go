@@ -291,16 +291,16 @@ var (
 )
 
 func parseOwner(owner string) (int, int, error) {
-	parts := strings.Split(strings.TrimSpace(owner), ":")
-	if len(parts) != 2 {
+	p := strings.Split(strings.TrimSpace(owner), ":")
+	if len(p) != 2 {
 		return 0, 0, fmt.Errorf("invalid --chown %q", owner)
 	}
-	uid, e1 := strconv.Atoi(parts[0])
-	gid, e2 := strconv.Atoi(parts[1])
-	if e1 != nil || e2 != nil || uid < 0 || gid < 0 {
+	u, e1 := strconv.ParseUint(p[0], 10, 32)
+	g, e2 := strconv.ParseUint(p[1], 10, 32)
+	if e1 != nil || e2 != nil {
 		return 0, 0, fmt.Errorf("invalid --chown %q", owner)
 	}
-	return uid, gid, nil
+	return int(u), int(g), nil
 }
 
 func topoTargetFiles(spec topoSpec) []string {
@@ -333,7 +333,11 @@ func chownFilesOrDir(dir string, scopedFiles []string, uid, gid int) error {
 		}
 		for _, f := range scopedFiles {
 			p := filepath.Join(dir, f)
-			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			if fi, err := os.Lstat(p); err != nil {
+				if !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+			} else if fi.Mode()&os.ModeSymlink == 0 {
 				existing = append(existing, f)
 				if !permDenied {
 					if err := apply(p); err != nil && err != filepath.SkipAll {
@@ -342,8 +346,8 @@ func chownFilesOrDir(dir string, scopedFiles []string, uid, gid int) error {
 				}
 			}
 		}
-	} else if err := filepath.WalkDir(dir, func(p string, _ os.DirEntry, wErr error) error {
-		if wErr != nil {
+	} else if err := filepath.WalkDir(dir, func(p string, d os.DirEntry, wErr error) error {
+		if wErr != nil || d.Type()&os.ModeSymlink != 0 {
 			return wErr
 		}
 		return apply(p)

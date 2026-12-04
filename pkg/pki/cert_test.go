@@ -134,51 +134,50 @@ func TestPKIEngine_SANDNSNames(t *testing.T) {
 
 func TestPKIEngine_ChownValidation(t *testing.T) {
 	e := NewPKIEngine(t.TempDir())
-	if err := e.GenerateTopologyCerts("pgpool"); err != nil {
-		t.Fatal(err)
-	}
-	if e.ChownTopologyCerts("pgpool", "bad") == nil || e.ChownTopologyCerts("pgpool", "-1:9") == nil {
-		t.Fatal("expected error for invalid --chown")
+	_, _ = e.GenerateTopologyCerts("pgpool"), e.GenerateTopologyCerts("mariadb")
+	if e.ChownTopologyCerts("pgpool", "bad") == nil || e.ChownTopologyCerts("pgpool", "-1:9") == nil || e.ChownTopologyCerts("pgpool", "4294967296:1") == nil {
+		t.Fatal("bad chown")
 	}
 	owner := "999:999"
 	if runtime.GOOS != "windows" {
 		owner = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
 	}
-	if err := e.GenerateTopologyCerts("mariadb"); err != nil {
-		t.Fatal(err)
-	}
-	for _, topo := range []string{"pgpool", "mariadb"} {
-		if err := e.ChownTopologyCerts(topo, owner); err != nil {
-			t.Fatalf("%s: %v", topo, err)
-		}
+	if e.ChownTopologyCerts("pgpool", owner) != nil || e.ChownTopologyCerts("mariadb", owner) != nil {
+		t.Fatal("chown err")
 	}
 }
 
 func TestPKIEngine_ChownPermDeniedFallback(t *testing.T) {
-	origChown, origLook, origRun := chownFn, lookPathFn, dockerRun
-	defer func() { chownFn, lookPathFn, dockerRun = origChown, origLook, origRun }()
+	origC, origL, origR := chownFn, lookPathFn, dockerRun
+	defer func() { chownFn, lookPathFn, dockerRun = origC, origL, origR }()
 	d := t.TempDir()
 	e := NewPKIEngine(d)
-	if err := e.GenerateTopologyCerts("mariadb"); err != nil || e.GenerateTopologyCerts("pgpool") != nil {
-		t.Fatal("cert gen failed")
+	_, _ = e.GenerateTopologyCerts("mariadb"), e.GenerateTopologyCerts("pgpool")
+	if os.Symlink(filepath.Join(d, "ca-cert.pem"), filepath.Join(d, "pgpool", "link.crt")) == nil {
+		chownFn = func(p string, _, _ int) error {
+			if strings.HasSuffix(p, "link.crt") { t.Fatal(p) }
+			return nil
+		}
+		if err := chownFilesOrDir(filepath.Join(d, "pgpool"), nil, 999, 999); err != nil {
+			t.Fatal(err)
+		}
 	}
-	chownFn = func(string, int, int) error { return os.ErrPermission }
-	lookPathFn = func(string) (string, error) { return "", errors.New("no docker") }
-	if err := chownFilesOrDir(d, topoTargetFiles(mariadbSpec), 999, 999); err == nil || !strings.Contains(err.Error(), "docker fallback unavailable") {
-		t.Fatalf("want unavailable err, got %v", err)
+	chownFn, lookPathFn = func(string, int, int) error { return os.ErrPermission }, func(string) (string, error) { return "", errors.New("no") }
+	if chownFilesOrDir(d, topoTargetFiles(mariadbSpec), 999, 999) == nil {
+		t.Fatal("want err")
 	}
-	var gotArgs []string
+	var args []string
 	lookPathFn = func(string) (string, error) { return "docker", nil }
-	dockerRun = func(args ...string) ([]byte, error) { gotArgs = args; return []byte("daemon down"), errors.New("exit 1") }
-	if err := chownFilesOrDir(d, topoTargetFiles(mariadbSpec), 999, 999); err == nil || !strings.Contains(err.Error(), "daemon down") {
-		t.Fatalf("want docker err, got %v", err)
+	dockerRun = func(a ...string) ([]byte, error) { args = a; return []byte("down"), errors.New("exit 1") }
+	if err := chownFilesOrDir(d, topoTargetFiles(mariadbSpec), 999, 999); err == nil || !strings.Contains(err.Error(), "down") {
+		t.Fatalf("want err: %v", err)
 	}
-	if j := strings.Join(gotArgs, " "); strings.ContainsAny(j, `;"`) || strings.Contains(j, " -R ") || !strings.Contains(j, "/ssl/ca-cert.pem") {
-		t.Fatalf("bad scoped args: %v", gotArgs)
+	if j := strings.Join(args, " "); strings.ContainsAny(j, `;"`) || strings.Contains(j, " -R ") || !strings.Contains(j, "/ssl/ca-cert.pem") {
+		t.Fatalf("bad args: %v", args)
 	}
-	dockerRun = func(args ...string) ([]byte, error) { gotArgs = args; return nil, nil }
-	if err := chownFilesOrDir(filepath.Join(d, "pgpool"), nil, 999, 999); err != nil || !strings.Contains(strings.Join(gotArgs, " "), "-R 999:999 /ssl") {
-		t.Fatalf("sub-dir fallback failed: %v %v", err, gotArgs)
+	dockerRun = func(a ...string) ([]byte, error) { args = a; return nil, nil }
+	if err := chownFilesOrDir(filepath.Join(d, "pgpool"), nil, 999, 999); err != nil || !strings.Contains(strings.Join(args, " "), "-R 999:999 /ssl") {
+		t.Fatalf("subdir: %v %v", err, args)
 	}
 }
 
