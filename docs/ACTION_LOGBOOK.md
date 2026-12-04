@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-245 -- Lot 2 PR-28: Compact `galera`/`repli` Backup, Restore & Log Helpers (`#862`)
+- **Timestamp / Issue / Branch**: `2026-12-04T17:55Z` | `#862` | `refactor/issue-862-lot2-compact-makefile-4`
+- **Request**: Compact `galera`/`repli` backup, restore, and error/slow log helpers in `Makefile` (`< 15K` chars).
+- **Changes**: Replaced 16 `backup-*`/`restore-*`/`logs-error-*`/`follow-error-*`/`logs-slow-*`/`follow-slow-*` targets with `MARIA_TOPOS` pattern rules and `MARIA_LOG_EXEC` macro in `Makefile`; recorded `ACT-245`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-244 -- Lot 2 PR-27b: Compact `galera` & `repli` Lifecycle in `Makefile` (`#860`)
 - **Timestamp / Issue / Branch**: `2026-12-04T17:50Z` | `#860` | `refactor/issue-860-lot2-compact-makefile-3b`
 - **Request**: Compact `galera` and `repli` lifecycle rules in `Makefile` delegating to `./mdb` (`< 15K` chars).

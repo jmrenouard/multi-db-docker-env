@@ -763,31 +763,15 @@ test-lb-galera: ## Specifically test the HAProxy load balancer for Galera
 $(addprefix test-perf-,$(MARIA_TOPOS)): test-perf-%:
 	bash ./tests/test_perf_$*.sh $(PROFILE) $(ACTION)
 
-## Backup & Restore (Logical)
-backup-galera: ## Backup Galera cluster (Usage: make backup-galera [DB=name])
-	bash ./scripts/backup_logical.sh galera $(DB)
-
-restore-galera: ## Restore Galera cluster (Usage: make restore-galera FILE=filename.sql.gz)
-	bash ./scripts/restore_logical.sh galera $(FILE)
-
-backup-repli: ## Backup Replication cluster (Usage: make backup-repli [DB=name])
-	bash ./scripts/backup_logical.sh repli $(DB)
-
-restore-repli: ## Restore Replication cluster (Usage: make restore-repli FILE=filename.sql.gz)
-	bash ./scripts/restore_logical.sh repli $(FILE)
-
-## Backup & Restore (Physical - MariaBackup)
-backup-phys-galera: ## Physical backup Galera (Usage: make backup-phys-galera)
-	bash ./scripts/backup_physical.sh galera
-
-restore-phys-galera: ## Physical restore Galera (Usage: make restore-phys-galera FILE=filename.tar.gz)
-	bash ./scripts/restore_physical.sh galera $(FILE)
-
-backup-phys-repli: ## Physical backup Replication (Usage: make backup-phys-repli)
-	./scripts/backup_physical.sh repli
-
-restore-phys-repli: ## Physical restore Replication (Usage: make restore-phys-repli FILE=filename.tar.gz)
-	./scripts/restore_physical.sh repli $(FILE)
+## Backup & Restore (Logical & Physical)
+$(addprefix backup-,$(MARIA_TOPOS)): backup-%:
+	@if $(MDB_CHECK); then ./mdb backup $* $(DB); else bash ./scripts/backup_logical.sh $* $(DB); fi
+$(addprefix restore-,$(MARIA_TOPOS)): restore-%:
+	@if $(MDB_CHECK); then ./mdb restore $* $(FILE); else bash ./scripts/restore_logical.sh $* $(FILE); fi
+$(addprefix backup-phys-,$(MARIA_TOPOS)): backup-phys-%:
+	@if $(MDB_CHECK); then ./mdb backup $* --physical; else bash ./scripts/backup_physical.sh $*; fi
+$(addprefix restore-phys-,$(MARIA_TOPOS)): restore-phys-%:
+	@if $(MDB_CHECK); then ./mdb restore $* $(FILE) --physical; else bash ./scripts/restore_physical.sh $* $(FILE); fi
 
 ## Data Injection
 sync-test-db: ## Synchronize the test database submodule from remote master
@@ -915,45 +899,24 @@ check-ssl-all: ## Verify TLS certificate validity for all products
 clean-data: clean-galera clean-repli clean-pg18 clean-ssl ## Remove ALL data, backup, and SSL directories (CAUTION!)
 
 ## Logs & Troubleshooting
-logs-error-galera: ## Read last 100 lines of error logs for Galera (Usage: make logs-error-galera [NODE=1|2|3])
-	@SERVICE=$$(case "$(NODE)" in 2) echo "galera_02";; 3) echo "galera_03";; *) echo "galera_01";; esac); \
-	HOST=$$(case "$(NODE)" in 2) echo "galera02";; 3) echo "galera03";; *) echo "galera01";; esac); \
-	docker compose -f $(COMPOSE_GALERA) exec $$SERVICE tail -n 100 /var/lib/mysql/$$HOST.err
-
-follow-error-galera: ## Stream error logs for Galera (Usage: make follow-error-galera [NODE=1|2|3])
-	@SERVICE=$$(case "$(NODE)" in 2) echo "galera_02";; 3) echo "galera_03";; *) echo "galera_01";; esac); \
-	HOST=$$(case "$(NODE)" in 2) echo "galera02";; 3) echo "galera03";; *) echo "galera01";; esac); \
-	docker compose -f $(COMPOSE_GALERA) exec $$SERVICE tail -f /var/lib/mysql/$$HOST.err
-
-logs-slow-galera: ## Read last 100 lines of slow query logs for Galera (Usage: make logs-slow-galera [NODE=1|2|3])
-	@SERVICE=$$(case "$(NODE)" in 2) echo "galera_02";; 3) echo "galera_03";; *) echo "galera_01";; esac); \
-	HOST=$$(case "$(NODE)" in 2) echo "galera02";; 3) echo "galera03";; *) echo "galera01";; esac); \
-	docker compose -f $(COMPOSE_GALERA) exec $$SERVICE tail -n 100 /var/lib/mysql/$$HOST-slow.log
-
-follow-slow-galera: ## Stream slow query logs for Galera (Usage: make follow-slow-galera [NODE=1|2|3])
-	@SERVICE=$$(case "$(NODE)" in 2) echo "galera_02";; 3) echo "galera_03";; *) echo "galera_01";; esac); \
-	HOST=$$(case "$(NODE)" in 2) echo "galera02";; 3) echo "galera03";; *) echo "galera01";; esac); \
-	docker compose -f $(COMPOSE_GALERA) exec $$SERVICE tail -f /var/lib/mysql/$$HOST-slow.log
-
-logs-error-repli: ## Read last 100 lines of error logs for Replication (Usage: make logs-error-repli [NODE=1|2|3])
-	@SERVICE=$$(case "$(NODE)" in 2) echo "mariadb_02";; 3) echo "mariadb_03";; *) echo "mariadb_01";; esac); \
-	HOST=$$(case "$(NODE)" in 2) echo "frm02";; 3) echo "frm03";; *) echo "frm01";; esac); \
-	docker compose -f $(COMPOSE_REPLI) exec $$SERVICE tail -n 100 /var/lib/mysql/$$HOST.err
-
-follow-error-repli: ## Stream error logs for Replication (Usage: make follow-error-repli [NODE=1|2|3])
-	@SERVICE=$$(case "$(NODE)" in 2) echo "mariadb_02";; 3) echo "mariadb_03";; *) echo "mariadb_01";; esac); \
-	HOST=$$(case "$(NODE)" in 2) echo "frm02";; 3) echo "frm03";; *) echo "frm01";; esac); \
-	docker compose -f $(COMPOSE_REPLI) exec $$SERVICE tail -f /var/lib/mysql/$$HOST.err
-
-logs-slow-repli: ## Read last 100 lines of slow query logs for Replication (Usage: make logs-slow-repli [NODE=1|2|3])
-	@SERVICE=$$(case "$(NODE)" in 2) echo "mariadb_02";; 3) echo "mariadb_03";; *) echo "mariadb_01";; esac); \
-	HOST=$$(case "$(NODE)" in 2) echo "frm02";; 3) echo "frm03";; *) echo "frm01";; esac); \
-	docker compose -f $(COMPOSE_REPLI) exec $$SERVICE tail -n 100 /var/lib/mysql/$$HOST-slow.log
-
-follow-slow-repli: ## Stream slow query logs for Replication (Usage: make follow-slow-repli [NODE=1|2|3])
-	@SERVICE=$$(case "$(NODE)" in 2) echo "mariadb_02";; 3) echo "mariadb_03";; *) echo "mariadb_01";; esac); \
-	HOST=$$(case "$(NODE)" in 2) echo "frm02";; 3) echo "frm03";; *) echo "frm01";; esac); \
-	docker compose -f $(COMPOSE_REPLI) exec $$SERVICE tail -f /var/lib/mysql/$$HOST-slow.log
+define MARIA_LOG_EXEC
+	@if [ "$*" = "galera" ]; then \
+		SVC=$$(case "$(NODE)" in 2) echo galera_02;; 3) echo galera_03;; *) echo galera_01;; esac); \
+		HOST=$$(case "$(NODE)" in 2) echo galera02;; 3) echo galera03;; *) echo galera01;; esac); \
+	else \
+		SVC=$$(case "$(NODE)" in 2) echo mariadb_02;; 3) echo mariadb_03;; *) echo mariadb_01;; esac); \
+		HOST=$$(case "$(NODE)" in 2) echo frm02;; 3) echo frm03;; *) echo frm01;; esac); \
+	fi; \
+	docker compose -f docker-compose-$*.yml exec $$SVC tail $(1) /var/lib/mysql/$$HOST$(2)
+endef
+$(addprefix logs-error-,$(MARIA_TOPOS)): logs-error-%:
+	$(call MARIA_LOG_EXEC,-n 100,.err)
+$(addprefix follow-error-,$(MARIA_TOPOS)): follow-error-%:
+	$(call MARIA_LOG_EXEC,-f,.err)
+$(addprefix logs-slow-,$(MARIA_TOPOS)): logs-slow-%:
+	$(call MARIA_LOG_EXEC,-n 100,-slow.log)
+$(addprefix follow-slow-,$(MARIA_TOPOS)): follow-slow-%:
+	$(call MARIA_LOG_EXEC,-f,-slow.log)
 
 check-galera: ## Check Galera cluster status and key variables (Usage: make check-galera [NODE=1|2|3])
 	@NODE_PORT=$$(case "$(NODE)" in 2) echo "3512";; 3) echo "3513";; *) echo "3511";; esac); \
