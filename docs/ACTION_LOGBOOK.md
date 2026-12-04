@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-225 -- Lot 1 PR-11: Remove Migrated `tde_encryption_fr` and `innodb_cluster_fr` Flat Guides (`#822`)
+- **Timestamp / Issue / Branch**: `2026-12-04T15:53Z` | `#822` | `chore/issue-822-lot1-rm-batch-7`
+- **Request**: Remove batch 7 of retired flat `documentation/*.md` guides (`tde_encryption_fr.md`, `innodb_cluster_fr.md`) (`< 15K` chars).
+- **Changes**: Deleted `documentation/{tde_encryption_fr,innodb_cluster_fr}.md` via `git rm`; recorded `ACT-225`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-224 -- Lot 1 PR-10: Remove Migrated `tests` and `tde_encryption` Flat Guides (`#820`)
 - **Timestamp / Issue / Branch**: `2026-12-04T15:48Z` | `#820` | `chore/issue-820-lot1-rm-batch-6`
 - **Request**: Remove batch 6 of retired flat `documentation/*.md` guides (`tests.md`, `tde_encryption.md`) (`< 15K` chars).
