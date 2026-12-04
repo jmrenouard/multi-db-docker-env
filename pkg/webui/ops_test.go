@@ -412,6 +412,12 @@ func TestOpsClientAccessProxyAndPods(t *testing.T) {
 		if rec.Code != 200 || resp.Running || len(resp.Proxy) == 0 || resp.Proxy[0].HostPort != tc.wantPort {
 			t.Fatalf("env %s: want default port %d, got %+v", tc.env, tc.wantPort, resp)
 		}
+		if tc.env == "pgpool" {
+			if !strings.Contains(resp.Proxy[0].DockerExecCmd, " pgpool psql -h 127.0.0.1 -p 9999") ||
+				len(resp.Proxy) < 2 || !strings.Contains(resp.Proxy[1].DockerExecCmd, " pg_node1 psql -h haproxy_pgpool -p 5100") {
+				t.Fatalf("unexpected pgpool proxy DockerExecCmds: %+v", resp.Proxy)
+			}
+		}
 	}
 }
 

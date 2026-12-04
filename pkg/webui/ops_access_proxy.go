@@ -281,7 +281,11 @@ func opsBuildEnvAccess(env catalog.Environment, live []opsLiveCtr) OpsEnvAccess 
 				dex = fmt.Sprintf("docker exec -i %s wget -qO- http://127.0.0.1:%d%s", ctrName, px.intPort, px.statsURI)
 			}
 		} else {
-			cli, dsn, dex = opsClientStrings(env, hp, px.intPort, ctrName, execCtr, false, px.tls, ca)
+			targetExec := execCtr
+			if px.pType == "pgpool" {
+				targetExec = ctrName
+			}
+			cli, dsn, dex = opsClientStrings(env, hp, px.intPort, ctrName, targetExec, false, px.tls, ca)
 		}
 		proxies = append(proxies, OpsProxyEndpoint{px.name, px.pType, px.role, "127.0.0.1", hp, ctrName, px.intPort, running, px.tls, ca, cli, dsn, dex})
 	}
