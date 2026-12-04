@@ -462,6 +462,6 @@ $(addprefix check-,$(MARIA_TOPOS)): check-%: ## Check MariaDB cluster status and
 	if [ "$*" = "galera" ]; then \
 		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SELECT VARIABLE_NAME, VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME IN ('WSREP_CLUSTER_SIZE','WSREP_LOCAL_STATE_COMMENT','WSREP_CONNECTED','WSREP_READY'); SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'wsrep_slave_threads'; SHOW VARIABLES LIKE 'wsrep_provider_options';"; \
 	else \
-		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SHOW SLAVE STATUS\G SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'read_only';"; \
+		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SHOW SLAVE STATUS\G SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'read_only';" || exit 1; \
 		if [ "$$port" = "3411" ]; then echo ">> 🛡️ Master Status:"; MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root -e "SHOW MASTER STATUS\G" || exit 1; fi; \
 	fi
