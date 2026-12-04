@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-242 -- Lot 2 PR-26: Compact Patroni, PgPool-II, InnoDB & InnoDB97 HA Blocks (`#856`)
+- **Timestamp / Issue / Branch**: `2026-12-04T17:40Z` | `#856` | `refactor/issue-856-lot2-compact-makefile-2`
+- **Request**: Compact `patroni`, `pgpool`, `innodb`, and `innodb97` HA target blocks in `Makefile` via generic pattern rules delegating to `./mdb` (`< 15K` chars).
+- **Changes**: Replaced 4 repeated HA cluster blocks with `HA_TOPOS` static pattern rules delegating to `./mdb` (preserving literal `pgpool` `SHOW pool_nodes;`, all public targets, and literal `make`); recorded `ACT-242`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-241 -- Lot 2 PR-25c: Compact `pg18-*` & `yt-cluster` onto `PG_STACKS` in `Makefile` (`#854`)
 - **Timestamp / Issue / Branch**: `2026-12-04T17:35Z` | `#854` | `refactor/issue-854-lot2-compact-makefile-1c`
 - **Request**: Compact `pg18-streaming`, `pg18-logical`, `pg18-birep`, and `yt-cluster` in `Makefile` and unify `PG_V1_STACKS` into `PG_STACKS` pattern rules (`< 15K` chars).
