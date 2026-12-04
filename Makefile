@@ -266,186 +266,28 @@ client: ## Start interactive database client on active DB
 
 # --- Data Injection ---
 .PHONY: inject-data
-
-inject-data:
-	@# Ensure service and db are provided
-	@if [ -z "$(service)" ] || [ -z "$(db)" ]; then \
-		printf "\033[1;31m❌ Error: 'service' and 'db' parameters are required.\033[0m\n"; \
-		printf "Usage: make inject-data service=<service_name> db=<db_name>\n"; \
-		printf "Available db_names: employees, sakila\n"; \
-		exit 1; \
+inject-data: ## Inject sample database (Usage: make inject-data service=<svc> db=<employees|sakila>)
+	@[ -n "$(service)" ] && [ -n "$(db)" ] || { echo "❌ Error: 'service' and 'db' are required (make inject-data service=<svc> db=<employees|sakila>)." >&2; exit 1; }
+	@if $(MDB_CHECK); then ./mdb inject "$(db)" "$(service)"; else \
+		echo "Build bin/mdb or install Go to run ./mdb inject $(db) $(service)" >&2; exit 1; \
 	fi
-
-	@# Check if the service is running
-	@if [ -z "$$(docker compose ps --services --filter "status=running" | grep $(service))" ]; then \
-		printf "\033[1;31m❌ Error: Service '%s' is not running.\033[0m\n" "$(service)"; \
-		exit 1; \
-	fi
-	if [ ! -d "$(TEST_DB_DIR)" ]; then \
-		printf "Initializing '$(TEST_DB_DIR)' submodule...\n"; \
-		git submodule update --init --recursive; \
-	fi; \
-	DB_CONTAINER=$$(docker compose ps $(service) --format "{{.Names}}"); \
-	printf "⏳ Waiting for %s to be ready...\n" "$${DB_CONTAINER}"; \
-	case "$(service)" in \
-		postgres*) \
-			for i in $$(seq 1 60); do docker exec "$${DB_CONTAINER}" pg_isready -U postgres >/dev/null 2>&1 && break; [ $$i -eq 60 ] && { printf "\033[1;31m❌ Error: PostgreSQL reached timeout without becoming ready.\033[0m\n" && exit 1; }; sleep 2; done; \
-			;; \
-		*) \
-			for i in $$(seq 1 60); do docker exec -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" sh -c 'mysql -uroot -e "SELECT 1" 2>/dev/null | grep -q 1 || mariadb -uroot -e "SELECT 1" 2>/dev/null | grep -q 1' && break; [ $$i -eq 60 ] && { printf "\033[1;31m❌ Error: Database reached timeout without becoming ready. Check credentials or logs.\033[0m\n" && exit 1; }; sleep 2; done; \
-			;; \
-	esac; \
-	sleep 5; \
-	case "$(service)" in \
-		postgres*) \
-			printf "Skipping data injection for PostgreSQL (MySQL-only datasets).\n" \
-			;; \
-		*) \
-			MYSQL_CMD=$$(docker exec "$${DB_CONTAINER}" sh -c 'command -v mysql || command -v mariadb || ls /usr/bin/mysql /usr/bin/mariadb 2>/dev/null | head -n 1'); \
-			if [ -z "$${MYSQL_CMD}" ]; then \
-				printf "\033[1;31m❌ Error: Neither 'mysql' nor 'mariadb' found in container %s.\nLogs:\033[0m\n" "$${DB_CONTAINER}"; \
-				docker logs "$${DB_CONTAINER}" | tail -n 20; \
-				exit 1; \
-			fi; \
-			printf "Injecting data into %s using %s...\n" "$${DB_CONTAINER}" "$${MYSQL_CMD}"; \
-			if [ "$(db)" = "employees" ]; then \
-				if [ "$(service)" = "mysql97" ]; then \
-					printf "⚠️ Skipping 'employees' for mysql97 (Nested source regression). Injecting 'sakila' as primary test database instead...\n"; \
-					docker cp $(TEST_DB_DIR)/sakila "$${DB_CONTAINER}:/tmp/" && \
-					docker exec -i -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" sh -c "cd /tmp/sakila && $${MYSQL_CMD} -uroot < sakila-mv-schema.sql" && \
-					docker exec -i -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" sh -c "cd /tmp/sakila && $${MYSQL_CMD} -uroot < sakila-mv-data.sql" && \
-					printf "✅ 'sakila' database injected as primary dataset for mysql97.\n"; \
-				else \
-					docker cp $(TEST_DB_DIR)/employees "$${DB_CONTAINER}:/tmp/test_db" && \
-					docker exec -i -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" sh -c "cd /tmp/test_db && $${MYSQL_CMD} -uroot < employees.sql" && \
-					printf "✅ 'employees' database injected.\n"; \
-				fi; \
-			elif [ "$(db)" = "sakila" ]; then \
-				docker cp $(TEST_DB_DIR)/sakila "$${DB_CONTAINER}:/tmp/" && \
-				docker exec -i -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" sh -c "cd /tmp/sakila && $${MYSQL_CMD} -uroot < sakila-mv-schema.sql" && \
-				docker exec -i -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" sh -c "cd /tmp/sakila && $${MYSQL_CMD} -uroot < sakila-mv-data.sql" && \
-				printf "✅ 'sakila' database injected.\n"; \
-			fi \
-			;; \
-	esac
 
 # --- Full Test Suite ---
-.PHONY: test-all
-
-test-all:
-	@# List of all active supported database services to test
-	@SERVICES_TO_TEST="mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15"; \
-	for service in $${SERVICES_TO_TEST}; do \
-		printf "\n\033[1;34m--- Testing service: %s ---\033[0m\n" "$$service"; \
-		\
-		printf "🚀 Starting service %s...\n" "$$service" && \
-		make $$service && \
-		\
-		printf "⏳ Waiting for DB to be ready...\n"; \
-		DB_CONTAINER=$$(docker compose ps -a $$service --format "{{.Names}}" | head -n 1); \
-		case "$$service" in \
-			postgres*) \
-				for i in $$(seq 1 60); do docker exec "$${DB_CONTAINER}" pg_isready -U postgres >/dev/null 2>&1 && break; [ $$i -eq 60 ] && exit 1; sleep 2; done; \
-				;; \
-			*) \
-				for i in $$(seq 1 60); do docker exec -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" sh -c 'mysql -uroot -e "SELECT 1" 2>/dev/null | grep -q 1 || mariadb -uroot -e "SELECT 1" 2>/dev/null | grep -q 1' && break; [ $$i -eq 60 ] && exit 1; sleep 2; done; \
-				;; \
-		esac; \
-		sleep 5; \
-		case "$$service" in \
-			postgres*) \
-				printf "🧪 Running PostgreSQL feature tests...\n"; \
-				docker exec "$${DB_CONTAINER}" psql -U postgres -c "SELECT version();" || exit 1; \
-				;; \
-			*) \
-				MYSQL_CMD=$$(docker exec "$${DB_CONTAINER}" sh -c 'command -v mysql || command -v mariadb || ls /usr/bin/mysql /usr/bin/mariadb 2>/dev/null | head -n 1'); \
-				if [ -z "$${MYSQL_CMD}" ]; then \
-					printf "\033[1;31m❌ Error: Neither 'mysql' nor 'mariadb' found in container %s.\nLogs:\033[0m\n" "$$DB_CONTAINER"; \
-					docker logs "$$DB_CONTAINER" | tail -n 20; \
-					exit 1; \
-				fi; \
-				\
-				PRIMARY_DB="employees"; \
-				if [ "$$service" = "mysql97" ]; then PRIMARY_DB="sakila"; fi; \
-				\
-				printf "💉 Injecting 'employees' database...\n" && \
-				make inject-data service=$$service db=employees && \
-				\
-				printf "💉 Injecting 'sakila' database...\n" && \
-				make inject-data service=$$service db=sakila && \
-				\
-				printf "🧪 Running Python feature tests...\n"; \
-				python3 tests/test_lab.py || exit 1; \
-				\
-				printf "🔍 Verifying data injection...\n" && \
-				docker exec -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" "$${MYSQL_CMD}" -uroot -e "SHOW DATABASES;" | grep -q "$$PRIMARY_DB" && \
-				printf "✅ '%s' database found.\n" "$$PRIMARY_DB" && \
-				docker exec -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" "$${MYSQL_CMD}" -uroot -e "SHOW DATABASES;" | grep -q "sakila" && \
-				printf "✅ 'sakila' database found.\n"; \
-				;; \
-		esac; \
-		\
-		printf "🔍 Verifying Traefik proxy...\n" && \
-		case "$$service" in \
-			postgres*) \
-				docker exec -e PGPASSWORD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" psql -h traefik -U postgres -c "SELECT 1" | grep -q 1 && \
-				printf "✅ Connection via Traefik successful.\n" \
-				;; \
-			*) \
-				docker exec -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" "$${MYSQL_CMD}" -uroot -h traefik -e "SHOW DATABASES;" | grep -q "$$PRIMARY_DB" && \
-				printf "✅ Connection via Traefik successful.\n" \
-				;; \
-		esac; \
-		\
-		printf "🛑 Stopping service %s...\n" "$$service" && \
+.PHONY: test-all test-all-report test-failover test-backup-restore test-all-topologies test-all-environments
+test-all: ## Run E2E verification across all standalone database profiles
+	@for s in $(STANDALONE_PROFILES); do \
+		printf "\n--- Testing service: %s ---\n" "$$s"; make "$$s" || exit 1; \
+		if $(MDB_CHECK); then ./mdb test "$$s" || exit 1; fi; \
+		case "$$s" in postgres*) ;; *) make inject-data service="$$s" db=employees && make inject-data service="$$s" db=sakila && python3 tests/test_lab.py || exit 1 ;; esac; \
 		docker compose down -v; \
 	done
-	@printf "\n\033[1;32m✅ All services tested successfully!\033[0m\n"
+	@echo "✅ All services tested successfully!"
 
-.PHONY: test-all-report test-failover test-backup-restore test-all-topologies test-all-environments
-
-test-all-topologies: test-config test-all ## Run E2E verification tests across ALL standalone DBs and HA topologies (Galera, Replication, InnoDB, PgPool, Patroni, Mongo)
-	@echo "=========================================================="
-	@echo "🚀 Starting Full E2E Topology Test Suite"
-	@echo "=========================================================="
-	@echo ">> 🧪 1. Testing Galera Cluster..."
-	@$(MAKE) full-galera || exit 1
-	@$(MAKE) down-galera
-	@echo ">> 🧪 2. Testing Replication Cluster..."
-	@$(MAKE) full-repli || exit 1
-	@$(MAKE) down-repli
-	@echo ">> 🧪 3. Testing MySQL InnoDB Cluster..."
-	@$(MAKE) gen-ssl-innodb || exit 1
-	@$(MAKE) innodb-up || exit 1
-	@$(MAKE) test-innodb || exit 1
-	@$(MAKE) innodb-down
-	@echo ">> 🧪 4. Testing PostgreSQL PgPool-II Cluster..."
-	@$(MAKE) gen-ssl-pgpool || exit 1
-	@$(MAKE) pgpool-up || exit 1
-	@$(MAKE) test-pgpool || exit 1
-	@$(MAKE) pgpool-down
-	@echo ">> 🧪 5. Testing Patroni PostgreSQL Cluster..."
-	@$(MAKE) gen-ssl-patroni || exit 1
-	@$(MAKE) patroni-up || exit 1
-	@$(MAKE) test-patroni || exit 1
-	@$(MAKE) patroni-down
-	@echo ">> 🧪 6. Testing MongoDB ReplicaSet..."
-	@$(MAKE) gen-ssl-mongo || exit 1
-	@$(MAKE) mongo-up || exit 1
-	@$(MAKE) test-mongo || exit 1
-	@$(MAKE) mongo-down
-	@echo ">> 🧪 7. Testing MongoDB 8 ReplicaSet..."
-	@$(MAKE) mongo8-up || exit 1
-	@$(MAKE) test-mongo8 || exit 1
-	@$(MAKE) mongo8-down
-	@echo ">> 🧪 8. Testing Failover & Backup/Restore..."
-	@$(MAKE) test-failover || exit 1
-	@$(MAKE) test-backup-restore || exit 1
-	@echo ">> 📊 Aggregating all reports..."
-	@$(MAKE) test-all-report
-	@echo "=========================================================="
+test-all-topologies: test-config test-all ## Run E2E verification tests across ALL standalone DBs and HA topologies
+	@for t in full-galera:down-galera full-repli:down-repli; do make "$${t%%:*}" || exit 1; make "$${t#*:}"; done
+	@for t in $(HA_TOPOS) $(MONGO_TOPOS); do make "$$t-up" && make "test-$$t" || exit 1; make "$$t-down"; done
+	@make test-failover && make test-backup-restore && make test-all-report
 	@echo "🎉 FULL E2E TOPOLOGY TEST SUITE PASSED SUCCESSFULLY!"
-	@echo "=========================================================="
 
 test-all-environments: test-all-topologies ## Alias for test-all-topologies
 test-all-report: ## Aggregate all individual HTML test reports into a consolidated report
@@ -463,7 +305,7 @@ test-config: ## Validate the current orchestration configuration, directory stru
 	bash ./tests/test_config.sh
 	bash ./tests/test_security_ssl.sh
 	bash ./tests/test_profiles.sh
-	@if command -v go >/dev/null 2>&1; then $(MAKE) test-go; fi
+	@if command -v go >/dev/null 2>&1; then make test-go; fi
 	@if command -v python3 >/dev/null 2>&1; then python3 -m unittest discover -s tests -v; fi
 
 # --- Golang Tooling & Build Targets ---
