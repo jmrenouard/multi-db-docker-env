@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-229 -- Lot 1 PR-15: Remove Migrated `supported_products_fr.md` Flat Guide (`#830`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:11Z` | `#830` | `chore/issue-830-lot1-rm-supported-products-fr`
+- **Request**: Remove retired flat guide `documentation/supported_products_fr.md` (`< 15K` chars).
+- **Changes**: Deleted `documentation/supported_products_fr.md` via `git rm`; recorded `ACT-229`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-228 -- Lot 1 PR-14: Remove Migrated `supported_products.md` Flat Guide (`#828`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:06Z` | `#828` | `chore/issue-828-lot1-rm-supported-products`
 - **Request**: Remove retired flat guide `documentation/supported_products.md` (`< 15K` chars).
