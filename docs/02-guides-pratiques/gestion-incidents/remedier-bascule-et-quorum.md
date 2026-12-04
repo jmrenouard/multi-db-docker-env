@@ -20,7 +20,7 @@
 docker exec node1 patronictl -c /etc/patroni.yml list
 ```
 
-3. Si le quorum Galera disparaît, vérifiez le numéro de séquence sur chaque nœud puis réamorcez le nœud choisi.
+3. Si le quorum Galera disparaît après un arrêt complet, relevez le plus haut `seqno` dans `grastate.dat`. Amorcez ensuite ce nœud.
 
 ```bash
 make emergency-galera NODE=1
@@ -35,4 +35,4 @@ Exécutez `bash ./tests/test_failover.sh patroni` et `./mdb status patroni`. Vé
 
 ## Retour arrière
 
-Exécutez `./mdb down patroni` puis `./mdb up patroni`. Consultez [la documentation Patroni](../../../documentation/postgresql_support_fr.md).
+Exécutez `./mdb down patroni` puis `./mdb up patroni`. Consultez [l'architecture des clusters](../../04-explications/architecture-clusters-et-routage.md).

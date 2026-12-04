@@ -5,13 +5,12 @@ laboratoire `multi-db-docker-env`.
 
 ## Notes d'architecture
 
+- [Architecture des clusters, routage et internes](architecture-clusters-et-routage.md) — Topologies Galera, GTID, Patroni, PgPool-II, InnoDB GR, MongoDB, PFS et sondes L7.
 - [Architecture de la console Web et des sondes GR](architecture-webui-et-healthchecks-gr.md) — Serveur Go `html/template`, JS natif, sondes HAProxy L7 Group Replication et pont `socat` WSL2.
 - [Pipeline de release et publication Docker Hub (GitHub Actions)](pipeline-release-github-actions.md) — Workflows `release.yml`, `docker_publish.yml`, `docs-publish.yml`, `release_notes.py` et matrice des secrets.
 
-## Guides d'architecture français
+## Références associées
 
-- [Support PostgreSQL et Patroni](../../documentation/postgresql_support_fr.md) — Comparaison autonome, Patroni HA et PgPool-II.
-- [Réplication PostgreSQL multimaître](../../documentation/pg_multimaster_fr.md) — Topologies BDR/logique, Bucardo et Citus.
-- [Cluster InnoDB MySQL 8.4 et 9.7](../../documentation/innodb_cluster_fr.md) — Group Replication, sondes HAProxy L7 et console Web `./mdb ui`.
-- [Replica Set MongoDB](../../documentation/mongo_replicaset_fr.md) — Quorum à trois nœuds et bascule primaire.
-- [Limites du chiffrement TDE](../../documentation/tde_encryption_fr.md) — Portée des tests PKI et chiffrement en laboratoire.
+- [Produits supportés et EOL](../03-reference-fr/produits-supportes-et-eol.md) — Moteurs actifs, dates EOL, 31 images E2E.
+- [Référence PostgreSQL multi-maître](../03-reference-fr/pg-multimaster-et-benchmarks.md) — 13 piles PG, benchmarks `PG_SCALE=2`, `T11`–`T18`, `SQLSTATE`.
+- [Référence TDE et chiffrement](../03-reference-fr/tde-et-chiffrement.md) — Portée des tests PKI et chiffrement au repos.

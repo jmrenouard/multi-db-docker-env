@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-211 -- Lot 1 PR-3e: Add FR Architecture Explanation & Update FR How-To Guides (`#794`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:22Z` | `#794` | `docs/issue-794-lot1-migrate-fr-3e`
+- **Request**: Migrate FR cluster architecture explanations and exclusive operational steps into `docs/04-explications/` and `docs/02-guides-pratiques/` (`< 15K` chars).
+- **Changes**: Created `docs/04-explications/architecture-clusters-et-routage.md`; updated `docs/04-explications/index.md`, `docs/index_fr.md`, `mkdocs.fr.yml`, `docs/02-guides-pratiques/{deploiement/deployer-standalone-et-clusters.md,gestion-incidents/remedier-bascule-et-quorum.md,securite/configurer-tls-pki-et-limites-tde.md}`, and `docs/ACTION_LOGBOOK.md`.
+- **Result**: `stf_check.py --mode procedural` (`0` errors), `unittest` (`129` OK, `6` skipped), and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-210 -- Lot 1 PR-3d: Migrate PG Multi-Master, Benchmarks & SQLSTATE FR Reference (`#792`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:19Z` | `#792` | `docs/issue-792-lot1-migrate-fr-3d`
 - **Request**: Migrate FR PG multi-master, benchmark, `T11`–`T18`, `v2.6.0` tuning, and `SQLSTATE` details into `docs/03-reference-fr/` (`< 15K` chars).
