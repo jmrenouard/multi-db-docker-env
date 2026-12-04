@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-253 -- Fix PR-B1a: Make `setup_repli.sh` Idempotent & In-Container (`#878`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:35Z` | `#878` | `fix/issue-878-repli-idempotent-bucardo-build`
+- **Request**: Fix Sourcery Critical `#861` (`setup_repli.sh` idempotency + no host `mariadb` binaries; `bucardo --build` split cleanly to `PR-B1b` for `< 15K` diff).
+- **Changes**: Refactored `scripts/setup_repli.sh` to use `docker compose exec -T` and skip re-sync when `Slave_IO_Running=Yes` & `Slave_SQL_Running=Yes` (unless `--force`), added `test_setup_repli_is_idempotent_and_uses_container_exec`, and recorded `RCA-156` & `ACT-253`.
+- **Result**: `wsl bash ./tests/test_config.sh`, `go test -count=1 ./...` (`199` passed), and `unittest` (`132` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-252 -- Fix CI `test_config.sh` False Failure on `Makefile` Pattern Stem `$*` (`#876`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:25Z` | `#876` | `fix/issue-876-test-config-pattern-stem`
 - **Request**: Fix CI `CI/CD Pipeline` `test-config` failure (run `47396247119`) caused by `tests/test_config.sh:122-136` checking `scripts/gen_ssl_$*.sh` as a literal file, and record `RCA-155`.
