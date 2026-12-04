@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-206 -- Lot 1 PR-2e: Migrate PG T11–T18, v2.6.0 Tunings & SQLSTATE Limits (`#784`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:00Z` | `#784` | `docs/issue-784-lot1-migrate-en-2e`
+- **Request**: Complete EN migration from `documentation/pg_multimaster.md` into `docs/03-reference/` (`< 15K` chars).
+- **Changes**: Added `T11`–`T18` matrix and `v2.6.0` durable Compose tunings (`shared_buffers=512MB`, `wal_compression=lz4`, 15 GiB RAM caps, `fillfactor=90`, `sb_wrap.lua`, Citus 1-shard, `cockroach-rc` `bench` role, `YT_MAX_PREPARED=300`) to `pg-multimaster-and-benchmarks-reference.md`; added 10-code `SQLSTATE` table to `error-and-alert-matrix.md`; updated `docs/ACTION_LOGBOOK.md`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-205 -- Lot 1 PR-2d: Migrate PG Multi-Master Stacks & Benchmarks EN Reference (`#782`)
 - **Timestamp / Issue / Branch**: `2026-12-04T13:54Z` | `#782` | `docs/issue-782-lot1-migrate-en-2d`
 - **Request**: Migrate exclusive EN details from `documentation/pg_multimaster.md` into `docs/03-reference/` (`< 15K` chars).

@@ -17,4 +17,19 @@ Observed failures and runbooks.
 | `HTTP 409` on `POST /api/admin/gr/action` (`stop_gr`) | `innodb`, `innodb97` | Quorum guard (`<= 2` online members). Resend with `force=true` only if intended. | [Web UI Admin](../../02-how-to-guides/operations/administer-clusters-with-webui.md) |
 | HAProxy backend `DOWN` (`L7STS` HTTP `503`) | `innodb`, `innodb97` | Node is `OFFLINE`, `RECOVERING`, `ERROR`, or `super_read_only=1` (`gr_healthcheck_* :9200`). | [Web UI Admin](../../02-how-to-guides/operations/administer-clusters-with-webui.md) |
 
-See [PG Multi-Master](../../../documentation/pg_multimaster.md) for `SQLSTATE` data.
+## PostgreSQL `SQLSTATE` Empirical Limits
+
+| `SQLSTATE` | Stacks | Empirical Cause & Mitigation |
+|---|---|---|
+| `55000` | `pg-birep`, `yt-cluster-async` | Keyless `UPDATE`/`DELETE` (`pgbench_history`) or stale `recon` lock (`sbtest1..4`). Add PK or isolate prep. |
+| `23505` | `pg-birep`, `pgedge`, `bucardo`, `yb`, `crdb` | Uncoordinated `SERIAL` or `UNIQUE` collision (`T18` `1\|false` seq). Use `uuidv7()`, stepped seqs, or `snowflake`. |
+| `23503` | `bucardo` | Cross-node async FK race (`T13` `0/10` at `p50=548.74ms`). Use sync/Raft stacks or parent-before-child ordering. |
+| `0A000` | `citus`, `yugabyte`, `yt-cluster` | Unsupported `ADD PK`/`SERIAL`/`UNIQUE`/`vector` (`citus`), `LISTEN`/`NOTIFY` (`yb`), multi-DB leaf or write `SAVEPOINT` (`yt`). |
+| `XCEXF` | `cockroach` | `CREATE TEMP TABLE` blocked without `experimental_enable_temp_tables='on'`. |
+| `42601` | `cockroach`, `pg18-*` | `LISTEN` unsupported (`crdb`), or `FOR ALL SEQUENCES` / `REFRESH SEQUENCES` invalid before PG 19. |
+| `40001` | `cockroach`, `yt-cluster` | `WriteTooOldError` or `UNIQUE` serialization conflict. Retry in client (`--max-tries=200` / `/tmp/sb_wrap.lua`). |
+| `42501` | `pgedge`, `cockroach` | Missing `output_plugin_libraries=pgoutput,spock_output` (`pgedge`), or `root` session isolation restriction (`cockroach-rc` uses `bench` role). |
+| `54000` | `pgedge` | `SQL_ASCII` locale rejecting `chr()` in `T14`. Use escaped UTF-8 or UTF-8 template. |
+| `57P03` | `yt-cluster` | `2/3` node loss (`YT-E1852`) halts writes until quorum returns. |
+
+See [PG Multi-Master and Benchmarks Reference](../architecture-specs/pg-multimaster-and-benchmarks-reference.md) for benchmark and `T11`–`T18` matrices.

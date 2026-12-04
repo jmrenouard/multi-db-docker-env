@@ -53,3 +53,23 @@ Suites (`multi-db-pgbench-sysbench:latest`, `200,000` `pgbench_accounts` rows): 
 
 - `yt-cluster` sync also measured `B1=36.14`, `B2=10.69`, `D=67.76` (`0` drift), `F_wan` `4.81/2.25/1.41`, `G_conc` `28.07..4.60`; async measured `B1=88.19`, `B2=55.03`, `D=163.01` (`0` drift), `F_wan` `8.47/4.78/2.90`, `G_conc` `53.94..91.68..44.20`.
 - **YT Licensing & Jepsen**: MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) single-DB leaf + PolyForm Noncommercial `1.0.0` / Commercial `ytserv`/`ytctl`; [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `49/49` retested).
+
+## Extended Matrix (`T11`–`T18`, `make test-pg-extended`)
+
+| Probe | Findings Across Topologies |
+|---|---|
+| `T11` Bulk `10k` catch-up | `pgedge` `67,406`, `pg-birep` `65,881`, `pg17-logical` `52,816`, `cockroach` `22,079` rows/s (`105`–`417ms` catch-up). |
+| `T12` `UPDATE` vs `DELETE` race | `pg17-logical` diverged (`pub=upd_n1`, `sub=DELETED`); async meshes let `DELETE` win; sync standby `25006`; Raft serialized. |
+| `T13` Cross-node FK race | `bucardo` failed `0/10` (`23503x10`, `p50=548.74ms`); logical/mesh/Raft passed `10/10`. |
+| `T14` Rich-data MD5 (`64 KiB`) | `pgedge` UBI defaulted to `SQL_ASCII` (`54000` on `chr()`); escaped UTF-8 converged `3/3` (`md5=00493e3a`). |
+| `T15` Visibility lag (`n=30`) | `pgedge` `1.16/1.63ms`, `pg-birep` `1.47/2.28ms`, `pg17-logical` `1.68/2.14ms`, `yb` `2.01/2.83ms`, `crdb` `4.09/4.98ms`, `bucardo` `548.74/1275.25ms`. |
+| `T16` `SIGKILL` crash RPO | `RPO=0` across `9/10` + `yt-cluster` (`20/20`, `.s.YT.5432.pid`); `bucardo` metadata `SIGKILL` dropped 1 write (`20/21`); `citus` worker2 `08006`. |
+| `T17` Long open TX | Zero dirty reads (`cockroach` `serializable_intent_wait=2.1s`). |
+| `T18` Sequence sync (`50` inserts) | Physical streaming (`66\|true`) and Raft passed; logical/birep/pgedge/bucardo/PG 18.6 left peer sequences at `1\|false` (`23505`). |
+
+## Durable Production-Tuned Harness (`v2.6.0`, `make bench-pg-optimized`)
+
+Generates `reports/benchmark_optimized.csv` (`318` rows at `PG_SCALE=20`) with `fsync=on`, `full_page_writes=on`, `shared_buffers=512MB`, `effective_cache_size=2GB`, `work_mem=16MB`, `maintenance_work_mem=128MB`, `max_connections=200`, `wal_compression=lz4`, `checkpoint_completion_target=0.9`, `random_page_cost=1.1`, `effective_io_concurrency=16`, `jit=off`, `logical_decoding_work_mem=256MB`, `max_parallel_apply_workers_per_subscription=4` (plus `io_method=worker`, `io_workers=4` on PG 18 / `yt-cluster`, `-18.5%` cold scan latency).
+
+- **15 GiB RAM Caps & LBs**: `citus` `2048m` x3, `yugabyte`/`cockroach` `3072m` x3 (1 stack at a time); `haproxy_yugabyte` (`15470`/`15479`), `haproxy_cockroach` (`15480`/`15489`).
+- **Harness Tunings (`bench_pg_optimized_lib.py`)**: `WITH (fillfactor=90)`, `WARMUP_S=5`, `pgbench -M prepared --max-tries=200`, `sysbench` `4x25000` `/tmp/sb_wrap.lua` retrying `55409`/`40001`/`40P01`, Citus `shard_count=32` 1-shard co-location (`colocate_with=>'pgbench_accounts'`), YB `yb_enable_read_committed_isolation=true` + `CACHE 1000` + `50k` batches, `cockroach-rc` `bench` role (`sql.txn.read_committed_isolation.enabled = true`, `--cache=1GiB --max-sql-memory=1GiB`), `yt-cluster` `YT_MAX_PREPARED=300` without overriding `shared_preload_libraries` + `uuidv7()`.
