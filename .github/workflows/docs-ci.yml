@@ -3,10 +3,10 @@ name: Documentation CI
 on:
   push:
     branches: ["main"]
-    paths: ["docs/**", "documentation/**", "mkdocs.yml", "README.md", "README_fr.md", "Changelog", "requirements-docs.txt", ".vale.ini", ".markdownlint.json", "scripts/mkdocs_hooks.py", "scripts/build_versioned_docs.py", ".github/workflows/docs-ci.yml", "tests/test_diataxis_documentation.py", "tests/test_mkdocs_publishing.py", "tests/test_docs_hygiene.py"]
+    paths: ["docs/**", "documentation/**", "mkdocs.yml", "mkdocs.fr.yml", "README.md", "README_fr.md", "Changelog", "requirements-docs.txt", ".vale.ini", ".markdownlint.json", "scripts/mkdocs_hooks.py", "scripts/build_versioned_docs.py", ".github/workflows/docs-ci.yml", "tests/test_diataxis_documentation.py", "tests/test_mkdocs_publishing.py", "tests/test_docs_hygiene.py"]
   pull_request:
     branches: ["main"]
-    paths: ["docs/**", "documentation/**", "mkdocs.yml", "README.md", "README_fr.md", "Changelog", "requirements-docs.txt", ".vale.ini", ".markdownlint.json", "scripts/mkdocs_hooks.py", "scripts/build_versioned_docs.py", ".github/workflows/docs-ci.yml", "tests/test_diataxis_documentation.py", "tests/test_mkdocs_publishing.py", "tests/test_docs_hygiene.py"]
+    paths: ["docs/**", "documentation/**", "mkdocs.yml", "mkdocs.fr.yml", "README.md", "README_fr.md", "Changelog", "requirements-docs.txt", ".vale.ini", ".markdownlint.json", "scripts/mkdocs_hooks.py", "scripts/build_versioned_docs.py", ".github/workflows/docs-ci.yml", "tests/test_diataxis_documentation.py", "tests/test_mkdocs_publishing.py", "tests/test_docs_hygiene.py"]
   workflow_dispatch:
 
 permissions:

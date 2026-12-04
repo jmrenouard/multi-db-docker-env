@@ -120,7 +120,7 @@ Run `make <database_version>` to start a database instance. The Makefile stops a
 | `make postgres15` | 🐘   | Starts PostgreSQL 15   |
 
 > [!NOTE]
-> **End-of-Life (EOL) Decommissioning**: MySQL 5.7, MySQL 8.0, MySQL 9.6, MariaDB 10.6, Percona Server 8.0, Traefik v2.11, and HAProxy 2.9 have reached official community EOL and have been decommissioned. See the full [Supported Products & Decommissioned EOL Matrix](documentation/supported_products.md#-decommissioned-versions-end-of-life) for official EOL dates and recommended replacements.
+> **End-of-Life (EOL) Decommissioning**: MySQL 5.7, MySQL 8.0, MySQL 9.6, MariaDB 10.6, Percona Server 8.0, Traefik v2.11, and HAProxy 2.9 have reached official community EOL and have been decommissioned. See the full [Supported Products & Decommissioned EOL Matrix](docs/03-reference/architecture-specs/supported-products-and-eol-matrix.md#decommissioned-versions-end-of-life) for official EOL dates and recommended replacements.
 
 ## 🏗️ Technical Environment
 
@@ -209,7 +209,7 @@ MongoDB architecture with ReplicaSet and HAProxy routing.
 
 **PostgreSQL Replication, Multi-Master & Distributed SQL (13 Compose Stacks, `v2.1.0`–`v2.6.4`)**
 
-All 13 PostgreSQL Compose topologies (`pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`) expose `./mdb up|setup|test|down <stack>`, `make up-<stack>|setup-<stack>|test-<stack>|down-<stack>`, `<stack>-{up,down,status,logs,ps,test}`, `make lint`, `make test`, `make test-pg-extended` (T11–T18), `make bench-pg-v2`, `make bench-pg18`, and `make bench-yt-cluster`. For `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt), [Overview](https://dbinvent.com/30p), [`agent.md`](https://dbinvent.com/agent.md)), note the MIT ([`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) single-DB leaf) vs PolyForm Noncommercial 1.0.0 / Commercial (`ytserv` + `ytctl`) license split and the [Jepsen report](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `51` initial -> `49/49` retested). See [pg_multimaster.md](documentation/pg_multimaster.md).
+All 13 PostgreSQL Compose topologies (`pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`) expose `./mdb up|setup|test|down <stack>`, `make up-<stack>|setup-<stack>|test-<stack>|down-<stack>`, `<stack>-{up,down,status,logs,ps,test}`, `make lint`, `make test`, `make test-pg-extended` (T11–T18), `make bench-pg-v2`, `make bench-pg18`, and `make bench-yt-cluster`. For `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt), [Overview](https://dbinvent.com/30p), [`agent.md`](https://dbinvent.com/agent.md)), note the MIT ([`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) single-DB leaf) vs PolyForm Noncommercial 1.0.0 / Commercial (`ytserv` + `ytctl`) license split and the [Jepsen report](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `51` initial -> `49/49` retested). See [PostgreSQL Multi-Master & Benchmarks Reference](docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md).
 
 **Example: Switching Databases**
 
@@ -267,11 +267,10 @@ graph TD
 ├── 🚀 cmd/mdb/             # Native Go CLI source (`main.go`, `commands_*.go`)
 ├── 📦 pkg/                 # Pure-Go orchestration modules (`catalog`, `interactive`, `docker`, `topology`, `bench`, `pki`, `dbclient`, `report`)
 ├── 📜 go.mod               # Go module definition (zero external dependencies)
-├── 🏛️ docs/                # Project governance registers (`ACTION_LOGBOOK`, `RCA_REGISTER`)
+├── 🏛️ docs/                # Diataxis documentation portal + governance registers
 ├── 🛠️ Makefile             # Thin compatibility wrapper delegating to `./mdb` (plus CI/test targets)
-├── 📂 documentation/      # Detailed guides for clusters and scripts
 ├── 📂 reports/            # Performance and test reports
-├── 📚 documentation/INDEX.md # Documentation Index
+├── 📚 docs/index.md       # Documentation Portal (redirect in documentation/INDEX.md)
 ├── 📖 README.md           # This file (English documentation)
 └── 📖 README_fr.md        # French version of this file
 ```
@@ -287,20 +286,17 @@ Read the published documentation at [multi-db-docker-env.lightpath.fr](https://m
 
 For detailed information on specific components, please refer to the following guides:
 
-* **[Documentation Index](documentation/INDEX.md)**: Main entry point for all documentation.
-* **[Architecture](documentation/architecture.md)**: Network layout and topology.
-* **[Makefile Reference](documentation/makefile.md)**: Comprehensive list of all available commands.
-* **[Utility Scripts](documentation/scripts.md)**: Backup, restore, and setup script details.
-* **[PostgreSQL Support](documentation/postgresql_support.md)**: Standalone, Patroni HA, and PgPool-II clusters.
-* **[PostgreSQL Multi-Master & Distributed SQL](documentation/pg_multimaster.md)**: `pg-streaming`, `pg-logical`, `pg-birep`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, T11–T18 matrix, and V2 benchmarks.
-* **[Patroni Cluster](documentation/patroni_cluster.md)**: PostgreSQL 17 HA with ETCD and automatic failover.
-* **[PgPool-II Cluster](documentation/pgpool_cluster.md)**: Connection pooling + load balancing.
-* **[InnoDB Cluster](documentation/innodb_cluster.md)**: MySQL 8.4 LTS Group Replication + HAProxy.
-* **[MongoDB ReplicaSet](documentation/mongo_replicaset.md)**: MongoDB 7.0 & 8.0 ReplicaSet + HAProxy + TLS.
-* **[Test Scenarios](documentation/tests.md)**: Specific test cases and reporting instructions.
-* **[Galera Bootstrap](documentation/galera_bootstrap.md)**: Detailed steps for Galera clustering.
-* **[Replication Setup](documentation/replication_setup.md)**: Master/Slave configuration guide.
-* **[TDE & Data-at-Rest Guide](documentation/tde_encryption.md)**: Storage encryption layers and KMS matrix across all five engine families.
+* **[Documentation Portal](docs/index.md)**: Main entry point for all Diataxis quadrants (legacy redirect: [INDEX.md](documentation/INDEX.md)).
+* **[Global Topology & Routing](docs/04-explanation/architecture-overview/global-topology-and-routing.md)**: Network layout, Traefik/HAProxy routing, and cluster topology.
+* **[MDB CLI & Makefile Reference](docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md)**: Unified `./mdb` commands and `Makefile` wrapper targets.
+* **[Utility Scripts Reference](docs/03-reference/cli-and-scripts/utility-scripts-reference.md)**: Backup, restore, and PKI helper script details.
+* **[Deploy Standalone & Clusters](docs/02-how-to-guides/deployment/deploy-standalone-and-clusters.md)**: Standalone engines, Patroni HA, PgPool-II, InnoDB Cluster, and MongoDB ReplicaSet procedures.
+* **[PostgreSQL Multi-Master & Benchmarks](docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md)**: 13 PostgreSQL stacks, `T11`–`T18` matrix, and `PG_SCALE=2` benchmarks.
+* **[Quorum, Replication & TLS Deep Dive](docs/04-explanation/deep-dives/quorum-replication-and-tls.md)**: Consensus trade-offs, Galera/Patroni failover, and replication internals.
+* **[Test Suites Reference](docs/03-reference/cli-and-scripts/test-suites-reference.md)**: Automated test tiers, functional checks, and report generation.
+* **[Failover & Quorum Remediation](docs/02-how-to-guides/incident-response/remediate-cluster-failover-and-quorum.md)**: Galera bootstrap recovery, Patroni switchover, and replication repair.
+* **[TLS, PKI & TDE Boundaries](docs/02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md)**: Unified X.509 PKI setup and encryption boundaries.
+* **[TDE & Encryption Reference](docs/03-reference/configuration/tde-and-encryption-reference.md)**: Storage encryption layers and KMS matrix across all five engine families.
 * **[Action Logbook](docs/ACTION_LOGBOOK.md)**: Living register of ongoing actions, completed requests, and phase milestones.
 * **[RCA Register](docs/RCA_REGISTER.md)**: Transparent engineering register of RCAs, dead-ends, approximations, and future roadmap.
 

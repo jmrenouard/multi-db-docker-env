@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-214 -- Lot 1 PR-4c: Update `README.md` & Docs Workflows to `docs/` Portal (`#800`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:50Z` | `#800` | `docs/issue-800-lot1-readmes-workflows-4c`
+- **Request**: Update `README.md` and `.github/workflows/docs-{ci,publish}.yml` for the consolidated `docs/` portal (`< 15K` chars; `README_fr.md`, `adr-002`, and remaining `docs/` links split to `PR-4d`/`PR-4e`).
+- **Changes**: Replaced legacy `documentation/*.md` links in `README.md` with Diátaxis `docs/` targets (keeping SVG logos and `INDEX.md` note); added `mkdocs.fr.yml` to `push.paths` & `pull_request.paths` in `docs-ci.yml` and `docs-publish.yml`; logged `ACT-214`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-213 -- Lot 1 PR-4b: `documentation/INDEX*.md` Redirects (`#798`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:43Z` | `#798` | `docs/issue-798-lot1-index-redirects-4b`
 - **Request**: Replace `documentation/INDEX*.md` with redirect stubs to `../docs/index*.md` and portal URLs (`< 15K` chars).
