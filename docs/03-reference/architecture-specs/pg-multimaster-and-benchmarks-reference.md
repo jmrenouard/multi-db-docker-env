@@ -22,7 +22,7 @@ All 13 PostgreSQL replication, multi-master, and distributed SQL stacks ([Cluste
 
 ## `PG_SCALE=2` Empirical Benchmarks (`V1`, `V2`, `PG18`, `YT`)
 
-Suites (`multi-db-pgbench-sysbench:latest`, `200,000` `pgbench_accounts` rows): `A` single RW (`8c`, `20s`), `B1` disjoint RW (`2x4c`), `B2` overlap RW (`2x4c`), `C` RO (`16c`), `D` hot-row (`50` rows, `8c`), `E` sysbench RW (`4x10k`), `F` WAN `25ms` (`~50ms` RTT).
+Suites (`multi-db-pgbench-sysbench:latest`, `200,000` `pgbench_accounts` rows): `A` single RW (`8c`, `20s`), `B1` disjoint RW (`2x4c`), `B2` overlap RW (`2x4c`), `C` RO (`16c`). Suites also cover `D` hot-row (`50` rows, `8c`), `E` sysbench RW (`4x10k`), and `F` WAN `25ms` (`~50ms` RTT).
 
 | Topology | `A` RW (TPS / ms) | `B1` Disjoint | `B2` Overlap (TPS / drift) | `C` RO `16c` | `D` Hot (TPS / drift) | `E` Sysbench | `F` WAN `25ms` |
 |---|---|---|---|---|---|---|---|
@@ -51,8 +51,8 @@ Suites (`multi-db-pgbench-sysbench:latest`, `200,000` `pgbench_accounts` rows): 
 | `yt-cluster` (`cc=half`) | `20.63` | `48,787.74` | `28.48` | `2,122.68` | `26.43` | `165,472.75` | `110.53` | `2.25` | `86` |
 | `yt-cluster-async` (`cc=nodes>=0`) | `41.45` | `40,774.49` | `124.05` | `2,083.85` | `133.55` | `177,442.88` | `224.93` | `4.78` | — |
 
-- `yt-cluster` sync also measured `B1=36.14`, `B2=10.69`, `D=67.76` (`0` drift), `F_wan` `4.81/2.25/1.41`, `G_conc` `28.07..4.60`; async measured `B1=88.19`, `B2=55.03`, `D=163.01` (`0` drift), `F_wan` `8.47/4.78/2.90`, `G_conc` `53.94..91.68..44.20`.
-- **YT Licensing & Jepsen**: MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) single-DB leaf + PolyForm Noncommercial `1.0.0` / Commercial `ytserv`/`ytctl`; [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `49/49` retested).
+- `yt-cluster` sync also measured `B1=36.14`, `B2=10.69`, `D=67.76` (`0` drift), `F_wan` `4.81/2.25/1.41`, `G_conc` `28.07..4.60`. Async measured `B1=88.19`, `B2=55.03`, `D=163.01` (`0` drift), `F_wan` `8.47/4.78/2.90`, `G_conc` `53.94..91.68..44.20`.
+- **YT Licensing & Jepsen**: MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) single-DB leaf + PolyForm Noncommercial `1.0.0` / Commercial `ytserv`/`ytctl`. [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `49/49` retested).
 
 ## Extended Matrix (`T11`–`T18`, `make test-pg-extended`)
 
@@ -71,5 +71,5 @@ Suites (`multi-db-pgbench-sysbench:latest`, `200,000` `pgbench_accounts` rows): 
 
 Generates `reports/benchmark_optimized.csv` (`318` rows at `PG_SCALE=20`) with `fsync=on`, `full_page_writes=on`, `shared_buffers=512MB`, `effective_cache_size=2GB`, `work_mem=16MB`, `maintenance_work_mem=128MB`, `max_connections=200`, `wal_compression=lz4`, `checkpoint_completion_target=0.9`, `random_page_cost=1.1`, `effective_io_concurrency=16`, `jit=off`, `logical_decoding_work_mem=256MB`, `max_parallel_apply_workers_per_subscription=4` (plus `io_method=worker`, `io_workers=4` on PG 18 / `yt-cluster`, `-18.5%` cold scan latency).
 
-- **15 GiB RAM Caps & LBs**: `citus` `2048m` x3, `yugabyte`/`cockroach` `3072m` x3 (1 stack at a time); `haproxy_yugabyte` (`15470`/`15479`), `haproxy_cockroach` (`15480`/`15489`).
-- **Harness Tunings (`bench_pg_optimized_lib.py`)**: `WITH (fillfactor=90)`, `WARMUP_S=5`, `pgbench -M prepared --max-tries=200`, `sysbench` `4x25000` `/tmp/sb_wrap.lua` retrying `55409`/`40001`/`40P01`, Citus `shard_count=32` 1-shard co-location (`colocate_with=>'pgbench_accounts'`), YB `yb_enable_read_committed_isolation=true` + `CACHE 1000` + `50k` batches, `cockroach-rc` `bench` role (`sql.txn.read_committed_isolation.enabled = true`, `--cache=1GiB --max-sql-memory=1GiB`), `yt-cluster` `YT_MAX_PREPARED=300` without overriding `shared_preload_libraries` + `uuidv7()`.
+- **15 GiB RAM Caps & LBs**: `citus` `2048m` x3, `yugabyte`/`cockroach` `3072m` x3 (1 stack at a time), `haproxy_yugabyte` (`15470`/`15479`), `haproxy_cockroach` (`15480`/`15489`).
+- **Harness Tunings (`bench_pg_optimized_lib.py`)**: `WITH (fillfactor=90)`, `WARMUP_S=5`, `pgbench -M prepared --max-tries=200`, `sysbench` `4x25000` `/tmp/sb_wrap.lua` retrying `55409`/`40001`/`40P01`. Citus uses `shard_count=32` 1-shard co-location (`colocate_with=>'pgbench_accounts'`), and YB enables read-committed isolation + `CACHE 1000` + `50k` batches. `cockroach-rc` uses `bench` role (`sql.txn.read_committed_isolation.enabled = true`, `--cache=1GiB --max-sql-memory=1GiB`), and `yt-cluster` sets `YT_MAX_PREPARED=300` without overriding `shared_preload_libraries` + `uuidv7()`.
