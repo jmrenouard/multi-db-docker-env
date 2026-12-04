@@ -217,20 +217,18 @@ $(addprefix setup-,$(PG_STACKS)): setup-%:
 		esac; \
 	fi
 
-PG_V1_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte
-
-$(addsuffix -up,$(PG_V1_STACKS)): %-up:
+$(addsuffix -up,$(PG_STACKS)): %-up:
 	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "pg17-baseline" ]; then docker compose -f docker-compose-$*.yml up -d; elif [ "$*" = "bucardo" ]; then docker compose -f docker-compose-$*.yml up -d --build && make setup-$*; else docker compose -f docker-compose-$*.yml up -d && make setup-$*; fi
 
-$(addsuffix -down,$(PG_V1_STACKS)): %-down: down-% ;
+$(addsuffix -down,$(PG_STACKS)): %-down: down-% ;
 
-$(addsuffix -logs,$(PG_V1_STACKS)): %-logs:
+$(addsuffix -logs,$(PG_STACKS)): %-logs:
 	docker compose -f docker-compose-$*.yml logs -f
 
-$(addsuffix -ps,$(PG_V1_STACKS)): %-ps:
+$(addsuffix -ps,$(PG_STACKS)): %-ps:
 	docker compose -f docker-compose-$*.yml ps
 
-$(addprefix test-,$(PG_V1_STACKS)): test-%:
+$(addprefix test-,$(PG_STACKS)): test-%:
 	@if [ "$*" = "pg17-baseline" ]; then \
 		if $(MDB_CHECK); then ./mdb test pg17-baseline; else \
 			docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_standalone psql -U postgres -d labdb -c "SELECT 1;" >/dev/null && \
@@ -238,9 +236,9 @@ $(addprefix test-,$(PG_V1_STACKS)): test-%:
 		fi; \
 	elif $(MDB_CHECK); then ./mdb test $* --suite; else s="$*"; bash "./tests/test_$${s//-/_}.sh"; fi
 
-$(addsuffix -test,$(PG_V1_STACKS)): %-test: test-% ;
+$(addsuffix -test,$(PG_STACKS)): %-test: test-% ;
 
-$(addsuffix -status,$(PG_V1_STACKS)): %-status:
+$(addsuffix -status,$(PG_STACKS)): %-status:
 	@case "$*" in \
 		pg17-baseline) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_sync_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;" ;; \
 		pg-streaming) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_stream_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;" ;; \
@@ -251,6 +249,10 @@ $(addsuffix -status,$(PG_V1_STACKS)): %-status:
 		citus) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" citus_coord psql -U postgres -d labdb -c "SELECT nodeid, nodename, isactive FROM pg_dist_node ORDER BY nodeid;" ;; \
 		cockroach) docker exec crdb_node1 /cockroach/cockroach node status --insecure --host=crdb_node1:26257 ;; \
 		yugabyte) docker exec yb_node1 /home/yugabyte/bin/yugabyted status --base_dir=/home/yugabyte/var ;; \
+		pg18-streaming) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_stream_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;" ;; \
+		pg18-logical) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_logical_sub psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;" ;; \
+		pg18-birep) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_birep_node1 psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;" ;; \
+		yt-cluster) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" yt1 psql -U postgres -d postgres -c "SELECT yt_info('o');" ;; \
 	esac
 
 bench-pg-multimaster: ## Run sequential empirical benchmarks across 8 PostgreSQL topologies
@@ -262,69 +264,8 @@ test-pg-extended: ## Run sequential extended empirical test matrix (T11-T18) acr
 bench-pg-v2: ## Run sequential V2 empirical benchmark suite (Suites A-H, WAN & concurrency sweeps)
 	@bash ./scripts/bench_pg_v2_runner.sh
 
-# --- POSTGRESQL 18.6 NATIVE CLUSTERING & BENCHMARK SUITE ---
-PG18_STREAMING_COMPOSE = docker-compose-pg18-streaming.yml
-pg18-streaming-up: ## Start PG 18.6 standalone + physical streaming cluster (async/sync)
-	docker compose -f $(PG18_STREAMING_COMPOSE) up -d && PG_STREAM_MODE=$${PG_STREAM_MODE:-async} bash ./scripts/pg18_streaming/setup_pg18_streaming.sh
-pg18-streaming-down: ## Stop pg18-streaming cluster and remove volumes
-	docker compose -f $(PG18_STREAMING_COMPOSE) down -v
-pg18-streaming-status: ## Show pg18-streaming replication status and containers
-	docker compose -f $(PG18_STREAMING_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_stream_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;"
-pg18-streaming-logs: ## Follow pg18-streaming cluster logs
-	docker compose -f $(PG18_STREAMING_COMPOSE) logs -f
-pg18-streaming-ps: ## List pg18-streaming containers
-	docker compose -f $(PG18_STREAMING_COMPOSE) ps
-test-pg18-streaming: ## Run pg18-streaming AIO, checksums, failover, and T11-T18 tests
-	@bash ./tests/test_pg18_streaming.sh
-pg18-streaming-test: test-pg18-streaming
-
-PG18_LOGICAL_COMPOSE = docker-compose-pg18-logical.yml
-pg18-logical-up: ## Start 2-node PG 18.6 native uni-directional logical replication cluster
-	docker compose -f $(PG18_LOGICAL_COMPOSE) up -d && bash ./scripts/pg18_logical/setup_pg18_logical.sh
-pg18-logical-down: ## Stop pg18-logical cluster and remove volumes
-	docker compose -f $(PG18_LOGICAL_COMPOSE) down -v
-pg18-logical-status: ## Show pg18-logical subscription status and containers
-	docker compose -f $(PG18_LOGICAL_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_logical_sub psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;"
-pg18-logical-logs: ## Follow pg18-logical cluster logs
-	docker compose -f $(PG18_LOGICAL_COMPOSE) logs -f
-pg18-logical-ps: ## List pg18-logical containers
-	docker compose -f $(PG18_LOGICAL_COMPOSE) ps
-test-pg18-logical: ## Run pg18-logical functional, generated columns, and T11-T18 tests
-	@bash ./tests/test_pg18_logical.sh
-pg18-logical-test: test-pg18-logical
-
-PG18_BIREP_COMPOSE = docker-compose-pg18-birep.yml
-pg18-birep-up: ## Start 2-node PG 18.6 bidirectional logical cluster (uuidv7 + HAProxy)
-	docker compose -f $(PG18_BIREP_COMPOSE) up -d && bash ./scripts/pg18_birep/setup_pg18_birep.sh
-pg18-birep-down: ## Stop pg18-birep cluster and remove volumes
-	docker compose -f $(PG18_BIREP_COMPOSE) down -v
-pg18-birep-status: ## Show pg18-birep subscriptions and containers
-	docker compose -f $(PG18_BIREP_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_birep_node1 psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;"
-pg18-birep-logs: ## Follow pg18-birep cluster logs
-	docker compose -f $(PG18_BIREP_COMPOSE) logs -f
-pg18-birep-ps: ## List pg18-birep containers
-	docker compose -f $(PG18_BIREP_COMPOSE) ps
-test-pg18-birep: ## Run pg18-birep uuidv7, conflict counters, and T11-T18 tests
-	@bash ./tests/test_pg18_birep.sh
-pg18-birep-test: test-pg18-birep
-
 bench-pg18: ## Run sequential empirical benchmarks across all 5 PG 18.6 topologies
 	@bash ./scripts/bench_pg18_runner.sh
-
-YT_CLUSTER_COMPOSE = docker-compose-yt-cluster.yml
-yt-cluster-up: ## Start 3-node YT Cluster 1.21.3 (PG 18.7) active-active cluster
-	docker compose -f $(YT_CLUSTER_COMPOSE) up -d && bash ./scripts/yt_cluster/setup_yt_cluster.sh
-yt-cluster-down: ## Stop YT Cluster 1.21.3 and remove volumes
-	docker compose -f $(YT_CLUSTER_COMPOSE) down -v
-yt-cluster-status: ## Show YT Cluster 1.21.3 node roles and containers
-	docker compose -f $(YT_CLUSTER_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" yt1 psql -U postgres -d postgres -c "SELECT yt_info('o');"
-yt-cluster-logs: ## Follow YT Cluster 1.21.3 logs
-	docker compose -f $(YT_CLUSTER_COMPOSE) logs -f
-yt-cluster-ps: ## List YT Cluster 1.21.3 containers
-	docker compose -f $(YT_CLUSTER_COMPOSE) ps
-test-yt-cluster: ## Run YT Cluster 1.21.3 limits (L1-L8), T11-T18, and T_REVERT tests
-	@bash ./tests/test_yt_cluster.sh
-yt-cluster-test: test-yt-cluster
 
 bench-yt-cluster: ## Run sequential empirical benchmarks on YT Cluster 1.21.3 (sync-2PC & async)
 	@bash ./scripts/bench_yt_runner.sh
@@ -338,16 +279,12 @@ clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-dow
 .PHONY: help catalog doctor interactive lint test mycnf client info mysql97 mysql84 mysql96 mysql80 mysql57 mariadb123 mariadb118 mariadb114 mariadb1011 mariadb106 percona84 percona80 postgres18 postgres17 postgres16 postgres15 stop status logs \
         build-image galera-up galera-down galera-status galera-logs repli-up repli-down repli-status repli-logs test-repli test-galera test-patroni \
         $(addprefix up-,$(PG_STACKS)) $(addprefix down-,$(PG_STACKS)) $(addprefix setup-,$(PG_STACKS)) \
-        $(addsuffix -up,$(PG_V1_STACKS)) $(addsuffix -down,$(PG_V1_STACKS)) $(addsuffix -status,$(PG_V1_STACKS)) $(addsuffix -logs,$(PG_V1_STACKS)) $(addsuffix -ps,$(PG_V1_STACKS)) $(addprefix test-,$(PG_V1_STACKS)) $(addsuffix -test,$(PG_V1_STACKS)) \
+        $(addsuffix -up,$(PG_STACKS)) $(addsuffix -down,$(PG_STACKS)) $(addsuffix -status,$(PG_STACKS)) $(addsuffix -logs,$(PG_STACKS)) $(addsuffix -ps,$(PG_STACKS)) $(addprefix test-,$(PG_STACKS)) $(addsuffix -test,$(PG_STACKS)) \
         pgpool-up pgpool-down pgpool-status pgpool-logs pgpool-ps test-pgpool \
         innodb-up innodb-down innodb-status innodb-logs innodb-ps test-innodb \
         innodb97-up innodb97-down innodb97-status innodb97-logs innodb97-ps test-innodb97 \
         mongo-up mongo-down mongo-status mongo-logs mongo-ps test-mongo \
         mongo8-up mongo8-down mongo8-status mongo8-logs mongo8-ps test-mongo8 \
-        pg18-streaming-up pg18-streaming-down pg18-streaming-status pg18-streaming-logs pg18-streaming-ps test-pg18-streaming pg18-streaming-test \
-        pg18-logical-up pg18-logical-down pg18-logical-status pg18-logical-logs pg18-logical-ps test-pg18-logical pg18-logical-test \
-        pg18-birep-up pg18-birep-down pg18-birep-status pg18-birep-logs pg18-birep-ps test-pg18-birep pg18-birep-test \
-        yt-cluster-up yt-cluster-down yt-cluster-status yt-cluster-logs yt-cluster-ps test-yt-cluster yt-cluster-test \
         bench-pg-multimaster test-pg-extended bench-pg-v2 bench-pg18 bench-yt-cluster bench-pg-optimized clean-pg18 \
         up-galera down-galera logs-galera up-repli down-repli logs-repli \
         clean-data clean-galera clean-repli full-galera full-repli clone-test-db inject-employee-galera \

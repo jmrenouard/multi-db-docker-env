@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-241 -- Lot 2 PR-25c: Compact `pg18-*` & `yt-cluster` onto `PG_STACKS` in `Makefile` (`#854`)
+- **Timestamp / Issue / Branch**: `2026-12-04T17:35Z` | `#854` | `refactor/issue-854-lot2-compact-makefile-1c`
+- **Request**: Compact `pg18-streaming`, `pg18-logical`, `pg18-birep`, and `yt-cluster` in `Makefile` and unify `PG_V1_STACKS` into `PG_STACKS` pattern rules (`< 15K` chars).
+- **Changes**: Removed `PG_V1_STACKS` and unified all 13 `PG_STACKS` onto `addprefix`/`addsuffix` static pattern rules in `Makefile` (preserving `bench-pg*` and `clean-pg18`, literal `make`); recorded `ACT-241`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-240 -- Lot 2 PR-25b: Compact Bucardo, Citus, Cockroach & Yugabyte in `Makefile` (`#852`)
 - **Timestamp / Issue / Branch**: `2026-12-04T17:30Z` | `#852` | `refactor/issue-852-lot2-compact-makefile-1b`
 - **Request**: Compact `bucardo`, `citus`, `cockroach`, and `yugabyte` targets in `Makefile` via `PG_V1_STACKS` static pattern rules delegating to `./mdb` (`< 15K` chars; leaving `pg18-*`/`yt-cluster` for `PR-25c`).
