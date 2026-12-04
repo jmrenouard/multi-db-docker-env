@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-250 -- Lot 2 PR-30d: Final `Makefile` Compaction (`check-*`, `IMAGE_OPS` & `.PHONY`) (`#872`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:15Z` | `#872` | `refactor/issue-872-lot2-compact-makefile-6d`
+- **Request**: Finalize Lot 2 `Makefile` compaction by compacting `check-galera`/`check-repli`, `build-images`/`pull-images`/`check-images`, and `.PHONY` declarations (`< 15K` chars).
+- **Changes**: Added `MARIA_TOPOS` `check-%` pattern rule, `IMAGE_OPS` `%-images` rule, and consolidated `.PHONY` with early variable definitions in `Makefile`; recorded `ACT-250`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-249 -- Lot 2 PR-30c: Compact `inject-data`, `test-all` & `test-all-topologies` in `Makefile` (`#870`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:10Z` | `#870` | `refactor/issue-870-lot2-compact-makefile-6c`
 - **Request**: Compact `inject-data`, `test-all`, `test-all-topologies`, and `test-config` in `Makefile` (`< 15K` chars; `check-galera`/`check-repli` deferred to `PR-30d` if needed).
