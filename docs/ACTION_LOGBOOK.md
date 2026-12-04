@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-261 -- Lot 3 PR-31a: `./mdb pki gen`, `--force`, `--chown` & `haproxy_mongo8` (`#894`)
+- **Timestamp / Issue / Branch**: `2026-12-04T20:36Z` | `#894` | `feat/issue-894-lot3-pki-delegation`
+- **Request**: Lot 3 PKI Go support (shell & CLI hardening in PR-31b).
+- **Changes**: `runPKICmd`, no-symlink `ChownTopologyCerts`, `ParseUint`, `haproxy_mongo8` SAN, tests.
+- **Result**: `go test` & `test_config.sh` pass (`< 14.9K`).
+
 ### ACT-260 -- Fix PR-E2: Restore FR PG Multi-Master V1 Suite E Errors & Operational Caveats (`#892`)
 - **Timestamp / Issue / Branch**: `2026-12-04T20:29Z` | `#892` | `fix/issue-892-fr-pg-multimaster-caveats`
 - **Request**: Complete French parity after PR `#891` by updating `docs/03-reference-fr/pg-multimaster-et-benchmarks.md` with V1 Suite E errors, Cockroach retries, and operational caveats.

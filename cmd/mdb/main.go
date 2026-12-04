@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -64,33 +65,11 @@ func main() {
 		fmt.Println(string(data))
 	case "pki":
 		if len(os.Args) < 3 {
-			fmt.Println("Usage: mdb pki <generate|verify> [topology] [--dir <dir>]")
+			fmt.Println("Usage: mdb pki <generate|gen|verify> [topology] [--dir <dir>] [--force] [--chown <uid:gid>]")
 			os.Exit(1)
 		}
-		action, dir, topo := os.Args[2], "ssl", "all"
-		for i := 3; i < len(os.Args); i++ {
-			if os.Args[i] == "--dir" && i+1 < len(os.Args) {
-				dir = os.Args[i+1]
-				i++
-			} else if !strings.HasPrefix(os.Args[i], "-") {
-				topo = os.Args[i]
-			}
-		}
-		engine := pki.NewPKIEngine(dir)
-		if action == "generate" {
-			if err := engine.GenerateTopologyCerts(topo); err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(1)
-			}
-			fmt.Printf("Certificates for %s generated in %s\n", topo, dir)
-		} else if action == "verify" {
-			if ok, err := engine.VerifyTopologyCerts(topo); !ok || err != nil {
-				fmt.Fprintf(os.Stderr, "Verify failed: %v\n", err)
-				os.Exit(1)
-			}
-			fmt.Printf("Certificates for %s are valid in %s\n", topo, dir)
-		} else {
-			fmt.Fprintf(os.Stderr, "Unknown PKI action: %s\nUsage: mdb pki <generate|verify> [topology] [--dir <dir>]\n", action)
+		if err := runPKICmd(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 	case "catalog", "list", "envs", "environments", "topologies":
@@ -246,4 +225,68 @@ func defaultContainer(topo string) string {
 		return env.Container
 	}
 	return "mariadb-11.4"
+}
+
+func runPKICmd(args []string, stdout io.Writer) error {
+	if len(args) == 0 {
+		return fmt.Errorf("Usage: mdb pki <generate|gen|verify> [topology] [--dir <dir>] [--force] [--chown <uid:gid>]")
+	}
+	action := strings.ToLower(args[0])
+	dir, topo, chownSpec, force := "ssl", "all", "", false
+	for i := 1; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--dir":
+			if i+1 >= len(args) {
+				return fmt.Errorf("Error: --dir requires a path")
+			}
+			dir = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--dir="):
+			dir = strings.TrimPrefix(arg, "--dir=")
+		case arg == "--chown":
+			if i+1 >= len(args) {
+				return fmt.Errorf("Error: --chown requires uid:gid")
+			}
+			chownSpec = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--chown="):
+			chownSpec = strings.TrimPrefix(arg, "--chown=")
+		case arg == "--force" || arg == "-f":
+			force = true
+		case strings.HasPrefix(arg, "-"):
+			return fmt.Errorf("Error: unknown PKI flag: %s", arg)
+		default:
+			topo = arg
+		}
+	}
+	engine := pki.NewPKIEngine(dir)
+	switch action {
+	case "generate", "gen":
+		if !force {
+			if ok, err := engine.VerifyTopologyCerts(topo); ok && err == nil {
+				if err := engine.ChownTopologyCerts(topo, chownSpec); err != nil {
+					return fmt.Errorf("Error: %v", err)
+				}
+				fmt.Fprintf(stdout, "Certificates for %s already valid in %s\n", topo, dir)
+				return nil
+			}
+		}
+		if err := engine.GenerateTopologyCerts(topo); err != nil {
+			return fmt.Errorf("Error: %v", err)
+		}
+		if err := engine.ChownTopologyCerts(topo, chownSpec); err != nil {
+			return fmt.Errorf("Error: %v", err)
+		}
+		fmt.Fprintf(stdout, "Certificates for %s generated in %s\n", topo, dir)
+		return nil
+	case "verify":
+		if ok, err := engine.VerifyTopologyCerts(topo); !ok || err != nil {
+			return fmt.Errorf("Verify failed: %v", err)
+		}
+		fmt.Fprintf(stdout, "Certificates for %s are valid in %s\n", topo, dir)
+		return nil
+	default:
+		return fmt.Errorf("Unknown PKI action: %s\nUsage: mdb pki <generate|gen|verify> [topology] [--dir <dir>] [--force] [--chown <uid:gid>]", action)
+	}
 }

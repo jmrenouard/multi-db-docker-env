@@ -3,9 +3,13 @@ package pki
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -103,7 +107,7 @@ func TestPKIEngine_SANDNSNames(t *testing.T) {
 	d := t.TempDir()
 	e := NewPKIEngine(d)
 	for topo, exp := range map[string][]string{
-		"mongo8":   {"localhost", "mongo8_n1", "mongo8_n2", "mongo8_n3"},
+		"mongo8":   {"localhost", "mongo8_n1", "mongo8_n2", "mongo8_n3", "haproxy_mongo8"},
 		"innodb":   {"mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"},
 		"innodb97": {"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"},
 		"pgpool": {"pg_node1", "pg_node2", "pg_node3", "haproxy_pgpool"},
@@ -125,6 +129,55 @@ func TestPKIEngine_SANDNSNames(t *testing.T) {
 				t.Fatalf("%s missing %s", topo, s)
 			}
 		}
+	}
+}
+
+func TestPKIEngine_ChownValidation(t *testing.T) {
+	e := NewPKIEngine(t.TempDir())
+	_, _ = e.GenerateTopologyCerts("pgpool"), e.GenerateTopologyCerts("mariadb")
+	if e.ChownTopologyCerts("pgpool", "bad") == nil || e.ChownTopologyCerts("pgpool", "-1:9") == nil || e.ChownTopologyCerts("pgpool", "4294967296:1") == nil {
+		t.Fatal("bad chown")
+	}
+	owner := "999:999"
+	if runtime.GOOS != "windows" {
+		owner = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
+	}
+	if e.ChownTopologyCerts("pgpool", owner) != nil || e.ChownTopologyCerts("mariadb", owner) != nil {
+		t.Fatal("chown err")
+	}
+}
+
+func TestPKIEngine_ChownPermDeniedFallback(t *testing.T) {
+	origC, origL, origR := chownFn, lookPathFn, dockerRun
+	defer func() { chownFn, lookPathFn, dockerRun = origC, origL, origR }()
+	d := t.TempDir()
+	e := NewPKIEngine(d)
+	_, _ = e.GenerateTopologyCerts("mariadb"), e.GenerateTopologyCerts("pgpool")
+	if os.Symlink(filepath.Join(d, "ca-cert.pem"), filepath.Join(d, "pgpool", "link.crt")) == nil {
+		chownFn = func(p string, _, _ int) error {
+			if strings.HasSuffix(p, "link.crt") { t.Fatal(p) }
+			return nil
+		}
+		if err := chownFilesOrDir(filepath.Join(d, "pgpool"), nil, 999, 999); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chownFn, lookPathFn = func(string, int, int) error { return os.ErrPermission }, func(string) (string, error) { return "", errors.New("no") }
+	if chownFilesOrDir(d, topoTargetFiles(mariadbSpec), 999, 999) == nil {
+		t.Fatal("want err")
+	}
+	var args []string
+	lookPathFn = func(string) (string, error) { return "docker", nil }
+	dockerRun = func(a ...string) ([]byte, error) { args = a; return []byte("down"), errors.New("exit 1") }
+	if err := chownFilesOrDir(d, topoTargetFiles(mariadbSpec), 999, 999); err == nil || !strings.Contains(err.Error(), "down") {
+		t.Fatalf("want err: %v", err)
+	}
+	if j := strings.Join(args, " "); strings.ContainsAny(j, `;"`) || strings.Contains(j, " -R ") || !strings.Contains(j, "/ssl/ca-cert.pem") {
+		t.Fatalf("bad args: %v", args)
+	}
+	dockerRun = func(a ...string) ([]byte, error) { args = a; return nil, nil }
+	if err := chownFilesOrDir(filepath.Join(d, "pgpool"), nil, 999, 999); err != nil || !strings.Contains(strings.Join(args, " "), "-R 999:999 /ssl") {
+		t.Fatalf("subdir: %v %v", err, args)
 	}
 }
 
