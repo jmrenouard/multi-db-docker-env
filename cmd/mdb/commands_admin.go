@@ -73,8 +73,13 @@ func runInjectCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 	if !ready {
 		return fmt.Errorf("container %s not ready for SQL injection after %d attempts: %w", ctr, injectMaxAttempts, lastErr)
 	}
-	if _, err := os.Stat(filepath.Join("test_db", "employees", "employees.sql")); err != nil {
-		if err := streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "git", "submodule", "update", "--init", "--recursive", "test_db"); err != nil {
+	dbDir := testDBDir()
+	if _, err := os.Stat(filepath.Join(dbDir, "employees", "employees.sql")); err != nil {
+		if dbDir != "test_db" {
+			if _, dErr := os.Stat(filepath.Join(dbDir, dbName)); dErr != nil {
+				return fmt.Errorf("dataset directory %q not found in TEST_DB_DIR=%q: %w", dbName, dbDir, dErr)
+			}
+		} else if err := streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "git", "submodule", "update", "--init", "--recursive", dbDir); err != nil {
 			return err
 		}
 	}
@@ -82,7 +87,7 @@ func runInjectCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 		fmt.Println("Note: substituting 'sakila' for mysql97 (nested source compatibility).")
 		dbName = "sakila"
 	}
-	if err := streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "docker", "cp", filepath.ToSlash(filepath.Join("test_db", dbName)), ctr+":/var/tmp/"); err != nil {
+	if err := streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "docker", "cp", filepath.ToSlash(filepath.Join(dbDir, dbName)), ctr+":/var/tmp/"); err != nil {
 		return err
 	}
 	sqlCmd := "cd /var/tmp/employees && if command -v mariadb >/dev/null 2>&1; then mariadb -uroot < employees.sql; else mysql -uroot < employees.sql; fi"
@@ -90,6 +95,13 @@ func runInjectCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 		sqlCmd = "cd /var/tmp/sakila && if command -v mariadb >/dev/null 2>&1; then mariadb -uroot < sakila-mv-schema.sql && mariadb -uroot < sakila-mv-data.sql; else mysql -uroot < sakila-mv-schema.sql && mysql -uroot < sakila-mv-data.sql; fi"
 	}
 	return streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "docker", "exec", "-i", "-e", "MYSQL_PWD="+pass, ctr, "sh", "-c", sqlCmd)
+}
+
+func testDBDir() string {
+	if d := strings.TrimSpace(os.Getenv("TEST_DB_DIR")); d != "" {
+		return d
+	}
+	return "test_db"
 }
 
 func planBackupRestore(isRestore bool, args []string) (string, []string, error) {
@@ -109,7 +121,7 @@ func planBackupRestore(isRestore bool, args []string) (string, []string, error) 
 		}
 		return "./scripts/backup_logical.sh", pos, nil
 	}
-	if len(pos) < 2 || (pos[0] != "galera" && pos[0] != "repli") {
+	if len(pos) < 2 || strings.TrimSpace(pos[1]) == "" || (pos[0] != "galera" && pos[0] != "repli") {
 		return "", nil, errors.New("usage: mdb restore <galera|repli> <file> [--physical]")
 	}
 	if *phys {

@@ -55,7 +55,12 @@ func resolveDefaultEnv() string {
 
 func splitFlagsAndArgs(args []string, boolFlags map[string]bool) (flags, pos []string) {
 	for i := 0; i < len(args); i++ {
-		if a := args[i]; strings.HasPrefix(a, "-") && a != "-" {
+		a := args[i]
+		if a == "--" {
+			pos = append(pos, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") && a != "-" {
 			flags = append(flags, a)
 			if name := strings.TrimLeft(a, "-"); !strings.Contains(name, "=") && !boolFlags[name] && i+1 < len(args) {
 				i++

@@ -205,14 +205,17 @@ client: ## Start interactive database client on active DB
 # --- Data Injection ---
 inject-data: ## Inject sample database (Usage: make inject-data service=<svc> db=<employees|sakila>)
 	@[ -n "$(service)" ] && [ -n "$(db)" ] || { echo "❌ Error: 'service' and 'db' are required (make inject-data service=<svc> db=<employees|sakila>)." >&2; exit 1; }
-	@./mdb inject "$(db)" "$(service)"
+	@TEST_DB_DIR="$(TEST_DB_DIR)" ./mdb inject "$(db)" "$(service)"
 
 # --- Full Test Suite ---
 test-all: ## Run E2E verification across all standalone database profiles
 	@for s in $(STANDALONE_PROFILES); do \
-		./mdb up "$$s" && ./mdb test "$$s" || exit 1; \
-		case "$$s" in postgres*) ;; *) ./mdb inject employees "$$s" && ./mdb inject sakila "$$s" && python3 tests/test_lab.py || exit 1 ;; esac; \
-		./mdb down "$$s"; \
+		rc=0; ./mdb up "$$s" && ./mdb test "$$s" || rc=$$?; \
+		if [ "$$rc" -eq 0 ]; then \
+			case "$$s" in postgres*) ;; *) TEST_DB_DIR="$(TEST_DB_DIR)" ./mdb inject employees "$$s" && TEST_DB_DIR="$(TEST_DB_DIR)" ./mdb inject sakila "$$s" && python3 tests/test_lab.py || rc=$$? ;; esac; \
+		fi; \
+		./mdb down "$$s" || rc=$$?; \
+		[ "$$rc" -eq 0 ] || exit "$$rc"; \
 	done
 	@echo "✅ All services tested successfully!"
 
@@ -358,13 +361,13 @@ $(addprefix test-perf-,$(MARIA_TOPOS)): test-perf-%:
 
 ## Backup & Restore (Logical & Physical)
 $(addprefix backup-,$(MARIA_TOPOS)): backup-%:
-	@if $(MDB_CHECK); then ./mdb backup $* $(DB); else bash ./scripts/backup_logical.sh $* $(DB); fi
+	@if $(MDB_CHECK); then ./mdb backup $* -- $(if $(DB),"$(DB)",); else bash ./scripts/backup_logical.sh $* "$(DB)"; fi
 $(addprefix restore-,$(MARIA_TOPOS)): restore-%:
-	@if $(MDB_CHECK); then ./mdb restore $* $(FILE); else bash ./scripts/restore_logical.sh $* $(FILE); fi
+	@if $(MDB_CHECK); then ./mdb restore $* -- $(if $(FILE),"$(FILE)",); else bash ./scripts/restore_logical.sh $* "$(FILE)"; fi
 $(addprefix backup-phys-,$(MARIA_TOPOS)): backup-phys-%:
 	@if $(MDB_CHECK); then ./mdb backup $* --physical; else bash ./scripts/backup_physical.sh $*; fi
 $(addprefix restore-phys-,$(MARIA_TOPOS)): restore-phys-%:
-	@if $(MDB_CHECK); then ./mdb restore $* $(FILE) --physical; else bash ./scripts/restore_physical.sh $* $(FILE); fi
+	@if $(MDB_CHECK); then ./mdb restore $* --physical -- $(if $(FILE),"$(FILE)",); else bash ./scripts/restore_physical.sh $* "$(FILE)"; fi
 
 ## Data Injection
 sync-test-db: ## Synchronize the test database submodule from remote master
