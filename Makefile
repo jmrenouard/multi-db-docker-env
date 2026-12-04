@@ -217,81 +217,37 @@ $(addprefix setup-,$(PG_STACKS)): setup-%:
 		esac; \
 	fi
 
-PG17_BASELINE_COMPOSE = docker-compose-pg17-baseline.yml
-pg17-baseline-up: up-pg17-baseline ## Start PG 17 baseline standalone + sync primary/standby cluster
-pg17-baseline-down: down-pg17-baseline ## Stop pg17-baseline cluster and remove volumes
-pg17-baseline-status: ## Show pg17-baseline status and containers
-	docker compose -f $(PG17_BASELINE_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_sync_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;"
-pg17-baseline-logs: ## Follow pg17-baseline logs
-	docker compose -f $(PG17_BASELINE_COMPOSE) logs -f
-pg17-baseline-ps: ## List pg17-baseline containers
-	docker compose -f $(PG17_BASELINE_COMPOSE) ps
-test-pg17-baseline: ## Run pg17-baseline readiness and sync replication check
-	@if $(MDB_CHECK); then ./mdb test pg17-baseline; else \
-		docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_standalone psql -U postgres -d labdb -c "SELECT 1;" >/dev/null && \
-		docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_sync_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;"; \
-	fi
-pg17-baseline-test: test-pg17-baseline
+PG_V1_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge
 
-PG_STREAMING_COMPOSE = docker-compose-pg-streaming.yml
-pg-streaming-up: ## Start 2-node PG 17 physical streaming replication cluster (async/sync)
-	docker compose -f $(PG_STREAMING_COMPOSE) up -d && PG_STREAM_MODE=$${PG_STREAM_MODE:-async} bash ./scripts/pg_streaming/setup_pg_streaming.sh
-pg-streaming-down: ## Stop pg-streaming cluster and remove volumes
-	docker compose -f $(PG_STREAMING_COMPOSE) down -v
-pg-streaming-status: ## Show pg-streaming replication status and containers
-	docker compose -f $(PG_STREAMING_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_stream_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;"
-pg-streaming-logs: ## Follow pg-streaming cluster logs
-	docker compose -f $(PG_STREAMING_COMPOSE) logs -f
-pg-streaming-ps: ## List pg-streaming containers
-	docker compose -f $(PG_STREAMING_COMPOSE) ps
-test-pg-streaming: ## Run pg-streaming functional, limits, and failover tests
-	@bash ./tests/test_pg_streaming.sh
-pg-streaming-test: test-pg-streaming
+$(addsuffix -up,$(PG_V1_STACKS)): %-up:
+	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "pg17-baseline" ]; then docker compose -f docker-compose-$*.yml up -d; else docker compose -f docker-compose-$*.yml up -d && make setup-$*; fi
 
-PG_LOGICAL_COMPOSE = docker-compose-pg-logical.yml
-pg-logical-up: ## Start 2-node PG 17 native uni-directional logical replication cluster
-	docker compose -f $(PG_LOGICAL_COMPOSE) up -d && bash ./scripts/pg_logical/setup_pg_logical.sh
-pg-logical-down: ## Stop pg-logical cluster and remove volumes
-	docker compose -f $(PG_LOGICAL_COMPOSE) down -v
-pg-logical-status: ## Show pg-logical subscription status and containers
-	docker compose -f $(PG_LOGICAL_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_logical_sub psql -U postgres -d labdb -c "SELECT subname, subenabled FROM pg_subscription;"
-pg-logical-logs: ## Follow pg-logical cluster logs
-	docker compose -f $(PG_LOGICAL_COMPOSE) logs -f
-pg-logical-ps: ## List pg-logical containers
-	docker compose -f $(PG_LOGICAL_COMPOSE) ps
-test-pg-logical: ## Run pg-logical functional and empirical limits tests
-	@bash ./tests/test_pg_logical.sh
-pg-logical-test: test-pg-logical
+$(addsuffix -down,$(PG_V1_STACKS)): %-down: down-% ;
 
-PG_BIREP_COMPOSE = docker-compose-pg-birep.yml
-pg-birep-up: ## Start 2-node PG 17 bidirectional logical replication cluster
-	docker compose -f $(PG_BIREP_COMPOSE) up -d && bash ./scripts/pg_birep/setup_birep.sh
-pg-birep-down: ## Stop pg-birep cluster and remove volumes
-	docker compose -f $(PG_BIREP_COMPOSE) down -v
-pg-birep-status: ## Show pg-birep subscriptions and containers
-	docker compose -f $(PG_BIREP_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_birep_node1 psql -U postgres -d labdb -c "SELECT subname, subenabled FROM pg_subscription;"
-pg-birep-logs: ## Follow pg-birep cluster logs
-	docker compose -f $(PG_BIREP_COMPOSE) logs -f
-pg-birep-ps: ## List pg-birep containers
-	docker compose -f $(PG_BIREP_COMPOSE) ps
-test-pg-birep: ## Run pg-birep functional and empirical limits tests
-	@bash ./tests/test_pg_birep.sh
-pg-birep-test: test-pg-birep
+$(addsuffix -logs,$(PG_V1_STACKS)): %-logs:
+	docker compose -f docker-compose-$*.yml logs -f
 
-PGEDGE_COMPOSE = docker-compose-pgedge.yml
-pgedge-up: ## Start 3-node pgEdge Spock 5 + Snowflake mesh
-	docker compose -f $(PGEDGE_COMPOSE) up -d && bash ./scripts/pgedge/setup_pgedge.sh
-pgedge-down: ## Stop pgEdge cluster and remove volumes
-	docker compose -f $(PGEDGE_COMPOSE) down -v
-pgedge-status: ## Show pgEdge Spock subscription status
-	docker compose -f $(PGEDGE_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pgedge_node1 psql -U postgres -d labdb -c "SELECT sub_name, status FROM spock.sub_show_status();"
-pgedge-logs: ## Follow pgEdge cluster logs
-	docker compose -f $(PGEDGE_COMPOSE) logs -f
-pgedge-ps: ## List pgEdge containers
-	docker compose -f $(PGEDGE_COMPOSE) ps
-test-pgedge: ## Run pgEdge functional and empirical limits tests
-	@bash ./tests/test_pgedge.sh
-pgedge-test: test-pgedge
+$(addsuffix -ps,$(PG_V1_STACKS)): %-ps:
+	docker compose -f docker-compose-$*.yml ps
+
+$(addprefix test-,$(PG_V1_STACKS)): test-%:
+	@if [ "$*" = "pg17-baseline" ]; then \
+		if $(MDB_CHECK); then ./mdb test pg17-baseline; else \
+			docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_standalone psql -U postgres -d labdb -c "SELECT 1;" >/dev/null && \
+			docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_sync_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;"; \
+		fi; \
+	elif $(MDB_CHECK); then ./mdb test $* --suite; else s="$*"; bash "./tests/test_$${s//-/_}.sh"; fi
+
+$(addsuffix -test,$(PG_V1_STACKS)): %-test: test-% ;
+
+$(addsuffix -status,$(PG_V1_STACKS)): %-status:
+	@case "$*" in \
+		pg17-baseline) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg17_sync_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;" ;; \
+		pg-streaming) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_stream_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;" ;; \
+		pg-logical) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_logical_sub psql -U postgres -d labdb -c "SELECT subname, subenabled FROM pg_subscription;" ;; \
+		pg-birep) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_birep_node1 psql -U postgres -d labdb -c "SELECT subname, subenabled FROM pg_subscription;" ;; \
+		pgedge) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pgedge_node1 psql -U postgres -d labdb -c "SELECT sub_name, status FROM spock.sub_show_status();" ;; \
+	esac
 
 BUCARDO_COMPOSE = docker-compose-bucardo.yml
 bucardo-up: ## Start 2-node PG 17 + Bucardo 5 multi-master stack
@@ -437,17 +393,13 @@ clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-dow
 # --- Main Targets ---
 .PHONY: help catalog doctor interactive lint test mycnf client info mysql97 mysql84 mysql96 mysql80 mysql57 mariadb123 mariadb118 mariadb114 mariadb1011 mariadb106 percona84 percona80 postgres18 postgres17 postgres16 postgres15 stop status logs \
         build-image galera-up galera-down galera-status galera-logs repli-up repli-down repli-status repli-logs test-repli test-galera test-patroni \
-        $(addprefix up-,$(PG_STACKS)) $(addprefix setup-,$(PG_STACKS)) $(addprefix down-,$(PG_STACKS)) \
-        pg17-baseline-up pg17-baseline-down pg17-baseline-status pg17-baseline-logs pg17-baseline-ps test-pg17-baseline pg17-baseline-test \
+        $(addprefix up-,$(PG_STACKS)) $(addprefix down-,$(PG_STACKS)) $(addprefix setup-,$(PG_STACKS)) \
+        $(addsuffix -up,$(PG_V1_STACKS)) $(addsuffix -down,$(PG_V1_STACKS)) $(addsuffix -status,$(PG_V1_STACKS)) $(addsuffix -logs,$(PG_V1_STACKS)) $(addsuffix -ps,$(PG_V1_STACKS)) $(addprefix test-,$(PG_V1_STACKS)) $(addsuffix -test,$(PG_V1_STACKS)) \
         pgpool-up pgpool-down pgpool-status pgpool-logs pgpool-ps test-pgpool \
         innodb-up innodb-down innodb-status innodb-logs innodb-ps test-innodb \
         innodb97-up innodb97-down innodb97-status innodb97-logs innodb97-ps test-innodb97 \
         mongo-up mongo-down mongo-status mongo-logs mongo-ps test-mongo \
         mongo8-up mongo8-down mongo8-status mongo8-logs mongo8-ps test-mongo8 \
-        pg-streaming-up pg-streaming-down pg-streaming-status pg-streaming-logs pg-streaming-ps test-pg-streaming pg-streaming-test \
-        pg-logical-up pg-logical-down pg-logical-status pg-logical-logs pg-logical-ps test-pg-logical pg-logical-test \
-        pg-birep-up pg-birep-down pg-birep-status pg-birep-logs pg-birep-ps test-pg-birep pg-birep-test \
-        pgedge-up pgedge-down pgedge-status pgedge-logs pgedge-ps test-pgedge pgedge-test \
         bucardo-up bucardo-down bucardo-status bucardo-logs bucardo-ps test-bucardo bucardo-test \
         citus-up citus-down citus-status citus-logs citus-ps test-citus citus-test \
         cockroach-up cockroach-down cockroach-status cockroach-logs cockroach-ps test-cockroach cockroach-test \

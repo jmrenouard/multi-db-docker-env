@@ -162,16 +162,20 @@ def _count_ste_words(sentence):
 
 
 def _makefile_targets():
-    """Extract literal and PG_STACKS pattern targets defined in Makefile."""
+    """Extract literal and pattern-expanded targets defined in Makefile."""
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     vars_map = {}
     for m in re.finditer(r"^([A-Z0-9_]+)\s*[:?]?=\s*(.+)$", mk, re.M):
-        vars_map[m.group(1)] = m.group(2).split()
+        toks = []
+        for t in m.group(2).split():
+            vm = re.fullmatch(r"\$\(([A-Z0-9_]+)\)", t)
+            toks.extend(vars_map.get(vm.group(1), [t]) if vm else [t])
+        vars_map[m.group(1)] = toks
     targets = set(re.findall(r"^([A-Za-z0-9_.-]+)\s*:", mk, re.M))
-    for m in re.finditer(r"\$\(addprefix\s+([^,]+),\$\(([A-Z0-9_]+)\)\)", mk):
-        prefix, var_name = m.group(1), m.group(2)
-        for item in vars_map.get(var_name, []):
-            targets.add(f"{prefix}{item}")
+    for fn, fmt in (("addprefix", "{arg}{item}"), ("addsuffix", "{item}{arg}")):
+        for m in re.finditer(rf"\$\({fn}\s+([^,]+),\$\(([A-Z0-9_]+)\)\)", mk):
+            for item in vars_map.get(m.group(2), []):
+                targets.add(fmt.format(arg=m.group(1), item=item))
     return targets
 
 
