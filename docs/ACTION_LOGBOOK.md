@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-213 -- Lot 1 PR-4b: `documentation/INDEX*.md` Redirects (`#798`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:43Z` | `#798` | `docs/issue-798-lot1-index-redirects-4b`
+- **Request**: Replace `documentation/INDEX*.md` with redirect stubs to `../docs/index*.md` and portal URLs (`< 15K` chars).
+- **Changes**: Rewrote `documentation/INDEX.md` and `documentation/INDEX_fr.md` (5 lines each); recorded `ACT-213`.
+- **Result**: `ste_check.py`, `stf_check.py`, `unittest` (`129` OK, `6` skipped), and strict MkDocs EN/FR (`0`) pass.
+
 ### ACT-212 -- Lot 1 PR-4a: Switch MkDocs Nav, Hooks & Tests to `docs/` (`#796`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:29Z` | `#796` | `docs/issue-796-lot1-configs-tests-4a`
 - **Request**: Cut over MkDocs nav, hooks, and test gates from flat `documentation/*.md` to Diátaxis `docs/` (`< 15K` chars).
