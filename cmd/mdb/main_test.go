@@ -650,7 +650,7 @@ func TestSetupLintAndTestSuite(t *testing.T) {
 		t.Fatalf("mongo8 test --suite: %v %v", err, ran)
 	}
 	ran = nil
-	if err := runTestCmd(context.Background(), client, cat, []string{"innodb97", "--suite"}, &out, &errBuf, fx); err != nil || len(ran) != 1 || strings.Join(ran[0][2:], " ") != "tests/test_innodb_cluster.sh mysql97_node1 mysql97_node2 mysql97_node3" || !strings.Contains(ran[0][0], "INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3") {
+	if err := runTestCmd(context.Background(), client, cat, []string{"innodb97", "--suite"}, &out, &errBuf, fx); err != nil || len(ran) != 1 || strings.Join(ran[0][2:], " ") != "tests/test_innodb_cluster.sh mysql97_node1 mysql97_node2 mysql97_node3" || !strings.Contains(ran[0][0], "INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3") || !strings.Contains(ran[0][0], "INNODB_PRIMARY=mysql97_node1") {
 		t.Fatalf("innodb97 test --suite: %v %v", err, ran)
 	}
 	if err := runTestCmd(context.Background(), client, cat, []string{"pg17-baseline", "--suite"}, &out, &errBuf, fx); err == nil {

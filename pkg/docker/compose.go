@@ -19,7 +19,12 @@ func composeArgs(files []string, sub string, extra ...string) []string {
 }
 
 func (c *Client) ComposeUp(ctx context.Context, files []string, env map[string]string, detach bool, services ...string) error {
-	return c.ComposeUpProfiles(ctx, files, nil, env, detach, services...)
+	return c.composeUpProfiles(ctx, files, nil, env, detach, false, services...)
+}
+
+// ComposeUpBuild runs `docker compose up --build` with optional env vars and services.
+func (c *Client) ComposeUpBuild(ctx context.Context, files []string, env map[string]string, detach bool, services ...string) error {
+	return c.composeUpProfiles(ctx, files, nil, env, detach, true, services...)
 }
 
 func (c *Client) ComposeDown(ctx context.Context, files []string, removeVolumes bool) error {
@@ -89,10 +94,17 @@ func (c *Client) runCompose(ctx context.Context, env []string, sub string, args 
 
 // ComposeUpProfiles runs `docker compose up` with optional profiles, env vars, and services.
 func (c *Client) ComposeUpProfiles(ctx context.Context, files, profiles []string, env map[string]string, detach bool, services ...string) error {
+	return c.composeUpProfiles(ctx, files, profiles, env, detach, false, services...)
+}
+
+func (c *Client) composeUpProfiles(ctx context.Context, files, profiles []string, env map[string]string, detach, build bool, services ...string) error {
 	args := composePrefix(files, profiles)
 	args = append(args, "up")
 	if detach {
 		args = append(args, "-d")
+	}
+	if build {
+		args = append(args, "--build")
 	}
 	envList := make([]string, 0, len(env))
 	for _, k := range slices.Sorted(maps.Keys(env)) {

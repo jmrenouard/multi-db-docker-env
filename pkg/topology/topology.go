@@ -70,10 +70,20 @@ func (b *BaseTopology) ComposeFiles() []string  { return b.composeFiles }
 func (b *BaseTopology) RequiredCerts() []string { return b.requiredCerts }
 
 func (b *BaseTopology) Up(ctx context.Context, client *docker.Client) error {
+	return b.upWithOptions(ctx, client, false)
+}
+
+func (b *BaseTopology) upWithOptions(ctx context.Context, client *docker.Client, build bool) error {
 	if err := b.EnsureCerts(ctx, client); err != nil {
 		return err
 	}
-	if err := client.ComposeUp(ctx, b.composeFiles, defaultComposeEnv(), true); err != nil {
+	var err error
+	if build {
+		err = client.ComposeUpBuild(ctx, b.composeFiles, defaultComposeEnv(), true)
+	} else {
+		err = client.ComposeUp(ctx, b.composeFiles, defaultComposeEnv(), true)
+	}
+	if err != nil {
 		return err
 	}
 	if err := b.waitBeforeSetup(ctx, client); err != nil {
