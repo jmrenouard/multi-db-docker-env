@@ -205,7 +205,7 @@ func opsSpecForEnv(env catalog.Environment) opsTopoSpec {
 	}
 	port := env.DefaultPort
 	if port <= 0 {
-		port = 3306
+		port = catalog.ResolveEnginePort(env.Engine, env.ID)
 	}
 	return opsTopoSpec{
 		proxies: []opsProxyDef{
@@ -217,82 +217,24 @@ func opsSpecForEnv(env catalog.Environment) opsTopoSpec {
 }
 
 func opsClientStrings(env catalog.Environment, hostPort, intPort int, ctr, execCtr string, isPod, tls bool, ca string) (string, string, string) {
-	db := env.DefaultDB
-	if db == "" {
-		db = "postgres"
-	}
-	var cli, dsn, dex string
-	switch env.Engine {
-	case "mysql", "percona", "mariadb":
-		bin := "mysql"
-		if env.Engine == "mariadb" {
-			bin = "mariadb"
-		}
-		if hostPort > 0 {
-			cli = fmt.Sprintf(`%s -h 127.0.0.1 -P %d -u root -p"$DB_ROOT_PASSWORD"`, bin, hostPort)
-			if tls && ca != "" {
-				cli += " --ssl-ca=" + ca
-			}
-			dsn = fmt.Sprintf("%s://root:$DB_ROOT_PASSWORD@127.0.0.1:%d/", bin, hostPort)
-		}
-		if isPod {
-			dex = fmt.Sprintf(`docker exec -it -e MYSQL_PWD="$DB_ROOT_PASSWORD" %s %s -uroot`, ctr, bin)
-		} else {
-			dex = fmt.Sprintf(`docker exec -it -e MYSQL_PWD="$DB_ROOT_PASSWORD" %s %s -h %s -P %d -uroot`, execCtr, bin, ctr, intPort)
-		}
-	case "postgres":
-		if hostPort > 0 {
-			pfx, q := `PGPASSWORD="$DB_ROOT_PASSWORD" `, ""
-			if tls && ca != "" {
-				pfx += fmt.Sprintf("PGSSLMODE=verify-ca PGSSLROOTCERT=%s ", ca)
-				q = "?sslmode=verify-ca&sslrootcert=" + ca
-			}
-			cli = fmt.Sprintf("%spsql -h 127.0.0.1 -p %d -U postgres -d %s", pfx, hostPort, db)
-			dsn = fmt.Sprintf("postgresql://postgres:$DB_ROOT_PASSWORD@127.0.0.1:%d/%s%s", hostPort, db, q)
-		}
-		if isPod {
-			dex = fmt.Sprintf(`docker exec -it -e PGPASSWORD="$DB_ROOT_PASSWORD" %s psql -U postgres -d %s`, ctr, db)
-		} else if ctr == "pgpool" {
-			dex = `docker exec -it -e PGPASSWORD="$DB_ROOT_PASSWORD" pgpool psql -h 127.0.0.1 -p 9999 -U postgres`
-		} else {
-			dex = fmt.Sprintf(`docker exec -it -e PGPASSWORD="$DB_ROOT_PASSWORD" %s psql -h %s -p %d -U postgres -d %s`, execCtr, ctr, intPort, db)
-		}
-	case "mongodb":
-		extra := ""
-		if isPod {
-			extra = "&directConnection=true"
-		}
-		if hostPort > 0 {
-			dsn = fmt.Sprintf("mongodb://127.0.0.1:%d/?tls=true&tlsCAFile=%s%s", hostPort, ca, extra)
-			cli = fmt.Sprintf(`mongosh "%s&tlsAllowInvalidCertificates=true"`, dsn)
-		}
-		if isPod {
-			dex = fmt.Sprintf("docker exec -it %s mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem", ctr)
-		} else {
-			dex = fmt.Sprintf(`docker exec -it %s mongosh "mongodb://%s:%d/?tls=true" --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem`, execCtr, ctr, intPort)
-		}
-	case "cockroachdb":
-		if hostPort > 0 {
-			cli = fmt.Sprintf("cockroach sql --insecure --host=127.0.0.1:%d", hostPort)
-			dsn = fmt.Sprintf("postgresql://root@127.0.0.1:%d/defaultdb?sslmode=disable", hostPort)
-		}
-		dex = fmt.Sprintf("docker exec -it %s /cockroach/cockroach sql --insecure --host=%s:%d", execCtr, ctr, intPort)
-	case "yugabytedb":
-		if hostPort > 0 {
-			cli = fmt.Sprintf("psql -h 127.0.0.1 -p %d -U yugabyte -d labdb", hostPort)
-			dsn = fmt.Sprintf("postgresql://yugabyte@127.0.0.1:%d/labdb", hostPort)
-		}
-		dex = fmt.Sprintf("docker exec -it %s /home/yugabyte/bin/ysqlsh -h %s -p %d -U yugabyte -d labdb", execCtr, strings.ReplaceAll(ctr, "_", "-"), intPort)
-	}
-	return cli, dsn, dex
+	res := catalog.BuildClientCommand(catalog.ClientCmdOptions{
+		Engine:       env.Engine,
+		EnvID:        env.ID,
+		Container:    ctr,
+		ExecCtr:      execCtr,
+		HostPort:     hostPort,
+		InternalPort: intPort,
+		DefaultDB:    env.DefaultDB,
+		TLS:          tls,
+		CACert:       ca,
+		IsPod:        isPod,
+	})
+	return res.HostCLICmd, res.DSNURI, res.DockerExecCmd
 }
 
 func opsBuildEnvAccess(env catalog.Environment, live []opsLiveCtr) OpsEnvAccess {
 	spec := opsSpecForEnv(env)
-	ca := ""
-	if len(env.RequiredCerts) > 0 {
-		ca = env.RequiredCerts[0]
-	}
+	ca := catalog.ResolveCACert(env)
 	execCtr := env.Container
 	if len(spec.pods) > 0 {
 		execCtr = spec.pods[0].ctr
