@@ -71,6 +71,29 @@ class TestRepoStaticValidation(unittest.TestCase):
         missing = [r for r in refs if not (ROOT / r).is_file()]
         self.assertEqual(missing, [], f"Makefile references missing scripts: {missing}")
 
+    def test_test_config_supports_make_pattern_stems(self):
+        cfg = (ROOT / "tests/test_config.sh").read_text(encoding="utf-8")
+        self.assertIn(r'${s_base//\$\*/*}', cfg)
+        self.assertIn("compgen -G", cfg)
+        bash = shutil.which("bash")
+        if bash:
+            ok_proc = subprocess.run(
+                [bash, "-s"],
+                input=b"s='scripts/gen_ssl_$*.sh'\ncompgen -G \"${s//\\$\\*/*}\" >/dev/null\n",
+                cwd=ROOT,
+                capture_output=True,
+                check=False,
+            )
+            bad_proc = subprocess.run(
+                [bash, "-s"],
+                input=b"s='scripts/missing_stem_$*.sh'\ncompgen -G \"${s//\\$\\*/*}\" >/dev/null\n",
+                cwd=ROOT,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(ok_proc.returncode, 0, "Expected scripts/gen_ssl_$*.sh to match existing scripts")
+            self.assertNotEqual(bad_proc.returncode, 0, "Expected missing pattern stem to fail compgen -G")
+
     def test_no_eol_images_and_pg18_volume_mount(self):
         eol_images = (
             "mysql:5.7",
