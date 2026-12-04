@@ -58,6 +58,8 @@ func ResolveCACert(env Environment) string {
 func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 	fam, id := clientFamily(opts.Engine, opts.EnvID), strings.ToLower(strings.TrimSpace(opts.EnvID))
 	ctr, execCtr, host := opts.Container, opts.ExecCtr, opts.Host
+	lowCtr := strings.ToLower(ctr)
+	isPgPool := strings.EqualFold(ctr, "pgpool") || strings.HasSuffix(lowCtr, "-pgpool-1") || (id == "pgpool" && ctr == "")
 	if execCtr == "" {
 		execCtr = ctr
 	}
@@ -67,7 +69,7 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 	intPort := opts.InternalPort
 	if intPort <= 0 {
 		intPort = ResolveEnginePort(opts.Engine, opts.EnvID)
-		if fam == "postgres" && opts.IsPod && strings.HasPrefix(strings.ToLower(ctr), "pg_node") {
+		if fam == "postgres" && (!isPgPool || (opts.IsPod && strings.Contains(lowCtr, "pg_node"))) {
 			intPort = 5432
 		}
 	}
@@ -75,11 +77,9 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 	if opts.TLS {
 		res.CACert = opts.CACert
 	}
-	pgFmt := func() []string {
-		if opts.Header {
-			return []string{"-A", "-F", "\t", "-P", "footer=off"}
-		}
-		return []string{"-At", "-F", "\t"}
+	pgFmt := []string{"-At", "-F", "\t"}
+	if opts.Header {
+		pgFmt = []string{"-A", "-F", "\t", "-P", "footer=off"}
 	}
 	var cmdArgs []string
 	switch fam {
@@ -105,10 +105,13 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s sql --insecure --host=%s:%d", execCtr, res.Binary, ctr, intPort)
 
 	case "yugabytedb":
-		ybHost := strings.ReplaceAll(ctr, "_", "-")
-		if ybHost == "" {
-			ybHost = "yb-node1"
+		if ctr == "" {
+			ctr = "yb_node1"
+			if execCtr == "" {
+				execCtr = ctr
+			}
 		}
+		ybHost := strings.ReplaceAll(ctr, "_", "-")
 		res.Binary = "/home/yugabyte/bin/ysqlsh"
 		cmdArgs = []string{res.Binary, "-h", ybHost, "-p", strconv.Itoa(intPort), "-U", "yugabyte"}
 		db := opts.DefaultDB
@@ -119,14 +122,13 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 			cmdArgs = append(cmdArgs, "-d", db)
 		}
 		if opts.Batch {
-			cmdArgs = append(cmdArgs, pgFmt()...)
+			cmdArgs = append(cmdArgs, pgFmt...)
 		}
 		if opts.HostPort > 0 {
 			res.HostCLICmd = fmt.Sprintf("psql -h %s -p %d -U yugabyte -d labdb", host, opts.HostPort)
 			res.DSNURI = fmt.Sprintf("postgresql://yugabyte@%s:%d/labdb", host, opts.HostPort)
 		}
 		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s -h %s -p %d -U yugabyte -d labdb", execCtr, res.Binary, ybHost, intPort)
-
 	case "mongodb":
 		const flags = "--tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem"
 		res.Binary = "mongosh"
@@ -138,11 +140,10 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 			}
 		}
 		if opts.HostPort > 0 {
-			extra := ""
+			res.DSNURI = fmt.Sprintf("mongodb://%s:%d/?tls=true&tlsCAFile=%s", host, opts.HostPort, opts.CACert)
 			if opts.IsPod {
-				extra = "&directConnection=true"
+				res.DSNURI += "&directConnection=true"
 			}
-			res.DSNURI = fmt.Sprintf("mongodb://%s:%d/?tls=true&tlsCAFile=%s%s", host, opts.HostPort, opts.CACert, extra)
 			res.HostCLICmd = fmt.Sprintf(`mongosh "%s&tlsAllowInvalidCertificates=true"`, res.DSNURI)
 		}
 		if opts.IsPod {
@@ -150,11 +151,12 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		} else {
 			res.DockerExecCmd = fmt.Sprintf(`docker exec -it %s mongosh "mongodb://%s:%d/?tls=true" %s`, execCtr, ctr, intPort, flags)
 		}
-
 	case "postgres":
 		res.Binary, res.ExecEnv = "psql", []string{"PGPASSWORD=" + opts.Password}
-		isPgPool := strings.EqualFold(ctr, "pgpool") || (id == "pgpool" && !strings.HasPrefix(strings.ToLower(ctr), "pg_node"))
 		if isPgPool {
+			if execCtr == "" {
+				execCtr = "pgpool"
+			}
 			cmdArgs = []string{res.Binary, "-h", "127.0.0.1", "-p", "9999", "-U", "postgres"}
 		} else {
 			cmdArgs = []string{res.Binary, "-U", "postgres"}
@@ -163,7 +165,7 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 			cmdArgs = append(cmdArgs, "-d", opts.DefaultDB)
 		}
 		if opts.Batch {
-			cmdArgs = append(cmdArgs, pgFmt()...)
+			cmdArgs = append(cmdArgs, pgFmt...)
 		}
 		db := opts.DefaultDB
 		if db == "" {
@@ -182,11 +184,10 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		if opts.IsPod {
 			res.DockerExecCmd = fmt.Sprintf("%s%s psql -U postgres -d %s", pgDex, ctr, db)
 		} else if isPgPool {
-			res.DockerExecCmd = pgDex + "pgpool psql -h 127.0.0.1 -p 9999 -U postgres"
+			res.DockerExecCmd = fmt.Sprintf("%s%s psql -h 127.0.0.1 -p 9999 -U postgres", pgDex, execCtr)
 		} else {
 			res.DockerExecCmd = fmt.Sprintf("%s%s psql -h %s -p %d -U postgres -d %s", pgDex, execCtr, ctr, intPort, db)
 		}
-
 	default:
 		res.Binary, res.ExecEnv = "mysql", []string{"MYSQL_PWD=" + opts.Password}
 		if fam == "mariadb" {
