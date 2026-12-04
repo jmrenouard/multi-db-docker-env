@@ -21,10 +21,10 @@ Configuration keys loaded by [config.go](../../../pkg/config/config.go) and cert
 
 | Topology | Directory & Mount | CA & Leaf Files (`0644` certs / `0600` keys) | Engine TLS Flags & Make Target |
 |---|---|---|---|
-| `galera`, `repli` | `ssl/` (`/etc/mysql/ssl/:ro`) | `ca-cert.pem`, `server-cert.pem`, `server-key.pem`, `client-cert.pem`, `client-key.pem` | `ssl=1`, `ssl-ca`, `ssl-cert`, `ssl-key`, `require_secure_transport=ON` (`make gen-ssl`) |
+| `galera`, `repli` | `ssl/` (`/etc/mysql/ssl/:ro`) | `ca-cert.pem`, `server-cert.pem`, `server-key.pem`, `client-cert.pem`, `client-key.pem` | `ssl=1`, `ssl-ca`, `ssl-cert`, `ssl-key` (`conf/ssl.cnf`; `require_secure_transport` optional) (`make gen-ssl`) |
 | `innodb` | `ssl/innodb/` | `ca-cert.pem`, `server-cert.pem`, `server-key.pem` (`mysql_node1`–`3`, `haproxy_innodb`) | `require_secure_transport=ON` (`make gen-ssl-innodb`) |
 | `innodb97` | `ssl/innodb97/` | `ca-cert.pem`, `server-cert.pem`, `server-key.pem` (`mysql97_node1`–`3`, `haproxy_innodb97`) | `require_secure_transport=ON` (`make gen-ssl-innodb`) |
-| `pgpool` | `ssl/pgpool/` (`/etc/ssl/pgpool/:ro`) | `ca-cert.pem`, `server.crt`, `server.key` | `ssl=on`, `PGPOOL_PARAMS_SSL=on` (`make gen-ssl-pgpool`) |
+| `pgpool` | `ssl/pgpool/` (`/var/lib/pgpool/ssl/:ro`) | `ca-cert.pem`, `server.crt`, `server.key` | `ssl=on`, `PGPOOL_PARAMS_SSL=on` (`make gen-ssl-pgpool`) |
 | `patroni` | `certs_patroni/` (`/etc/patroni/certs/`) | `ca.crt`, `etcd-*.{crt,key}`, `patroni-api.{crt,key}`, `postgresql-*.{crt,key}`, `haproxy.pem` | `PG_HBA_SSL_TYPE=hostssl`, `PGSSLMODE=verify-ca` (`make gen-ssl-patroni`) |
 | `mongo` / `mongo8` | `ssl/mongo/` / `ssl/certs/mongo8/` (`/etc/ssl/mongo/:ro`) | `ca.pem`, `server.crt`, `server.key`, combined `mongodb.pem` | `--tlsMode requireTLS` (`make gen-ssl-mongo`) |
 

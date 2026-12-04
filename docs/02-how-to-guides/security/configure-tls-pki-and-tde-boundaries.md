@@ -51,7 +51,7 @@ bash ./tests/test_security_ssl.sh
 ```
 
 2. Run `./mdb test <env>` on the active TLS cluster to make sure that TLS works.
-3. For MariaDB clusters, run `SHOW STATUS LIKE 'Ssl_cipher';` and confirm `require_secure_transport=ON` in `ssl.cnf`.
+3. For MariaDB clusters, run `SHOW STATUS LIKE 'Ssl_cipher';` to check the active TLS cipher.
 
 ## Rollback Procedure
 

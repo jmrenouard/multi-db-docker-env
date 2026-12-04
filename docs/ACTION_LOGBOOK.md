@@ -82,9 +82,15 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| **ACT-200** | `2026-12-04T13:25Z` | `#772` / `docs/issue-772-lot1-migrate-en-1` | `IN PROGRESS` | **Request**: Lot 1 PR-1 — migrate exclusive EN cluster, topology, and TLS details from 10 flat guides into `docs/`. **Changes**: Updated `docs/02-how-to-guides/` (`deploy-standalone-and-clusters.md`, `remediate-cluster-failover-and-quorum.md`, `configure-tls-pki-and-tde-boundaries.md`) and `docs/03-reference/` (`topology-and-port-matrix.md`, `environment-and-tls-matrix.md`); deferred `04-explanation/` to `PR-1b` (`< 15K` cap). **Result**: `ste_check.py` `0` errors; Python `unittest` (`129` OK) & strict MkDocs EN/FR pending PR review. |
+| *None* | — | — | — | All current actions are completed and archived below. |
 
 ## 2. Completed Actions (`COMPLETED`)
+
+### ACT-200 -- Lot 1 PR-1: Migrate EN Cluster, Topology & TLS Details (`#772`, PR `#773`)
+- **Timestamp / Issue / Branch**: `2026-12-04T13:25Z` | `#772` / PR `#773` | `docs/issue-772-lot1-migrate-en-1`
+- **Request**: Migrate exclusive EN details from 10 flat guides into `docs/` (`< 15K` chars).
+- **Changes**: Updated `docs/02-how-to-guides/{deployment/deploy-standalone-and-clusters.md,incident-response/remediate-cluster-failover-and-quorum.md,security/configure-tls-pki-and-tde-boundaries.md}` and `docs/03-reference/{architecture-specs/topology-and-port-matrix.md,configuration/environment-and-tls-matrix.md}` (`RCA-154`); fixed PR `#773` review items (`/var/lib/pgpool/ssl/:ro`, optional `require_secure_transport`, `galera_01`–`03`, `mariadb_01`–`03`).
+- **Result**: `ste_check.py` (`0`), `unittest` (`129` OK, `6` skipped), strict MkDocs EN/FR (`0`).
 
 ### ACT-199 -- Remediate Technical Debt, Add Native PG Verifiers & Expand Unit/E2E Test Coverage (`#752`-`#758`, `#760`, `#763`, `#770`)
 - **Timestamp / Issue / Branch**: `2026-12-03T16:10Z` | Issues `#752`-`#758`, `#760`, `#763`, `#770` | `docs/issue-770-act199-rca153-tech-debt`
