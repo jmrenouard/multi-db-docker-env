@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-249 -- Lot 2 PR-30c: Compact `inject-data`, `test-all` & `test-all-topologies` in `Makefile` (`#870`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:10Z` | `#870` | `refactor/issue-870-lot2-compact-makefile-6c`
+- **Request**: Compact `inject-data`, `test-all`, `test-all-topologies`, and `test-config` in `Makefile` (`< 15K` chars; `check-galera`/`check-repli` deferred to `PR-30d` if needed).
+- **Changes**: Delegated `inject-data` to `./mdb inject`, compacted `test-all` via `STANDALONE_PROFILES` and `test-all-topologies` via `HA_TOPOS`/`MONGO_TOPOS` loops, and replaced all remaining `$(MAKE)` calls (incl. `test-config`) with literal `make`; recorded `ACT-249`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-248 -- Lot 2 PR-30b: Compact CLI Wrappers, Help & Sample DB Injection in `Makefile` (`#868`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:05Z` | `#868` | `refactor/issue-868-lot2-compact-makefile-6b`
 - **Request**: Compact `help`, core `./mdb` wrappers (`catalog`, `doctor`, `interactive`, `lint`, `stop`, `status`, `info`, `logs`, `mycnf`, `client`), and `inject-employees`/`inject-sakila` in `Makefile` (`< 15K` chars; `check-*`/`inject-data`/`test-all*` deferred to `PR-30c`).
