@@ -172,6 +172,8 @@ def _makefile_targets():
             toks.extend(vars_map.get(vm.group(1), [t]) if vm else [t])
         vars_map[m.group(1)] = toks
     targets = set(re.findall(r"^([A-Za-z0-9_.-]+)\s*:", mk, re.M))
+    for m in re.finditer(r"^\$\(([A-Z0-9_]+)\)\s*:", mk, re.M):
+        targets.update(vars_map.get(m.group(1), []))
     for fn, fmt in (("addprefix", "{arg}{item}"), ("addsuffix", "{item}{arg}")):
         for m in re.finditer(rf"\$\({fn}\s+([^,]+),\$\(([A-Z0-9_]+)\)\)", mk):
             for item in vars_map.get(m.group(2), []):

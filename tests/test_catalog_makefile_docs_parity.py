@@ -145,11 +145,12 @@ class TestCatalogMakefileDocsParity(unittest.TestCase):
 
     def test_makefile_covers_all_active_envs(self) -> None:
         pg_stacks_match = re.search(r"^PG_STACKS\s*=\s*(.+)$", self.makefile_text, re.M)
-        pg_stacks = set(pg_stacks_match.group(1).split()) if pg_stacks_match else set()
+        standalone_match = re.search(r"^STANDALONE_PROFILES\s*=\s*(.+)$", self.makefile_text, re.M)
+        var_envs = set(pg_stacks_match.group(1).split() if pg_stacks_match else []) | set(standalone_match.group(1).split() if standalone_match else [])
         uncovered = []
         for env in self.active_envs:
             eid = str(env["id"])
-            if eid in pg_stacks:
+            if eid in var_envs:
                 continue
             pat = re.compile(rf"^(?:up-{re.escape(eid)}|{re.escape(eid)}-up|{re.escape(eid)})\s*:", re.M)
             if not pat.search(self.makefile_text) and f"./mdb up {eid}" not in self.makefile_text:
