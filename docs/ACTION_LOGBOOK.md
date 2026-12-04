@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-202 -- Lot 1 PR-2a: Migrate Supported Products & TDE Reference Docs (`#776`)
+- **Timestamp / Issue / Branch**: `2026-12-04T13:42Z` | `#776` | `docs/issue-776-lot1-migrate-en-2a`
+- **Request**: Migrate exclusive EN details from `documentation/supported_products.md` and `documentation/tde_encryption.md` into `docs/03-reference/` (`< 15K` chars).
+- **Changes**: Added `docs/03-reference/architecture-specs/supported-products-and-eol-matrix.md` and `docs/03-reference/configuration/tde-and-encryption-reference.md`; wired `docs/03-reference/index.md` and `mkdocs.yml` (`scripts.md`, `tests.md`, `makefile.md`, `pg_multimaster.md` deferred to `PR-2b`+); updated `docs/ACTION_LOGBOOK.md`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-201 -- Lot 1 PR-1b: Migrate EN Architecture Diagrams & Cluster Internals (`#774`)
 - **Timestamp / Issue / Branch**: `2026-12-04T13:37Z` | `#774` | `docs/issue-774-lot1-migrate-en-1b`
 - **Request**: Migrate deferred exclusive EN architectural diagrams, observability/layout details, and cluster internals into `docs/04-explanation/` (`< 15K` chars).
