@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-240 -- Lot 2 PR-25b: Compact Bucardo, Citus, Cockroach & Yugabyte in `Makefile` (`#852`)
+- **Timestamp / Issue / Branch**: `2026-12-04T17:30Z` | `#852` | `refactor/issue-852-lot2-compact-makefile-1b`
+- **Request**: Compact `bucardo`, `citus`, `cockroach`, and `yugabyte` targets in `Makefile` via `PG_V1_STACKS` static pattern rules delegating to `./mdb` (`< 15K` chars; leaving `pg18-*`/`yt-cluster` for `PR-25c`).
+- **Changes**: Added `bucardo`, `citus`, `cockroach`, and `yugabyte` to `PG_V1_STACKS` generic pattern rules in `Makefile` (literal `make`, `PG_STACKS` preserved); recorded `ACT-240`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-239 -- Lot 2 PR-25a: Expand Makefile Target Discovery & Compact First 5 PG Stacks (`#850`)
 - **Timestamp / Issue / Branch**: `2026-12-04T17:15Z` | `#850` | `refactor/issue-850-lot2-compact-makefile-1a`
 - **Request**: Update Makefile target discovery in doc tests and compact `PG_V1_STACKS` (`pg17-baseline`..`pgedge`) in `Makefile` (`< 15K` chars).

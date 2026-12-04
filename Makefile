@@ -217,10 +217,10 @@ $(addprefix setup-,$(PG_STACKS)): setup-%:
 		esac; \
 	fi
 
-PG_V1_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge
+PG_V1_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte
 
 $(addsuffix -up,$(PG_V1_STACKS)): %-up:
-	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "pg17-baseline" ]; then docker compose -f docker-compose-$*.yml up -d; else docker compose -f docker-compose-$*.yml up -d && make setup-$*; fi
+	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "pg17-baseline" ]; then docker compose -f docker-compose-$*.yml up -d; elif [ "$*" = "bucardo" ]; then docker compose -f docker-compose-$*.yml up -d --build && make setup-$*; else docker compose -f docker-compose-$*.yml up -d && make setup-$*; fi
 
 $(addsuffix -down,$(PG_V1_STACKS)): %-down: down-% ;
 
@@ -247,67 +247,11 @@ $(addsuffix -status,$(PG_V1_STACKS)): %-status:
 		pg-logical) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_logical_sub psql -U postgres -d labdb -c "SELECT subname, subenabled FROM pg_subscription;" ;; \
 		pg-birep) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg_birep_node1 psql -U postgres -d labdb -c "SELECT subname, subenabled FROM pg_subscription;" ;; \
 		pgedge) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pgedge_node1 psql -U postgres -d labdb -c "SELECT sub_name, status FROM spock.sub_show_status();" ;; \
+		bucardo) docker compose -f docker-compose-$*.yml ps && docker exec bucardo_daemon bucardo status sync_mm ;; \
+		citus) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" citus_coord psql -U postgres -d labdb -c "SELECT nodeid, nodename, isactive FROM pg_dist_node ORDER BY nodeid;" ;; \
+		cockroach) docker exec crdb_node1 /cockroach/cockroach node status --insecure --host=crdb_node1:26257 ;; \
+		yugabyte) docker exec yb_node1 /home/yugabyte/bin/yugabyted status --base_dir=/home/yugabyte/var ;; \
 	esac
-
-BUCARDO_COMPOSE = docker-compose-bucardo.yml
-bucardo-up: ## Start 2-node PG 17 + Bucardo 5 multi-master stack
-	docker compose -f $(BUCARDO_COMPOSE) up -d --build && bash ./scripts/bucardo/setup_bucardo.sh
-bucardo-down: ## Stop Bucardo cluster and remove volumes
-	docker compose -f $(BUCARDO_COMPOSE) down -v
-bucardo-status: ## Show Bucardo multi-master sync status
-	docker compose -f $(BUCARDO_COMPOSE) ps && docker exec bucardo_daemon bucardo status sync_mm
-bucardo-logs: ## Follow Bucardo cluster logs
-	docker compose -f $(BUCARDO_COMPOSE) logs -f
-bucardo-ps: ## List Bucardo containers
-	docker compose -f $(BUCARDO_COMPOSE) ps
-test-bucardo: ## Run Bucardo functional and empirical limits tests
-	@bash ./tests/test_bucardo.sh
-bucardo-test: test-bucardo
-
-CITUS_COMPOSE = docker-compose-citus.yml
-citus-up: ## Start 3-node Citus 14.2 distributed PostgreSQL 17 cluster
-	docker compose -f $(CITUS_COMPOSE) up -d && bash ./scripts/citus/setup_citus.sh
-citus-down: ## Stop Citus cluster and remove volumes
-	docker compose -f $(CITUS_COMPOSE) down -v
-citus-status: ## Show Citus worker membership
-	docker compose -f $(CITUS_COMPOSE) ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" citus_coord psql -U postgres -d labdb -c "SELECT nodeid, nodename, isactive FROM pg_dist_node ORDER BY nodeid;"
-citus-logs: ## Follow Citus cluster logs
-	docker compose -f $(CITUS_COMPOSE) logs -f
-citus-ps: ## List Citus containers
-	docker compose -f $(CITUS_COMPOSE) ps
-test-citus: ## Run Citus functional and empirical limits tests
-	@bash ./tests/test_citus.sh
-citus-test: test-citus
-
-COCKROACH_COMPOSE = docker-compose-cockroach.yml
-cockroach-up: ## Start 3-node CockroachDB v25.4 Raft cluster
-	docker compose -f $(COCKROACH_COMPOSE) up -d && bash ./scripts/cockroach/setup_cockroach.sh
-cockroach-down: ## Stop CockroachDB cluster and remove volumes
-	docker compose -f $(COCKROACH_COMPOSE) down -v
-cockroach-status: ## Show CockroachDB cluster node status
-	docker exec crdb_node1 /cockroach/cockroach node status --insecure --host=crdb_node1:26257
-cockroach-logs: ## Follow CockroachDB cluster logs
-	docker compose -f $(COCKROACH_COMPOSE) logs -f
-cockroach-ps: ## List CockroachDB containers
-	docker compose -f $(COCKROACH_COMPOSE) ps
-test-cockroach: ## Run CockroachDB functional and empirical limits tests
-	@bash ./tests/test_cockroach.sh
-cockroach-test: test-cockroach
-
-YUGABYTE_COMPOSE = docker-compose-yugabyte.yml
-yugabyte-up: ## Start 3-node YugabyteDB 2026.1.3 RF=3 cluster
-	docker compose -f $(YUGABYTE_COMPOSE) up -d && bash ./scripts/yugabyte/setup_yugabyte.sh
-yugabyte-down: ## Stop YugabyteDB cluster and remove volumes
-	docker compose -f $(YUGABYTE_COMPOSE) down -v
-yugabyte-status: ## Show YugabyteDB node and YSQL status
-	docker exec yb_node1 /home/yugabyte/bin/yugabyted status --base_dir=/home/yugabyte/var
-yugabyte-logs: ## Follow YugabyteDB cluster logs
-	docker compose -f $(YUGABYTE_COMPOSE) logs -f
-yugabyte-ps: ## List YugabyteDB containers
-	docker compose -f $(YUGABYTE_COMPOSE) ps
-test-yugabyte: ## Run YugabyteDB functional and empirical limits tests
-	@bash ./tests/test_yugabyte.sh
-yugabyte-test: test-yugabyte
 
 bench-pg-multimaster: ## Run sequential empirical benchmarks across 8 PostgreSQL topologies
 	@bash ./scripts/bench_pg_multimaster.sh
@@ -400,10 +344,6 @@ clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-dow
         innodb97-up innodb97-down innodb97-status innodb97-logs innodb97-ps test-innodb97 \
         mongo-up mongo-down mongo-status mongo-logs mongo-ps test-mongo \
         mongo8-up mongo8-down mongo8-status mongo8-logs mongo8-ps test-mongo8 \
-        bucardo-up bucardo-down bucardo-status bucardo-logs bucardo-ps test-bucardo bucardo-test \
-        citus-up citus-down citus-status citus-logs citus-ps test-citus citus-test \
-        cockroach-up cockroach-down cockroach-status cockroach-logs cockroach-ps test-cockroach cockroach-test \
-        yugabyte-up yugabyte-down yugabyte-status yugabyte-logs yugabyte-ps test-yugabyte yugabyte-test \
         pg18-streaming-up pg18-streaming-down pg18-streaming-status pg18-streaming-logs pg18-streaming-ps test-pg18-streaming pg18-streaming-test \
         pg18-logical-up pg18-logical-down pg18-logical-status pg18-logical-logs pg18-logical-ps test-pg18-logical pg18-logical-test \
         pg18-birep-up pg18-birep-down pg18-birep-status pg18-birep-logs pg18-birep-ps test-pg18-birep pg18-birep-test \
