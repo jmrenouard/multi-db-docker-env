@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-235 -- Lot 1 PR-21: Trim First Half of Migrated `pg_multimaster_fr.md` Before Removal (`#842`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:40Z` | `#842` | `chore/issue-842-lot1-trim-pg-multimaster-fr`
+- **Request**: Trim the first ~50% of retired flat guide `documentation/pg_multimaster_fr.md` (`< 15K` chars) before final `git rm` + hygiene filter cleanup in `PR-22`.
+- **Changes**: Removed lines 3–106 (overview/matrix/V1 benchmarks/SQLSTATEs, already migrated to `docs/`) from `documentation/pg_multimaster_fr.md`; recorded `ACT-235`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-234 -- Lot 1 PR-20: Remove Remaining Migrated `pg_multimaster.md` Flat Guide (`#840`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:35Z` | `#840` | `chore/issue-840-lot1-rm-pg-multimaster`
 - **Request**: Part 2 of 2 removing remaining retired flat guide `documentation/pg_multimaster.md` via `git rm` (`< 15K` chars).
