@@ -326,3 +326,42 @@ func TestTopology_CatalogCertAndComposeParity(t *testing.T) {
 		}
 	}
 }
+
+func TestPGStacks_UpRunsComposeAndSetupWithBucardoBuild(t *testing.T) {
+	ctx := context.Background()
+	cat := catalog.DefaultCatalog()
+	stacks := []string{
+		"pg17-baseline", "pg-streaming", "pg-logical", "pg-birep",
+		"pgedge", "bucardo", "citus", "cockroach", "yugabyte",
+		"pg18-streaming", "pg18-logical", "pg18-birep", "yt-cluster",
+	}
+	for _, name := range stacks {
+		t.Run(name, func(t *testing.T) {
+			mock := &docker.MockCommandRunner{Output: []byte("ok\n")}
+			client := docker.NewClientWithRunner(mock)
+			topo, err := DefaultRegistry().Get(name)
+			if err != nil {
+				t.Fatalf("Get(%s): %v", name, err)
+			}
+			if err := topo.Up(ctx, client); err != nil {
+				t.Fatalf("%s Up: %v", name, err)
+			}
+			var lines []string
+			for _, c := range mock.Calls {
+				lines = append(lines, strings.Join(c, " "))
+			}
+			joined := strings.Join(lines, "\n")
+			wantUp := "docker compose -f docker-compose-" + name + ".yml up -d"
+			if name == "bucardo" {
+				wantUp += " --build"
+			}
+			if !strings.Contains(joined, wantUp) {
+				t.Fatalf("%s missing %q in calls:\n%s", name, wantUp, joined)
+			}
+			env, _ := cat.Lookup(name)
+			if env.SetupScript != "" && !strings.Contains(joined, "bash "+env.SetupScript) {
+				t.Fatalf("%s missing setup script %q in calls:\n%s", name, env.SetupScript, joined)
+			}
+		})
+	}
+}

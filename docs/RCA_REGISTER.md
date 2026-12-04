@@ -1164,6 +1164,15 @@
 - **Applied Change / Fix**: Refactored `scripts/setup_repli.sh` to execute all SQL and `mariadb-dump` inside containers via `docker compose -f docker-compose-repli.yml exec -T` and skip re-sync when `Slave_IO_Running=Yes` and `Slave_SQL_Running=Yes` (unless `--force`); added `test_setup_repli_is_idempotent_and_uses_container_exec`. (`bucardo --build` split to `PR-B1b` for `< 15K` diff.)
 - **Result & Non-Regression Test**: `test_config.sh` (exit `0`), `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass.
 
+### RCA-157 -- Missing `bucardo --build` on Topology Up & Unchecked `test-all-topologies` Teardown (`#880`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-254` / `#880`)
+- **Observed Symptom**: `BucardoTopology` inherited `BaseTopology.Up` without `--build`, `Makefile` `up-bucardo` omitted `--build`, and `test-all-topologies` ignored non-zero teardown exits in its topology loops.
+- **Root Cause Analysis (5 Whys)**:
+  1. *Why did `bucardo` omit `--build`?* `BaseTopology.Up` only exposed `ComposeUp` (no `--build` flag), and `Makefile` `up-%` passed identical flags for all `PG_STACKS`.
+  2. *Why were teardown failures masked?* `test-all-topologies` chained `make "$$t-down"` without `|| exit 1`.
+- **Applied Change / Fix**: Added `ComposeUpBuild`, `BaseTopology.upWithOptions`, `BucardoTopology.Up` (`build=true`), `--build` for `up-bucardo` and `|| exit 1` teardown checks in `Makefile`, `TestPGStacks_UpRunsComposeAndSetupWithBucardoBuild`, and `INNODB_PRIMARY` assertion for `innodb97` test routing in `cmd/mdb/main_test.go`.
+- **Result & Non-Regression Test**: `wsl bash ./tests/test_config.sh`, `wsl make -n`, `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

@@ -77,7 +77,7 @@ test-perf-mongo: ## Run performance benchmark suite on MongoDB ReplicaSet
 PG_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte pg18-streaming pg18-logical pg18-birep yt-cluster
 
 $(addprefix up-,$(PG_STACKS)): up-%:
-	docker compose -f docker-compose-$*.yml up -d
+	docker compose -f docker-compose-$*.yml up -d $(if $(filter bucardo,$*),--build,)
 $(addprefix down-,$(PG_STACKS)): down-%:
 	docker compose -f docker-compose-$*.yml down -v
 $(addprefix setup-,$(PG_STACKS)): setup-%:
@@ -217,8 +217,8 @@ test-all: ## Run E2E verification across all standalone database profiles
 	@echo "✅ All services tested successfully!"
 
 test-all-topologies: test-config test-all ## Run E2E verification tests across ALL standalone DBs and HA topologies
-	@for t in full-galera:down-galera full-repli:down-repli; do make "$${t%%:*}" || exit 1; make "$${t#*:}"; done
-	@for t in $(HA_TOPOS) $(MONGO_TOPOS); do make "$$t-up" && make "test-$$t" || exit 1; make "$$t-down"; done
+	@for t in full-galera:down-galera full-repli:down-repli; do make "$${t%%:*}" || exit 1; make "$${t#*:}" || exit 1; done
+	@for t in $(HA_TOPOS) $(MONGO_TOPOS); do make "$$t-up" && make "test-$$t" || exit 1; make "$$t-down" || exit 1; done
 	@make test-failover && make test-backup-restore && make test-all-report
 	@echo "🎉 FULL E2E TOPOLOGY TEST SUITE PASSED SUCCESSFULLY!"
 

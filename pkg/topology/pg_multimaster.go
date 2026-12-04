@@ -1,5 +1,11 @@
 package topology
 
+import (
+	"context"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
+)
+
 // PgStreamingTopology manages the 2-node PG 17 physical streaming replication stack.
 type PgStreamingTopology struct{ *BaseTopology }
 
@@ -73,6 +79,11 @@ func NewBucardoTopology() *BucardoTopology {
 			nil,
 		),
 	}
+}
+
+// Up builds the custom Bucardo PG image before starting containers and running setup.
+func (b *BucardoTopology) Up(ctx context.Context, client *docker.Client) error {
+	return b.upWithOptions(ctx, client, true)
 }
 
 // CitusTopology manages the 3-node Citus 14.2 distributed PG 17 cluster.
