@@ -1,6 +1,7 @@
 package pki
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -286,11 +287,14 @@ var (
 	lookPathFn = exec.LookPath
 	chownFn    = os.Chown
 	dockerRun  = func(args ...string) ([]byte, error) {
-		return exec.Command("docker", args...).CombinedOutput()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	}
 )
 
-func parseOwner(owner string) (int, int, error) {
+// ParseOwner parses a uid:gid specification within 32-bit unsigned bounds.
+func ParseOwner(owner string) (int, int, error) {
 	p := strings.Split(strings.TrimSpace(owner), ":")
 	if len(p) != 2 {
 		return 0, 0, fmt.Errorf("invalid --chown %q", owner)
@@ -385,7 +389,7 @@ func (p *PKIEngine) ChownTopologyCerts(topology, owner string) error {
 	if strings.TrimSpace(owner) == "" {
 		return nil
 	}
-	uid, gid, err := parseOwner(owner)
+	uid, gid, err := ParseOwner(owner)
 	if err != nil {
 		return err
 	}
