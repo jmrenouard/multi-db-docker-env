@@ -95,14 +95,18 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		if opts.Batch {
 			cmdArgs = append(cmdArgs, "--format=tsv")
 		}
+		db := opts.DefaultDB
+		if db == "" {
+			db = "defaultdb"
+		}
 		if opts.DefaultDB != "" {
 			cmdArgs = append(cmdArgs, "-d", opts.DefaultDB)
 		}
 		if opts.HostPort > 0 {
-			res.HostCLICmd = fmt.Sprintf("cockroach sql --insecure --host=%s:%d", host, opts.HostPort)
-			res.DSNURI = fmt.Sprintf("postgresql://root@%s:%d/defaultdb?sslmode=disable", host, opts.HostPort)
+			res.HostCLICmd = fmt.Sprintf("cockroach sql --insecure --host=%s:%d -d %s", host, opts.HostPort, db)
+			res.DSNURI = fmt.Sprintf("postgresql://root@%s:%d/%s?sslmode=disable", host, opts.HostPort, db)
 		}
-		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s sql --insecure --host=%s:%d", execCtr, res.Binary, ctr, intPort)
+		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s sql --insecure --host=%s:%d -d %s", execCtr, res.Binary, ctr, intPort, db)
 
 	case "yugabytedb":
 		if ctr == "" {
@@ -115,41 +119,58 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		res.Binary = "/home/yugabyte/bin/ysqlsh"
 		cmdArgs = []string{res.Binary, "-h", ybHost, "-p", strconv.Itoa(intPort), "-U", "yugabyte"}
 		db := opts.DefaultDB
-		if !opts.Batch && db == "" {
+		if db == "" {
 			db = "labdb"
 		}
-		if db != "" {
-			cmdArgs = append(cmdArgs, "-d", db)
-		}
+		cmdArgs = append(cmdArgs, "-d", db)
 		if opts.Batch {
 			cmdArgs = append(cmdArgs, pgFmt...)
 		}
 		if opts.HostPort > 0 {
-			res.HostCLICmd = fmt.Sprintf("psql -h %s -p %d -U yugabyte -d labdb", host, opts.HostPort)
-			res.DSNURI = fmt.Sprintf("postgresql://yugabyte@%s:%d/labdb", host, opts.HostPort)
+			res.HostCLICmd = fmt.Sprintf("psql -h %s -p %d -U yugabyte -d %s", host, opts.HostPort, db)
+			res.DSNURI = fmt.Sprintf("postgresql://yugabyte@%s:%d/%s", host, opts.HostPort, db)
 		}
-		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s -h %s -p %d -U yugabyte -d labdb", execCtr, res.Binary, ybHost, intPort)
+		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s -h %s -p %d -U yugabyte -d %s", execCtr, res.Binary, ybHost, intPort, db)
 	case "mongodb":
-		const flags = "--tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem"
+		tlsFlags := "--tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem"
+		if opts.TLS && opts.CACert != "" {
+			tlsFlags = "--tlsCAFile /etc/ssl/mongo/ca.pem --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem"
+		}
 		res.Binary = "mongosh"
-		cmdArgs = append([]string{res.Binary, "--tls"}, strings.Split(flags, " ")...)
-		if opts.Batch {
-			cmdArgs = append(cmdArgs, "--quiet")
+		if !opts.IsPod && ctr != "" && ctr != execCtr {
+			uri := fmt.Sprintf("mongodb://%s:%d/%s?tls=true", ctr, intPort, opts.DefaultDB)
+			cmdArgs = append([]string{res.Binary, uri}, strings.Split(tlsFlags, " ")...)
+		} else {
+			cmdArgs = append([]string{res.Binary, "--tls"}, strings.Split(tlsFlags, " ")...)
 			if opts.DefaultDB != "" {
 				cmdArgs = append(cmdArgs, opts.DefaultDB)
 			}
 		}
+		if opts.Batch {
+			cmdArgs = append(cmdArgs, "--quiet")
+		}
 		if opts.HostPort > 0 {
-			res.DSNURI = fmt.Sprintf("mongodb://%s:%d/?tls=true&tlsCAFile=%s", host, opts.HostPort, opts.CACert)
+			res.DSNURI = fmt.Sprintf("mongodb://%s:%d/%s?tls=true", host, opts.HostPort, opts.DefaultDB)
+			if opts.TLS && opts.CACert != "" {
+				res.DSNURI += "&tlsCAFile=" + opts.CACert
+			}
 			if opts.IsPod {
 				res.DSNURI += "&directConnection=true"
 			}
-			res.HostCLICmd = fmt.Sprintf(`mongosh "%s&tlsAllowInvalidCertificates=true"`, res.DSNURI)
+			if opts.TLS && opts.CACert != "" {
+				res.HostCLICmd = fmt.Sprintf(`mongosh "%s"`, res.DSNURI)
+			} else {
+				res.HostCLICmd = fmt.Sprintf(`mongosh "%s&tlsAllowInvalidCertificates=true"`, res.DSNURI)
+			}
 		}
 		if opts.IsPod {
-			res.DockerExecCmd = fmt.Sprintf("docker exec -it %s mongosh --tls %s", ctr, flags)
+			dbArg := ""
+			if opts.DefaultDB != "" {
+				dbArg = " " + opts.DefaultDB
+			}
+			res.DockerExecCmd = fmt.Sprintf("docker exec -it %s mongosh --tls %s%s", ctr, tlsFlags, dbArg)
 		} else {
-			res.DockerExecCmd = fmt.Sprintf(`docker exec -it %s mongosh "mongodb://%s:%d/?tls=true" %s`, execCtr, ctr, intPort, flags)
+			res.DockerExecCmd = fmt.Sprintf(`docker exec -it %s mongosh "mongodb://%s:%d/%s?tls=true" %s`, execCtr, ctr, intPort, opts.DefaultDB, tlsFlags)
 		}
 	case "postgres":
 		res.Binary, res.ExecEnv = "psql", []string{"PGPASSWORD=" + opts.Password}
@@ -158,6 +179,8 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 				execCtr = "pgpool"
 			}
 			cmdArgs = []string{res.Binary, "-h", "127.0.0.1", "-p", "9999", "-U", "postgres"}
+		} else if !opts.IsPod && ctr != "" && ctr != execCtr {
+			cmdArgs = []string{res.Binary, "-h", ctr, "-p", strconv.Itoa(intPort), "-U", "postgres"}
 		} else {
 			cmdArgs = []string{res.Binary, "-U", "postgres"}
 		}
@@ -195,6 +218,9 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		}
 		if opts.Batch {
 			cmdArgs = []string{res.Binary, "--batch", "-uroot", "--connect-timeout=5"}
+			if !opts.IsPod && ctr != "" && ctr != execCtr {
+				cmdArgs = append(cmdArgs, "-h", ctr, "-P", strconv.Itoa(intPort))
+			}
 			if opts.Commands && strings.EqualFold(strings.TrimSpace(opts.Engine), "mysql") {
 				cmdArgs = append(cmdArgs, "--commands")
 			}
@@ -202,24 +228,46 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 				cmdArgs = append(cmdArgs, "-D", opts.DefaultDB)
 			}
 		} else {
-			cmdArgs = []string{"sh", "-c", "if command -v mariadb >/dev/null 2>&1; then exec mariadb -uroot; else exec mysql -uroot; fi"}
+			extraArgs := []string{"-uroot"}
+			if !opts.IsPod && ctr != "" && ctr != execCtr {
+				extraArgs = append(extraArgs, "-h", ctr, "-P", strconv.Itoa(intPort))
+			}
+			if opts.DefaultDB != "" {
+				extraArgs = append(extraArgs, "-D", opts.DefaultDB)
+			}
+			if len(extraArgs) == 1 {
+				cmdArgs = []string{"sh", "-c", "if command -v mariadb >/dev/null 2>&1; then exec mariadb -uroot; else exec mysql -uroot; fi"}
+			} else {
+				cmdArgs = append([]string{"sh", "-c", `if command -v mariadb >/dev/null 2>&1; then exec mariadb "$@"; else exec mysql "$@"; fi`, "_"}, extraArgs...)
+			}
+		}
+		dbFlag := ""
+		if opts.DefaultDB != "" {
+			dbFlag = " -D " + opts.DefaultDB
 		}
 		if opts.HostPort > 0 {
-			res.HostCLICmd = fmt.Sprintf(`%s -h %s -P %d -u root -p"$DB_ROOT_PASSWORD"`, res.Binary, host, opts.HostPort)
+			res.HostCLICmd = fmt.Sprintf(`%s -h %s -P %d -u root -p"$DB_ROOT_PASSWORD"%s`, res.Binary, host, opts.HostPort, dbFlag)
 			if opts.TLS && opts.CACert != "" {
 				res.HostCLICmd += " --ssl-ca=" + opts.CACert
 			}
-			res.DSNURI = fmt.Sprintf("%s://root:$DB_ROOT_PASSWORD@%s:%d/", res.Binary, host, opts.HostPort)
+			res.DSNURI = fmt.Sprintf("%s://root:$DB_ROOT_PASSWORD@%s:%d/%s", res.Binary, host, opts.HostPort, opts.DefaultDB)
+			if opts.TLS && opts.CACert != "" {
+				res.DSNURI += "?ssl-ca=" + opts.CACert
+			}
 		}
 		const myDex = `docker exec -it -e MYSQL_PWD="$DB_ROOT_PASSWORD" `
 		if opts.IsPod {
-			res.DockerExecCmd = fmt.Sprintf("%s%s %s -uroot", myDex, ctr, res.Binary)
+			res.DockerExecCmd = fmt.Sprintf("%s%s %s -uroot%s", myDex, ctr, res.Binary, dbFlag)
 		} else {
-			res.DockerExecCmd = fmt.Sprintf("%s%s %s -h %s -P %d -uroot", myDex, execCtr, res.Binary, ctr, intPort)
+			res.DockerExecCmd = fmt.Sprintf("%s%s %s -h %s -P %d -uroot%s", myDex, execCtr, res.Binary, ctr, intPort, dbFlag)
 		}
 	}
 
-	res.ExecArgs = []string{"exec", "-i"}
+	execFlag := "-i"
+	if !opts.Batch {
+		execFlag = "-it"
+	}
+	res.ExecArgs = []string{"exec", execFlag}
 	if opts.WorkDir != "" {
 		res.ExecArgs = append(res.ExecArgs, "-w", opts.WorkDir)
 	}

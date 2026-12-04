@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-257 -- Fix PR-D1: `BuildClientCommand` Routing, TLS & DefaultDB (`#886`)
+- **Timestamp / Issue / Branch**: `2026-12-04T20:05Z` | `#886` | `fix/issue-886-client-cmd-hardening`
+- **Request**: Fix Sourcery `#847` findings in `pkg/catalog/client_cmd.go` (`cmd/mdb` split to PR-D2).
+- **Changes**: Added non-pod `ExecArgs` host/port, YB `labdb` batch default, `DefaultDB` parity, `tlsCAFile`/`?ssl-ca=`, `-it` for `!Batch`, unit tests, and `RCA-160`.
+- **Result**: `go test`, `test_config.sh`, and `unittest` (`132` OK, `6` skipped) pass (`< 15K` diff).
+
 ### ACT-256 -- Fix PR-C: `MARIA_TOPOS` `./mdb` Delegation, Quoting, Error Propagation & Final Compaction (`#884`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:55Z` | `#884` | `fix/issue-884-makefile-hardening-compaction`
 - **Request**: Fix all remaining Sourcery `Makefile` findings (`#875`, `#873`, `#867`, `#865`, `#863`, `#853`) and complete `Makefile` compaction (`< 15K` chars).

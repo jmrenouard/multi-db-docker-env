@@ -66,8 +66,19 @@ func TestBuildClientCommand(t *testing.T) {
 	if !strings.Contains(pg.HostCLICmd, "$DB_ROOT_PASSWORD") || !strings.Contains(pg.DSNURI, "sslmode=verify-ca") || !strings.Contains(pg.DockerExecCmd, "node1 psql -h haproxy-patroni -p 5000") || strings.Contains(pg.HostCLICmd+pg.DSNURI+pg.DockerExecCmd, sec) {
 		t.Fatalf("proxy pg: %+v", pg)
 	}
-	mg := BuildClientCommand(opt{Engine: "mongodb", EnvID: "mongo", Container: "mongo1", HostPort: 27411, InternalPort: 27017, TLS: true, CACert: "ssl/mongo/ca.pem", IsPod: true})
-	if !strings.Contains(mg.DSNURI, "directConnection=true") || !strings.Contains(mg.HostCLICmd, "tlsAllowInvalidCertificates=true") {
+	mg := BuildClientCommand(opt{Engine: "mongodb", EnvID: "mongo", Container: "mongo1", DefaultDB: "app", HostPort: 27411, InternalPort: 27017, TLS: true, CACert: "ssl/mongo/ca.pem", IsPod: true})
+	if !strings.Contains(mg.DSNURI, "directConnection=true") || !strings.Contains(mg.HostCLICmd, "tlsCAFile=ssl/mongo/ca.pem") || strings.Contains(mg.HostCLICmd, "tlsAllowInvalidCertificates") || !strings.Contains(strings.Join(mg.ExecArgs, " "), "--tlsCAFile /etc/ssl/mongo/ca.pem") || !slices.Contains(mg.ExecArgs, "app") {
 		t.Fatalf("mongo pod: %+v", mg)
+	}
+	for _, tc := range []struct{ o opt; w string }{
+		{opt{Engine: "mysql", EnvID: "innodb", Container: "haproxy_innodb", ExecCtr: "mysql_node1", DefaultDB: "appdb", HostPort: 6446, InternalPort: 6446, TLS: true, CACert: "ssl/innodb/ca-cert.pem"}, "haproxy_innodb -P 6446 -D appdb"},
+		{opt{Engine: "mongodb", EnvID: "mongo", Container: "haproxy_mongo", ExecCtr: "mongo1", DefaultDB: "app", HostPort: 27100, InternalPort: 27017, Batch: true}, "mongodb://haproxy_mongo:27017/app?tls=true"},
+		{opt{Engine: "yugabytedb", IsPod: true, Batch: true}, "-d labdb"},
+		{opt{Engine: "yugabytedb", DefaultDB: "mydb", HostPort: 15470, IsPod: true}, "-d mydb"},
+		{opt{Engine: "cockroachdb", DefaultDB: "crdb_app", HostPort: 15480, IsPod: true}, "-d crdb_app"},
+	} {
+		if r := BuildClientCommand(tc.o); !strings.Contains(strings.Join(r.ExecArgs, " ")+" "+r.HostCLICmd+" "+r.DSNURI, tc.w) {
+			t.Fatalf("%s missing %q: %+v", tc.o.Engine, tc.w, r)
+		}
 	}
 }
