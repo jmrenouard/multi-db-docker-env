@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-204 -- Lot 1 PR-2c: Expand MDB CLI & Makefile EN Reference (`#780`)
+- **Timestamp / Issue / Branch**: `2026-12-04T13:50Z` | `#780` | `docs/issue-780-lot1-migrate-en-2c`
+- **Request**: Migrate exclusive `Makefile` wrapper targets from `documentation/makefile.md` into `docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md` and clarify `mysql_docker.py` subcommands (`< 15K` chars).
+- **Changes**: Expanded `mdb-cli-and-makefile-reference.md` across global, standalone, EOL, Galera, Replication, Patroni, PgPool, InnoDB, Mongo, MySQLTuner, and 13 PG stacks (preserving `CAUTION: ... make clean-data`); updated `utility-scripts-reference.md` (`list|start|stop|rm|info`); deferred `pg_multimaster.md` to `PR-2d`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-203 -- Lot 1 PR-2b: Migrate Utility Scripts & Test Suites EN References (`#778`)
 - **Timestamp / Issue / Branch**: `2026-12-04T13:46Z` | `#778` | `docs/issue-778-lot1-migrate-en-2b`
 - **Request**: Migrate exclusive EN details from `documentation/scripts.md`, `documentation/tests.md`, and Patroni/PgPool test groups into `docs/03-reference/` (`< 15K` chars).
