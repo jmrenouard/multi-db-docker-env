@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-261 -- Lot 3 PR-31a: `./mdb pki gen` Alias, `--force`, `--chown` & `haproxy_mongo8` SAN (`#894`)
+- **Timestamp / Issue / Branch**: `2026-12-04T20:36Z` | `#894` | `feat/issue-894-lot3-pki-delegation`
+- **Request**: Implement Lot 3 PKI delegation (`gen` alias, `--force`, `--chown`, `haproxy_mongo8` SAN in PR-31a; `scripts/gen_ssl*.sh` shell wrappers queued in PR-31b for `< 15K` diff).
+- **Changes**: Added `runPKICmd` (`gen` alias, `--force`, `--chown`) in `cmd/mdb/main.go`, `ChownTopologyCerts` + `haproxy_mongo8` SAN in `pkg/pki/cert.go`, unit tests (`pkg/pki/cert_test.go`, `cmd/mdb/main_test.go`), and logged `ACT-261`.
+- **Result**: `go test -count=1 ./...`, `wsl bash ./tests/test_config.sh`, and `unittest` (`133` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-260 -- Fix PR-E2: Restore FR PG Multi-Master V1 Suite E Errors & Operational Caveats (`#892`)
 - **Timestamp / Issue / Branch**: `2026-12-04T20:29Z` | `#892` | `fix/issue-892-fr-pg-multimaster-caveats`
 - **Request**: Complete French parity after PR `#891` by updating `docs/03-reference-fr/pg-multimaster-et-benchmarks.md` with V1 Suite E errors, Cockroach retries, and operational caveats.

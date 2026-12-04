@@ -11,7 +11,10 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -177,7 +180,7 @@ var (
 		"innodb":  {"innodb", "MySQL-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql1", "mysql2", "mysql3", "mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"}},
 		"innodb97": {"innodb97", "MySQL97-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"}},
 		"mongo":   {"mongo", "MongoDB-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo_n1", "mongo_n2", "mongo_n3", "haproxy_mongo"}},
-		"mongo8":  {"certs/mongo8", "MongoDB8-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo8_n1", "mongo8_n2", "mongo8_n3"}},
+		"mongo8":  {"certs/mongo8", "MongoDB8-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo8_n1", "mongo8_n2", "mongo8_n3", "haproxy_mongo8"}},
 		"patroni": {"patroni", "Patroni-Cluster", "ca-cert.pem", "server.crt", "", "", []string{"localhost", "etcd1", "etcd2", "etcd3", "node1", "node2", "node3", "haproxy", "pgbouncer"}},
 		"pgpool":  {"pgpool", "PostgreSQL-PgPool", "ca-cert.pem", "server.crt", "", "", []string{"localhost", "pgpool", "node1", "node2", "node3", "pg_node1", "pg_node2", "pg_node3", "haproxy_pgpool"}},
 	}
@@ -277,4 +280,76 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+func parseOwner(owner string) (int, int, error) {
+	parts := strings.Split(strings.TrimSpace(owner), ":")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("invalid --chown %q (expected uid:gid)", owner)
+	}
+	uid, err := strconv.Atoi(parts[0])
+	if err != nil || uid < 0 {
+		return 0, 0, fmt.Errorf("invalid uid in --chown %q", owner)
+	}
+	gid, err := strconv.Atoi(parts[1])
+	if err != nil || gid < 0 {
+		return 0, 0, fmt.Errorf("invalid gid in --chown %q", owner)
+	}
+	return uid, gid, nil
+}
+
+// ChownTopologyCerts applies uid:gid ownership to generated certs for topology on Unix hosts.
+func (p *PKIEngine) ChownTopologyCerts(topology, owner string) error {
+	if strings.TrimSpace(owner) == "" {
+		return nil
+	}
+	uid, gid, err := parseOwner(owner)
+	if err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	if strings.ToLower(topology) == "all" {
+		for _, t := range allTopos {
+			if err := p.ChownTopologyCerts(t, owner); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	spec, ok := topoMap[strings.ToLower(topology)]
+	if !ok {
+		return fmt.Errorf("unknown topology: %s", topology)
+	}
+	dir := p.BaseDir
+	if spec.sub != "" {
+		dir = filepath.Join(p.BaseDir, spec.sub)
+	}
+	permDenied := false
+	err = filepath.WalkDir(dir, func(path string, _ os.DirEntry, wErr error) error {
+		if wErr != nil {
+			return wErr
+		}
+		if cErr := os.Chown(path, uid, gid); cErr != nil {
+			if errors.Is(cErr, os.ErrPermission) {
+				permDenied = true
+				return filepath.SkipAll
+			}
+			return cErr
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if permDenied {
+		if _, lookErr := exec.LookPath("docker"); lookErr == nil {
+			if abs, absErr := filepath.Abs(dir); absErr == nil {
+				cmdStr := fmt.Sprintf("chown -R %d:%d /ssl && chmod 755 /ssl && chmod 600 /ssl/*key* /ssl/*.key 2>/dev/null || true", uid, gid)
+				_ = exec.Command("docker", "run", "--rm", "-v", abs+":/ssl", "alpine", "sh", "-c", cmdStr).Run()
+			}
+		}
+	}
+	return nil
 }

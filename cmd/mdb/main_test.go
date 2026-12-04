@@ -178,6 +178,17 @@ func TestMain_InProcessSubcommands(t *testing.T) {
 	if !strings.Contains(verOut, "are valid") {
 		t.Fatalf("unexpected pki verify output: %q", verOut)
 	}
+	var pkiBuf bytes.Buffer
+	if err := runPKICmd([]string{"gen", "galera", "--dir", sslDir}, &pkiBuf); err != nil || !strings.Contains(pkiBuf.String(), "already valid") {
+		t.Fatalf("expected valid-cert skip for pki gen without --force, got %q, %v", pkiBuf.String(), err)
+	}
+	pkiBuf.Reset()
+	if err := runPKICmd([]string{"gen", "pgpool", "--dir", sslDir, "--force", "--chown", "999:999"}, &pkiBuf); err != nil || !strings.Contains(pkiBuf.String(), "Certificates for pgpool generated") {
+		t.Fatalf("expected pki gen pgpool --force --chown to succeed, got %q, %v", pkiBuf.String(), err)
+	}
+	if err := runPKICmd([]string{"gen", "galera", "--dir", sslDir, "--unknown"}, &pkiBuf); err == nil {
+		t.Fatal("expected unknown flag error")
+	}
 }
 
 func TestHelperProcess(t *testing.T) {

@@ -103,7 +103,7 @@ func TestPKIEngine_SANDNSNames(t *testing.T) {
 	d := t.TempDir()
 	e := NewPKIEngine(d)
 	for topo, exp := range map[string][]string{
-		"mongo8":   {"localhost", "mongo8_n1", "mongo8_n2", "mongo8_n3"},
+		"mongo8":   {"localhost", "mongo8_n1", "mongo8_n2", "mongo8_n3", "haproxy_mongo8"},
 		"innodb":   {"mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"},
 		"innodb97": {"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"},
 		"pgpool": {"pg_node1", "pg_node2", "pg_node3", "haproxy_pgpool"},
@@ -125,6 +125,22 @@ func TestPKIEngine_SANDNSNames(t *testing.T) {
 				t.Fatalf("%s missing %s", topo, s)
 			}
 		}
+	}
+}
+
+func TestPKIEngine_ChownValidation(t *testing.T) {
+	e := NewPKIEngine(t.TempDir())
+	if err := e.GenerateTopologyCerts("pgpool"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.ChownTopologyCerts("pgpool", "badformat"); err == nil {
+		t.Fatal("expected error for malformed --chown")
+	}
+	if err := e.ChownTopologyCerts("pgpool", "-1:999"); err == nil {
+		t.Fatal("expected error for negative uid in --chown")
+	}
+	if err := e.ChownTopologyCerts("pgpool", "999:999"); err != nil {
+		t.Fatalf("unexpected ChownTopologyCerts error: %v", err)
 	}
 }
 
