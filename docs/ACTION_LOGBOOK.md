@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-203 -- Lot 1 PR-2b: Migrate Utility Scripts & Test Suites EN References (`#778`)
+- **Timestamp / Issue / Branch**: `2026-12-04T13:46Z` | `#778` | `docs/issue-778-lot1-migrate-en-2b`
+- **Request**: Migrate exclusive EN details from `documentation/scripts.md`, `documentation/tests.md`, and Patroni/PgPool test groups into `docs/03-reference/` (`< 15K` chars).
+- **Changes**: Added `docs/03-reference/cli-and-scripts/utility-scripts-reference.md` and `docs/03-reference/cli-and-scripts/test-suites-reference.md`; wired `docs/03-reference/index.md` and `mkdocs.yml` (`makefile.md` and `pg_multimaster.md` deferred to `PR-2c`+); updated `docs/ACTION_LOGBOOK.md`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-202 -- Lot 1 PR-2a: Migrate Supported Products & TDE Reference Docs (`#776`)
 - **Timestamp / Issue / Branch**: `2026-12-04T13:42Z` | `#776` | `docs/issue-776-lot1-migrate-en-2a`
 - **Request**: Migrate exclusive EN details from `documentation/supported_products.md` and `documentation/tde_encryption.md` into `docs/03-reference/` (`< 15K` chars).
