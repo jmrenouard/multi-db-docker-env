@@ -3,9 +3,13 @@ package pki
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -133,14 +137,48 @@ func TestPKIEngine_ChownValidation(t *testing.T) {
 	if err := e.GenerateTopologyCerts("pgpool"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.ChownTopologyCerts("pgpool", "badformat"); err == nil {
-		t.Fatal("expected error for malformed --chown")
+	if e.ChownTopologyCerts("pgpool", "bad") == nil || e.ChownTopologyCerts("pgpool", "-1:9") == nil {
+		t.Fatal("expected error for invalid --chown")
 	}
-	if err := e.ChownTopologyCerts("pgpool", "-1:999"); err == nil {
-		t.Fatal("expected error for negative uid in --chown")
+	owner := "999:999"
+	if runtime.GOOS != "windows" {
+		owner = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
 	}
-	if err := e.ChownTopologyCerts("pgpool", "999:999"); err != nil {
-		t.Fatalf("unexpected ChownTopologyCerts error: %v", err)
+	if err := e.GenerateTopologyCerts("mariadb"); err != nil {
+		t.Fatal(err)
+	}
+	for _, topo := range []string{"pgpool", "mariadb"} {
+		if err := e.ChownTopologyCerts(topo, owner); err != nil {
+			t.Fatalf("%s: %v", topo, err)
+		}
+	}
+}
+
+func TestPKIEngine_ChownPermDeniedFallback(t *testing.T) {
+	origChown, origLook, origRun := chownFn, lookPathFn, dockerRun
+	defer func() { chownFn, lookPathFn, dockerRun = origChown, origLook, origRun }()
+	d := t.TempDir()
+	e := NewPKIEngine(d)
+	if err := e.GenerateTopologyCerts("mariadb"); err != nil || e.GenerateTopologyCerts("pgpool") != nil {
+		t.Fatal("cert gen failed")
+	}
+	chownFn = func(string, int, int) error { return os.ErrPermission }
+	lookPathFn = func(string) (string, error) { return "", errors.New("no docker") }
+	if err := chownFilesOrDir(d, topoTargetFiles(mariadbSpec), 999, 999); err == nil || !strings.Contains(err.Error(), "docker fallback unavailable") {
+		t.Fatalf("want unavailable err, got %v", err)
+	}
+	var gotArgs []string
+	lookPathFn = func(string) (string, error) { return "docker", nil }
+	dockerRun = func(args ...string) ([]byte, error) { gotArgs = args; return []byte("daemon down"), errors.New("exit 1") }
+	if err := chownFilesOrDir(d, topoTargetFiles(mariadbSpec), 999, 999); err == nil || !strings.Contains(err.Error(), "daemon down") {
+		t.Fatalf("want docker err, got %v", err)
+	}
+	if j := strings.Join(gotArgs, " "); strings.ContainsAny(j, `;"`) || strings.Contains(j, " -R ") || !strings.Contains(j, "/ssl/ca-cert.pem") {
+		t.Fatalf("bad scoped args: %v", gotArgs)
+	}
+	dockerRun = func(args ...string) ([]byte, error) { gotArgs = args; return nil, nil }
+	if err := chownFilesOrDir(filepath.Join(d, "pgpool"), nil, 999, 999); err != nil || !strings.Contains(strings.Join(gotArgs, " "), "-R 999:999 /ssl") {
+		t.Fatalf("sub-dir fallback failed: %v %v", err, gotArgs)
 	}
 }
 

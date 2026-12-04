@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -183,7 +185,11 @@ func TestMain_InProcessSubcommands(t *testing.T) {
 		t.Fatalf("expected valid-cert skip for pki gen without --force, got %q, %v", pkiBuf.String(), err)
 	}
 	pkiBuf.Reset()
-	if err := runPKICmd([]string{"gen", "pgpool", "--dir", sslDir, "--force", "--chown", "999:999"}, &pkiBuf); err != nil || !strings.Contains(pkiBuf.String(), "Certificates for pgpool generated") {
+	owner := "999:999"
+	if runtime.GOOS != "windows" {
+		owner = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
+	}
+	if err := runPKICmd([]string{"gen", "pgpool", "--dir", sslDir, "--force", "--chown", owner}, &pkiBuf); err != nil || !strings.Contains(pkiBuf.String(), "Certificates for pgpool generated") {
 		t.Fatalf("expected pki gen pgpool --force --chown to succeed, got %q, %v", pkiBuf.String(), err)
 	}
 	if err := runPKICmd([]string{"gen", "galera", "--dir", sslDir, "--unknown"}, &pkiBuf); err == nil {

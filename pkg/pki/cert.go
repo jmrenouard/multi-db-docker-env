@@ -282,20 +282,98 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 	return true, nil
 }
 
+var (
+	lookPathFn = exec.LookPath
+	chownFn    = os.Chown
+	dockerRun  = func(args ...string) ([]byte, error) {
+		return exec.Command("docker", args...).CombinedOutput()
+	}
+)
+
 func parseOwner(owner string) (int, int, error) {
 	parts := strings.Split(strings.TrimSpace(owner), ":")
 	if len(parts) != 2 {
-		return 0, 0, fmt.Errorf("invalid --chown %q (expected uid:gid)", owner)
+		return 0, 0, fmt.Errorf("invalid --chown %q", owner)
 	}
-	uid, err := strconv.Atoi(parts[0])
-	if err != nil || uid < 0 {
-		return 0, 0, fmt.Errorf("invalid uid in --chown %q", owner)
-	}
-	gid, err := strconv.Atoi(parts[1])
-	if err != nil || gid < 0 {
-		return 0, 0, fmt.Errorf("invalid gid in --chown %q", owner)
+	uid, e1 := strconv.Atoi(parts[0])
+	gid, e2 := strconv.Atoi(parts[1])
+	if e1 != nil || e2 != nil || uid < 0 || gid < 0 {
+		return 0, 0, fmt.Errorf("invalid --chown %q", owner)
 	}
 	return uid, gid, nil
+}
+
+func topoTargetFiles(spec topoSpec) []string {
+	f := []string{spec.caCert, keyName(spec.caCert), spec.srvCert, keyName(spec.srvCert)}
+	if spec.cliCert != "" {
+		f = append(f, spec.cliCert, keyName(spec.cliCert))
+	}
+	if spec.combined != "" {
+		f = append(f, spec.combined)
+	}
+	return f
+}
+
+func chownFilesOrDir(dir string, scopedFiles []string, uid, gid int) error {
+	permDenied := false
+	var existing []string
+	apply := func(p string) error {
+		if err := chownFn(p, uid, gid); err != nil {
+			if errors.Is(err, os.ErrPermission) {
+				permDenied = true
+				return filepath.SkipAll
+			}
+			return err
+		}
+		return nil
+	}
+	if scopedFiles != nil {
+		if err := apply(dir); err != nil && err != filepath.SkipAll {
+			return err
+		}
+		for _, f := range scopedFiles {
+			p := filepath.Join(dir, f)
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				existing = append(existing, f)
+				if !permDenied {
+					if err := apply(p); err != nil && err != filepath.SkipAll {
+						return err
+					}
+				}
+			}
+		}
+	} else if err := filepath.WalkDir(dir, func(p string, _ os.DirEntry, wErr error) error {
+		if wErr != nil {
+			return wErr
+		}
+		return apply(p)
+	}); err != nil {
+		return err
+	}
+	if !permDenied {
+		return nil
+	}
+	if _, err := lookPathFn("docker"); err != nil {
+		return fmt.Errorf("chown %s permission denied; docker fallback unavailable: %w", dir, err)
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	ownerArg := fmt.Sprintf("%d:%d", uid, gid)
+	args := []string{"run", "--rm", "-v", abs + ":/ssl", "alpine", "chown"}
+	if scopedFiles != nil {
+		args = append(args, ownerArg, "/ssl")
+		for _, f := range existing {
+			args = append(args, "/ssl/"+f)
+		}
+	} else {
+		args = append(args, "-R", ownerArg, "/ssl")
+	}
+	if out, err := dockerRun(args...); err != nil {
+		return fmt.Errorf("docker chown %s: %w (%s)", dir, err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // ChownTopologyCerts applies uid:gid ownership to generated certs for topology on Unix hosts.
@@ -323,33 +401,11 @@ func (p *PKIEngine) ChownTopologyCerts(topology, owner string) error {
 		return fmt.Errorf("unknown topology: %s", topology)
 	}
 	dir := p.BaseDir
+	var scopedFiles []string
 	if spec.sub != "" {
 		dir = filepath.Join(p.BaseDir, spec.sub)
+	} else {
+		scopedFiles = topoTargetFiles(spec)
 	}
-	permDenied := false
-	err = filepath.WalkDir(dir, func(path string, _ os.DirEntry, wErr error) error {
-		if wErr != nil {
-			return wErr
-		}
-		if cErr := os.Chown(path, uid, gid); cErr != nil {
-			if errors.Is(cErr, os.ErrPermission) {
-				permDenied = true
-				return filepath.SkipAll
-			}
-			return cErr
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if permDenied {
-		if _, lookErr := exec.LookPath("docker"); lookErr == nil {
-			if abs, absErr := filepath.Abs(dir); absErr == nil {
-				cmdStr := fmt.Sprintf("chown -R %d:%d /ssl && chmod 755 /ssl && chmod 600 /ssl/*key* /ssl/*.key 2>/dev/null || true", uid, gid)
-				_ = exec.Command("docker", "run", "--rm", "-v", abs+":/ssl", "alpine", "sh", "-c", cmdStr).Run()
-			}
-		}
-	}
-	return nil
+	return chownFilesOrDir(dir, scopedFiles, uid, gid)
 }
