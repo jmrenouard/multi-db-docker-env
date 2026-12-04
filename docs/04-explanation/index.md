@@ -10,4 +10,4 @@ Architecture decisions, trade-offs, and system internals.
 | Decisions | [ADR-003: Go Web UI and L7 GR Health Checks](design-decisions/adr-003-go-webui-and-gr-healthchecks.md) | Embedded UI, WSL2 bridge, `:9200` probes. |
 | Deep Dives | [Quorum, Replication, and TLS](deep-dives/quorum-replication-and-tls.md) | `RPO=0` trade-offs and TDE/KMS limits. |
 
-Legacy: [Global Architecture](../../documentation/architecture.md), [TDE Guide](../../documentation/tde_encryption.md).
+See also: [Global Topology](architecture-overview/global-topology-and-routing.md), [TDE Reference](../03-reference/configuration/tde-and-encryption-reference.md).

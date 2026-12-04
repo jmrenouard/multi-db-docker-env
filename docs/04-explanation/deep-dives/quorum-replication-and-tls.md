@@ -45,5 +45,5 @@ Default Compose stacks enable local transport TLS without an external KMS, keepi
 
 ## Related Documentation
 
-- Engine TDE matrix: [TDE and Data-at-Rest Guide](../../../documentation/tde_encryption.md)
+- Engine TDE matrix: [TDE and Encryption Reference](../../03-reference/configuration/tde-and-encryption-reference.md)
 - Ports and TLS dirs: [Topology and Port Matrix](../../03-reference/architecture-specs/topology-and-port-matrix.md)

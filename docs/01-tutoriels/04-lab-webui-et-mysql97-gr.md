@@ -86,4 +86,4 @@ volumes.
 
 - Passez au [guide d'administration par console Web](../02-guides-pratiques/exploitation/administrer-clusters-avec-webui.md).
 - Consultez [l'architecture de la console Web et des sondes GR](../04-explications/architecture-webui-et-healthchecks-gr.md).
-- Parcourez la fiche [MySQL InnoDB Cluster 8.4 et 9.7](../../documentation/innodb_cluster_fr.md).
+- Parcourez la procédure [Déployer les profils autonomes et clusters](../02-guides-pratiques/deploiement/deployer-standalone-et-clusters.md).

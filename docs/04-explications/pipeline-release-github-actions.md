@@ -164,4 +164,4 @@ sur `v*`.
 
 - [Déployer les profils autonomes et clusters](../02-guides-pratiques/deploiement/deployer-standalone-et-clusters.md)
 - [Architecture de la console Web et des sondes Group Replication](architecture-webui-et-healthchecks-gr.md)
-- [Cas de test et résultats](../../documentation/tests_fr.md)
+- [Suites de tests et rapports](../03-reference-fr/suites-de-tests.md)

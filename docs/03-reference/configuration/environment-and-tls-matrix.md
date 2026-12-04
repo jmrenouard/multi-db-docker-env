@@ -28,4 +28,4 @@ Configuration keys loaded by [config.go](../../../pkg/config/config.go) and cert
 | `patroni` | `certs_patroni/` (`/etc/patroni/certs/`) | `ca.crt`, `etcd-*.{crt,key}`, `patroni-api.{crt,key}`, `postgresql-*.{crt,key}`, `haproxy.pem` | `PG_HBA_SSL_TYPE=hostssl`, `PGSSLMODE=verify-ca` (`make gen-ssl-patroni`) |
 | `mongo` / `mongo8` | `ssl/mongo/` / `ssl/certs/mongo8/` (`/etc/ssl/mongo/:ro`) | `ca.pem`, `server.crt`, `server.key`, combined `mongodb.pem` | `--tlsMode requireTLS` (`make gen-ssl-mongo`) |
 
-Run `make gen-ssl-all` to generate all bundles and `make check-ssl-all` to verify CA chains. Private keys (`*.key`, `*-key.pem`, `mongodb.pem`, `haproxy.pem`) require mode `0600` and stay excluded from Git and MkDocs (`exclude_docs`). See [TLS Setup](../../../documentation/tls_setup.md).
+Run `make gen-ssl-all` to generate all bundles and `make check-ssl-all` to verify CA chains. Private keys (`*.key`, `*-key.pem`, `mongodb.pem`, `haproxy.pem`) require mode `0600` and stay excluded from Git and MkDocs (`exclude_docs`). See [TLS, PKI, and TDE Boundaries](../../02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md).

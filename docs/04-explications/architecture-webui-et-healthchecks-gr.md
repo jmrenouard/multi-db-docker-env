@@ -151,5 +151,5 @@ La console Web `./mdb ui` contourne ce blocage de façon transparente :
 
 - [Tutoriel console Web et MySQL 9.7 GR](../01-tutoriels/04-lab-webui-et-mysql97-gr.md)
 - [Guide d'administration des clusters avec la console Web](../02-guides-pratiques/exploitation/administrer-clusters-avec-webui.md)
-- [Fiche MySQL InnoDB Cluster 8.4 et 9.7](../../documentation/innodb_cluster_fr.md)
-- [Matrice des produits supportés](../../documentation/supported_products_fr.md)
+- [Déployer les profils autonomes et clusters](../02-guides-pratiques/deploiement/deployer-standalone-et-clusters.md)
+- [Matrice des produits supportés et EOL](../03-reference-fr/produits-supportes-et-eol.md)
