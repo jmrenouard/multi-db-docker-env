@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-230 -- Lot 1 PR-16: Remove Migrated `makefile_fr.md` Flat Guide (`#832`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:16Z` | `#832` | `chore/issue-832-lot1-rm-makefile-fr`
+- **Request**: Remove retired flat guide `documentation/makefile_fr.md` (`< 15K` chars).
+- **Changes**: Deleted `documentation/makefile_fr.md` via `git rm`; recorded `ACT-230`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-229 -- Lot 1 PR-15: Remove Migrated `supported_products_fr.md` Flat Guide (`#830`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:11Z` | `#830` | `chore/issue-830-lot1-rm-supported-products-fr`
 - **Request**: Remove retired flat guide `documentation/supported_products_fr.md` (`< 15K` chars).
