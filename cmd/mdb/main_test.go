@@ -398,6 +398,27 @@ func TestClientMyCnfAndDoctor(t *testing.T) {
 	if eng, id := inferEngineAndID(cat, docker.ContainerStatus{Service: "pg_node1", Name: "pg_node1", File: "docker-compose-pgpool.yml"}); eng != "postgres" || id != "pgpool" {
 		t.Fatalf("infer pgpool: got %s/%s", eng, id)
 	}
+	if _, hpArgs := buildClientCommand("postgres", "pgpool", "haproxy_pgpool", "", "pw"); !strings.Contains(strings.Join(hpArgs, " "), "psql -h haproxy_pgpool -p 5100 -U postgres") {
+		t.Fatalf("expected haproxy_pgpool non-pod psql args on 5100, got %v", hpArgs)
+	}
+	pgpoolMock := &docker.MockCommandRunner{
+		Custom: func(_ context.Context, _ string, args ...string) ([]byte, []byte, int, error) {
+			if len(args) > 0 && args[0] == "ps" && strings.Contains(strings.Join(args, " "), "name=pgpool") {
+				return []byte("haproxy_pgpool\n"), nil, 0, nil
+			}
+			return nil, nil, 0, nil
+		},
+	}
+	pgCli := docker.NewClientWithRunner(pgpoolMock)
+	if ctr, _, _ := resolveEnvContainer(context.Background(), pgCli, cat, "pgpool"); ctr != "pgpool" {
+		t.Fatalf("expected pgpool resolution to avoid haproxy_pgpool, got %q", ctr)
+	}
+	if _, err := resolveExecContainer(context.Background(), pgCli, catalog.Environment{}, "pgpool", "haproxy_pgpool"); err == nil || !strings.Contains(err.Error(), "not running") {
+		t.Fatalf("expected clear error when pg_node1 is stopped, got %v", err)
+	}
+	if _, err := resolveExecContainer(context.Background(), pgCli, catalog.Environment{}, "unknown", "haproxy_custom"); err == nil || !strings.Contains(err.Error(), "proxy without a database client") {
+		t.Fatalf("expected clear error for generic haproxy without node container, got %v", err)
+	}
 	for _, c := range [][3]string{{"mysql_node1", "mysql", "innodb"}, {"mysql97_node1", "mysql", "innodb97"}, {"node1", "postgres", "postgres"}} {
 		if e, id := inferEngineAndID(cat, docker.ContainerStatus{Service: c[0], Name: c[0]}); e != c[1] || id != c[2] {
 			t.Fatal(c[0], e, id)

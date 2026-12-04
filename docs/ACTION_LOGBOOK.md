@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-258 -- Fix PR-D2: `pgpool` / `haproxy_pgpool` Client Container Resolution (`#888`)
+- **Timestamp / Issue / Branch**: `2026-12-04T20:13Z` | `#888` | `fix/issue-888-pgpool-client-routing`
+- **Request**: Fix Sourcery `#849` `pgpool` / `haproxy_pgpool` resolution in `cmd/mdb/commands_ops.go` and verify `pkg/webui/ops_access_proxy.go` `ExecCtr` parity.
+- **Changes**: Guarded `resolveEnvContainer` against matching `haproxy_pgpool` for `pgpool`, routed `haproxy_pgpool` via `pg_node1` (`IsPod: false`, port `5100`) with running-node & `haproxy*` proxy guards in `resolveExecContainer`/`buildClientCommand`, added unit tests in `cmd/mdb/main_test.go`, and logged `RCA-161` & `ACT-258`.
+- **Result**: `go test -count=1 ./...`, `wsl bash ./tests/test_config.sh`, and `unittest` (`132` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-257 -- Fix PR-D1: `BuildClientCommand` Routing, TLS & DefaultDB (`#886`)
 - **Timestamp / Issue / Branch**: `2026-12-04T20:05Z` | `#886` | `fix/issue-886-client-cmd-hardening`
 - **Request**: Fix Sourcery `#847` findings in `pkg/catalog/client_cmd.go` (`cmd/mdb` split to PR-D2).

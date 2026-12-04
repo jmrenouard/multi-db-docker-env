@@ -1196,6 +1196,13 @@
 - **Applied Change / Fix**: Routed non-pod `ExecArgs` to `Container:intPort`, defaulted YB `labdb`, honored `DefaultDB`, enforced `tlsCAFile`/`?ssl-ca=`, and used `exec -it` for `!Batch`.
 - **Result & Non-Regression Test**: `go test`, `test_config.sh`, and `unittest` (`132` OK) pass.
 
+### RCA-161 -- `pgpool` / `haproxy_pgpool` Client Container Resolution (`#888`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-258` / `#888`)
+- **Observed Symptom**: `resolveEnvContainer` used substring `name=pgpool` matching via `docker ps`, which resolved to `haproxy_pgpool` when `pgpool` was stopped, causing `runClientCmd` / `buildClientCommand` to run `psql` inside `haproxy_pgpool`.
+- **Root Cause Analysis**: `docker.Client.ResolveContainer` falls back to the first substring match when the exact container is absent, and `buildClientCommand` forced `IsPod: true` for all containers.
+- **Applied Change / Fix**: Guarded `resolveEnvContainer` against returning `haproxy*` for `pgpool`, routed `haproxy_pgpool` through `pg_node1` (`IsPod: false`, port `5100`) in `buildClientCommand`/`resolveExecContainer`, guarded generic `haproxy*` proxies when no DB node container is running, and verified `pkg/webui/ops_access_proxy.go` `ExecCtr` parity.
+- **Result & Non-Regression Test**: `go test -count=1 ./...`, `wsl bash ./tests/test_config.sh`, and `unittest` (`132` OK, `6` skipped) pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
