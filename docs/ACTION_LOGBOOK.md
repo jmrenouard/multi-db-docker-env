@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-208 -- Lot 1 PR-3b: Migrate TDE, Scripts & Test Suites FR References (`#788`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:10Z` | `#788` | `docs/issue-788-lot1-migrate-fr-3b`
+- **Request**: Migrate FR TDE, utility scripts, and test suites references into `docs/03-reference-fr/` (`< 15K` chars).
+- **Changes**: Created `docs/03-reference-fr/{tde-et-chiffrement.md,scripts-utilitaires.md,suites-de-tests.md}`; wired `docs/03-reference-fr/index.md` and `mkdocs.fr.yml` (`cli-mdb-et-makefile.md`, `pg-multimaster-et-benchmarks.md`, and FR `02-guides-pratiques/`/`04-explications/` deferred to `PR-3c`+); updated `docs/ACTION_LOGBOOK.md`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-207 -- Lot 1 PR-3a: Establish `docs/03-reference-fr/` & Migrate FR Products/EOL (`#786`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:04Z` | `#786` | `docs/issue-786-lot1-migrate-fr-3a`
 - **Request**: Establish EN/FR isolation for `docs/03-reference-fr/` and migrate `supported_products_fr.md` (`< 15K` chars).
