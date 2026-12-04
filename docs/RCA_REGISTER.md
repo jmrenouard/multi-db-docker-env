@@ -1189,6 +1189,13 @@
 - **Applied Change / Fix**: Removed `MDB_CHECK` and `MARIA_TOPOS` fallbacks, quoted `"$(TARGET)"`/`"$(FILE)"`, fixed `clean-%` explicit `/workspace/...` paths, propagated errors across `check-%`/`renew-ssl-%`/`mysqltuner-all`/`inject-*`, honored `COMPOSE_GALERA`/`COMPOSE_REPLI` via `COMPOSE_galera`/`COMPOSE_repli`, and compacted `Makefile` to `467` lines.
 - **Result & Non-Regression Test**: `wsl bash ./tests/test_config.sh`, `wsl make -n`, `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass.
 
+### RCA-160 -- `BuildClientCommand` Routing, TLS Verification & DefaultDB (`#886`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-257` / `#886`)
+- **Observed Symptom**: Non-pod `ExecArgs` omitted host/port, YugabyteDB omitted `labdb` in batch mode, CRDB/YB hints hardcoded DBs, MongoDB enabled `tlsAllowInvalidCertificates=true` despite `CACert`, interactive MySQL/MongoDB ignored `DefaultDB`, and `!Batch` lacked `-it`.
+- **Root Cause Analysis**: `BuildClientCommand` hardcoded hints and TLS bypass flags regardless of `IsPod`/`DefaultDB`/`Batch`/`CACert`.
+- **Applied Change / Fix**: Routed non-pod `ExecArgs` to `Container:intPort`, defaulted YB `labdb`, honored `DefaultDB`, enforced `tlsCAFile`/`?ssl-ca=`, and used `exec -it` for `!Batch`.
+- **Result & Non-Regression Test**: `go test`, `test_config.sh`, and `unittest` (`132` OK) pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
