@@ -20,7 +20,7 @@ Run `./mdb test patroni --suite` (plus `bash ./tests/test_failover.sh patroni` f
 1. Cluster Status (`patronictl list`: 1 Leader + `>= 2` replicas)
 2. HAProxy Connectivity (RW `5000`, RO `5001`, `resolvers docker`, mTLS)
 3. Write Replication (Primary -> Standbys)
-4. Write Isolation (`5001` rejects writes; `pg_is_in_recovery()`)
+4. Write Isolation (`5001` rejects writes, `pg_is_in_recovery()`)
 5. DDL Replication
 6. CRUD Operations (`INSERT`/`UPDATE`/`DELETE`)
 7. Version Consistency (`17.x`)

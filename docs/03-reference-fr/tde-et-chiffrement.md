@@ -10,7 +10,7 @@ Chiffrement transparent des données (TDE) par famille de moteurs. Voir [Configu
 | **Stockage TDE** | Tablespaces, WAL/redo, backups | `DEK` protégée par `KEK` | Vol de fichiers ou backups | Inactif (sans KMS externe) |
 | **OS / Bloc** | Volume ou disque hôte | `dm-crypt`/LUKS, ZFS, KMS cloud | Vol de disque ou snapshot | Dépend du système hôte |
 
-Le moteur chiffre les pages et journaux avec des clés locales (`DEK`), tandis qu'un KMS externe (`OpenBao`, `KMIP`, `AWS KMS`, `GCP Cloud KMS`, `Azure KMS`, `OCI KMS` ou `HSM`) protège chaque `DEK` via une clé maître (`KEK`).
+Le moteur chiffre les pages et journaux avec des clés locales (`DEK`), tandis qu'un KMS externe (`OpenBao`, `KMIP`, `AWS KMS`, `GCP Cloud KMS`, `Azure KMS`, `OCI KMS` ou `HSM`) protège chaque `DEK` avec une clé maître (`KEK`).
 
 ## Matrice TDE par moteur
 

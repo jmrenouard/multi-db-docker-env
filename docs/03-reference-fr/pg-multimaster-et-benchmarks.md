@@ -51,8 +51,8 @@ Suites (`multi-db-pgbench-sysbench:latest`, `200 000` lignes `pgbench_accounts`)
 | `yt-cluster` (`cc=half`) | `20.63` | `48,787.74` | `28.48` | `2,122.68` | `26.43` | `165,472.75` | `110.53` | `2.25` | `86` |
 | `yt-cluster-async` (`cc=nodes>=0`) | `41.45` | `40,774.49` | `124.05` | `2,083.85` | `133.55` | `177,442.88` | `224.93` | `4.78` | — |
 
-- `yt-cluster` sync : `B1=36.14`, `B2=10.69`, `D=67.76` (`0` dérive), `F_wan=4.81/2.25/1.41`, `G_conc=28.07..4.60` ; async : `B1=88.19`, `B2=55.03`, `D=163.01` (`0` dérive), `F_wan=8.47/4.78/2.90`, `G_conc=53.94..91.68..44.20`.
-- **Licences YT & Jepsen** : MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) mono-BDD + PolyForm Noncommercial `1.0.0` / Commercial (`ytserv`/`ytctl`) ; [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `49/49` revérifiés).
+- `yt-cluster` sync : `B1=36.14`, `B2=10.69`, `D=67.76` (`0` dérive), `F_wan=4.81/2.25/1.41`, `G_conc=28.07..4.60`. Async : `B1=88.19`, `B2=55.03`, `D=163.01` (`0` dérive), `F_wan=8.47/4.78/2.90`, `G_conc=53.94..91.68..44.20`.
+- **Licences YT & Jepsen** : MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) mono-BDD + PolyForm Noncommercial `1.0.0` / Commercial (`ytserv`/`ytctl`). [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `49/49` revérifiés).
 
 ## Matrice étendue (`T11`–`T18`, `make test-pg-extended`) et réglages `v2.6.0` (`make bench-pg-optimized`)
 
