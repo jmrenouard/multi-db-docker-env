@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-234 -- Lot 1 PR-20: Remove Remaining Migrated `pg_multimaster.md` Flat Guide (`#840`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:35Z` | `#840` | `chore/issue-840-lot1-rm-pg-multimaster`
+- **Request**: Part 2 of 2 removing remaining retired flat guide `documentation/pg_multimaster.md` via `git rm` (`< 15K` chars).
+- **Changes**: Deleted `documentation/pg_multimaster.md` via `git rm`; recorded `ACT-234`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-233 -- Lot 1 PR-19: Trim First Half of Migrated `pg_multimaster.md` Before Removal (`#838`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:30Z` | `#838` | `chore/issue-838-lot1-trim-pg-multimaster`
 - **Request**: Trim the first ~50% of retired flat guide `documentation/pg_multimaster.md` (`< 15K` chars) before final `git rm` in `PR-20`.
