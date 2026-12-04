@@ -264,6 +264,11 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 	if spec.sub != "" {
 		dir = filepath.Join(p.BaseDir, spec.sub)
 	}
+	for _, f := range topoTargetFiles(spec) {
+		if info, err := os.Stat(filepath.Join(dir, f)); err != nil || info.Size() == 0 {
+			return false, nil
+		}
+	}
 	ca, err := os.ReadFile(filepath.Join(dir, spec.caCert))
 	if err != nil {
 		return false, err

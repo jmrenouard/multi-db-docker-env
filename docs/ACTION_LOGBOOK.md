@@ -89,7 +89,7 @@
 ### ACT-262 -- Lot 3 PR-31b: Delegate `gen_ssl*.sh` Wrappers to `./mdb pki gen` & Harden CLI/Docker Timeout (`#896`)
 - **Timestamp / Issue / Branch**: `2026-12-04T20:59Z` | `#896` | `feat/issue-896-lot3-gen-ssl-delegation`
 - **Request**: Delegate `scripts/gen_ssl{,_innodb,_mongo,_pgpool}.sh` to `./mdb pki gen` with `gen_pki.sh` fallback, plus `--chown` ordering/empty-value/`verify` rejection and `30s` Docker timeout.
-- **Changes**: Added `chownSet` & early `ParseOwner` checks in `cmd/mdb/main.go`, `exec.CommandContext` `30s` timeout in `pkg/pki/cert.go`, delegated the 4 `scripts/gen_ssl*.sh` wrappers to `./mdb pki gen` with `gen_pki.sh` fallback, added unit tests in `cmd/mdb/main_test.go`, and logged `ACT-262`.
+- **Changes**: Added `chownSet` & early `ParseOwner` checks in `cmd/mdb/main.go`, `exec.CommandContext` `30s` timeout and `topoTargetFiles` key/PEM presence verification in `pkg/pki/cert.go`, delegated the 4 `scripts/gen_ssl*.sh` wrappers to `./mdb pki gen` with `gen_pki.sh` fallback, added unit tests in `cmd/mdb/main_test.go` and `pkg/pki/cert_test.go`, and logged `ACT-262`.
 - **Result**: `go test -count=1 ./...`, `bash -n scripts/gen_ssl*.sh`, `test_config.sh`, `test_security_ssl.sh`, and `unittest` pass (`< 15K` diff).
 
 ### ACT-261 -- Lot 3 PR-31a: `./mdb pki gen`, `--force`, `--chown` & `haproxy_mongo8` (`#894`)

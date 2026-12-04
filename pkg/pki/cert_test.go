@@ -92,6 +92,19 @@ func TestPKIEngine_Topologies(t *testing.T) {
 		t.Fatal("expected verify failure with non-nil error for tampered cert")
 	}
 
+	// Test missing key/combined PEM returns false, nil
+	md := t.TempDir()
+	me := NewPKIEngine(md)
+	if err := me.GenerateTopologyCerts("mongo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(md, "mongo", "mongodb.pem")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := me.VerifyTopologyCerts("mongo"); ok || err != nil {
+		t.Fatalf("expected (false, nil) when mongodb.pem is missing, got (%v, %v)", ok, err)
+	}
+
 	// Test invalid directory write returns error in GenerateTopologyCerts
 	badDir := filepath.Join(d, "file_blocking_dir")
 	if err := os.WriteFile(badDir, []byte("blocker"), 0644); err != nil {
