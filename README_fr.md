@@ -119,7 +119,7 @@ Pour démarrer une version spécifique, utilisez `make <version_db>`. Le Makefil
 | `make postgres15`  | 🐘   | Démarre PostgreSQL 15   |
 
 > [!NOTE]
-> **Décommissionnement Fin de Vie (EOL)** : MySQL 5.7, MySQL 8.0, MySQL 9.6, MariaDB 10.6, Percona Server 8.0, Traefik v2.11 et HAProxy 2.9 ont atteint leur fin de vie officielle communautaire et ont été décommissionnés. Consultez la [Matrice des Produits Supportés & Versions Décommissionnées](documentation/supported_products_fr.md#-versions-décommissionnées-fin-de-vie--eol) pour les dates EOL exactes et les remplacements recommandés.
+> **Décommissionnement Fin de Vie (EOL)** : MySQL 5.7, MySQL 8.0, MySQL 9.6, MariaDB 10.6, Percona Server 8.0, Traefik v2.11 et HAProxy 2.9 ont atteint leur fin de vie officielle communautaire et ont été décommissionnés. Consultez la [Matrice des Produits Supportés & Versions Décommissionnées](docs/03-reference-fr/produits-supportes-et-eol.md#versions-décommissionnées-fin-de-vie--eol) pour les dates EOL exactes et les remplacements recommandés.
 
 ## 🏗️ Environnement Technique
 
@@ -208,7 +208,7 @@ Architecture MongoDB avec ReplicaSet et routage HAProxy.
 
 ### PostgreSQL Réplication, Multi-Maître & SQL Distribué (13 Piles Compose, `v2.1.0`–`v2.6.4`)
 
-Les 13 piles PostgreSQL Compose (`pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`) exposent `./mdb up|setup|test|down <pile>`, `make up-<pile>|setup-<pile>|test-<pile>|down-<pile>`, `<pile>-{up,down,status,logs,ps,test}`, `make lint`, `make test`, `make test-pg-extended` (T11–T18), `make bench-pg-v2`, `make bench-pg18` et `make bench-yt-cluster`. Pour `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt), [Présentation](https://dbinvent.com/30p), [`agent.md`](https://dbinvent.com/agent.md)), notez la séparation MIT ([`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite)) vs PolyForm Noncommercial 1.0.0 / Commercial (`ytserv`, `ytctl`). Consultez le [rapport Jepsen](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `51` initial -> `49/49` retestées) et [pg_multimaster_fr.md](documentation/pg_multimaster_fr.md).
+Les 13 piles PostgreSQL Compose (`pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`) exposent `./mdb up|setup|test|down <pile>`, `make up-<pile>|setup-<pile>|test-<pile>|down-<pile>`, `<pile>-{up,down,status,logs,ps,test}`, `make lint`, `make test`, `make test-pg-extended` (T11–T18), `make bench-pg-v2`, `make bench-pg18` et `make bench-yt-cluster`. Pour `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt), [Présentation](https://dbinvent.com/30p), [`agent.md`](https://dbinvent.com/agent.md)), notez la séparation MIT ([`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite)) vs PolyForm Noncommercial 1.0.0 / Commercial (`ytserv`, `ytctl`). Consultez le [rapport Jepsen](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `51` initial -> `49/49` retestées) et [pg-multimaster-et-benchmarks.md](docs/03-reference-fr/pg-multimaster-et-benchmarks.md).
 
 **Exemple : Changer de Base de Données**
 
@@ -261,9 +261,9 @@ graph TD
 ├── 🚀 mdb / mdb.cmd        # Point d'entrée CLI unifié multi-OS (Linux/macOS/Windows)
 ├── 🚀 cmd/mdb/ & pkg/      # Source Go native (`catalog`, `interactive`, `docker`, `topology`, `pki`, `dbclient`, `bench`, `report`)
 ├── 🛠️ Makefile             # Wrapper de compatibilité déléguant à `./mdb` (plus cibles CI/tests)
-├── 📂 documentation/      # Guides détaillés pour les clusters et scripts
+├── 📂 docs/               # Portail Diataxis et registres de gouvernance
 ├── 📂 reports/            # Rapports de performance et de tests
-├── 📚 documentation/INDEX_fr.md # Index de la documentation
+├── 📚 docs/index_fr.md    # Portail de documentation (redirection dans documentation/INDEX_fr.md)
 ├── 📖 README.md           # Ce fichier (Documentation en anglais)
 └── 📖 README_fr.md        # Version française de ce fichier
 ```
@@ -279,21 +279,17 @@ Consultez la documentation sur [multi-db-docker-env.lightpath.fr](https://multi-
 
 Pour des informations détaillées, veuillez vous référer aux guides suivants :
 
-* **[Index de la Documentation](documentation/INDEX_fr.md)** : Point d'entrée principal.
-* **[Architecture](documentation/architecture.md)** : Schéma réseau et topologie.
-* **[Référence Makefile](documentation/makefile_fr.md)** : Liste des commandes `make` (version complète : [makefile.md](documentation/makefile.md)).
-* **[Scripts Utilitaires](documentation/scripts.md)** : Détails sur les scripts de backup, restauration, setup et CLI Go `mdb`.
-* **[Support PostgreSQL](documentation/postgresql_support_fr.md)** : Standalone, Patroni HA, et clusters PgPool-II.
-* **[PostgreSQL Multi-Maître & SQL Distribué](documentation/pg_multimaster_fr.md)** : `pg-streaming`, `pg-logical`, `pg-birep`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte` et benchmarks V2.
-* **[Cluster Patroni](documentation/patroni_cluster.md)** : PostgreSQL 17 HA avec ETCD et failover automatique.
-* **[Cluster PgPool-II](documentation/pgpool_cluster.md)** : Pooling de connexions + load balancing.
-* **[InnoDB Cluster](documentation/innodb_cluster_fr.md)** : MySQL 8.4 LTS Group Replication + HAProxy.
-* **[MongoDB ReplicaSet](documentation/mongo_replicaset_fr.md)** : MongoDB 7.0 & 8.0 ReplicaSet + HAProxy + TLS.
-* **[Scénarios de Test](documentation/tests_fr.md)** : Cas de test spécifiques et rapports.
-* **[Produits Supportés](documentation/supported_products_fr.md)** : Matrice complète des moteurs, versions et ports.
-* **[Bootstrap Galera](documentation/galera_bootstrap.md)** : Étapes détaillées pour Galera.
-* **[Setup Réplication](documentation/replication_setup.md)** : Guide de configuration Maître/Esclave.
-* **[Guide TDE & Données au Repos](documentation/tde_encryption_fr.md)** : Couches de chiffrement stockage et matrice KMS des cinq familles.
+* **[Portail Documentation FR](docs/index_fr.md)** : Point d'entrée principal FR (redirection : [INDEX_fr.md](documentation/INDEX_fr.md)).
+* **[Architecture Clusters & Routage](docs/04-explications/architecture-clusters-et-routage.md)** : Topologie réseau, routage Traefik/HAProxy et quorum.
+* **[Référence CLI & Makefile](docs/03-reference-fr/cli-mdb-et-makefile.md)** : Commandes `./mdb` et cibles `Makefile` (EN : [mdb-cli-and-makefile-reference.md](docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md)).
+* **[Scripts Utilitaires](docs/03-reference-fr/scripts-utilitaires.md)** : Backup, restauration, PKI et scripts utilitaires.
+* **[Déployer Standalone & Clusters](docs/02-guides-pratiques/deploiement/deployer-standalone-et-clusters.md)** : Standalone, Patroni HA, PgPool-II, InnoDB Cluster et MongoDB ReplicaSet.
+* **[PostgreSQL Multi-Maître & Benchmarks](docs/03-reference-fr/pg-multimaster-et-benchmarks.md)** : 13 piles PostgreSQL, matrice `T11`–`T18` et benchmarks V2.
+* **[Suites de Test](docs/03-reference-fr/suites-de-tests.md)** : Cas de test, assertions et rapports.
+* **[Produits Supportés & EOL](docs/03-reference-fr/produits-supportes-et-eol.md)** : Matrice complète des moteurs, versions et ports.
+* **[Remédier Bascule & Quorum](docs/02-guides-pratiques/gestion-incidents/remedier-bascule-et-quorum.md)** : Bootstrap Galera, bascule Patroni et réparation réplication.
+* **[TLS, PKI & Limites TDE](docs/02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md)** : Configuration PKI X.509 unifiée et frontières TDE.
+* **[TDE & Chiffrement](docs/03-reference-fr/tde-et-chiffrement.md)** : Couches de chiffrement stockage et matrice KMS des cinq familles.
 * **[Gouvernance & Registres](AGENTS.md)** : Règles du projet, [Action Logbook](docs/ACTION_LOGBOOK.md) et [RCA Register](docs/RCA_REGISTER.md).
 
 ## 💡 Flux de Travail Typique
