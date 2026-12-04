@@ -251,7 +251,7 @@ class TestDocsExecutableAndI18n(unittest.TestCase):
 
     def test_fr_diataxis_stf_and_i18n_isolation(self):
         """Verify FR Diataxis structure, STF100 rules, and EN/FR MkDocs isolation."""
-        for rel in ("docs/index_fr.md", "docs/01-tutoriels/index.md", "docs/02-guides-pratiques/index.md", "docs/04-explications/index.md"):
+        for rel in ("docs/index_fr.md", "docs/01-tutoriels/index.md", "docs/02-guides-pratiques/index.md", "docs/03-reference-fr/index.md", "docs/04-explications/index.md"):
             self.assertTrue((ROOT / rel).is_file(), rel)
         self.assertGreaterEqual(len(_docs_in("01-tutoriels")), 3)
         fr_how = _docs_in("02-guides-pratiques")
@@ -275,11 +275,11 @@ class TestDocsExecutableAndI18n(unittest.TestCase):
         self.assertEqual(errs, [], "\n".join(errs))
 
         en_raw, fr_raw = (ROOT / "mkdocs.yml").read_text(encoding="utf-8"), (ROOT / "mkdocs.fr.yml").read_text(encoding="utf-8")
-        self.assertNotRegex(en_raw.split("\nnav:", 1)[1], r"(?:_fr\.md|overview-fr|01-tutoriels|02-guides-pratiques|04-explications)")
-        self.assertNotRegex(fr_raw.split("\nnav:", 1)[1], r"(?:_en\.md|overview-en|01-tutorials|02-how-to-guides|03-reference|04-explanation)")
-        for tok in ("01-tutoriels/", "02-guides-pratiques/", "04-explications/", "index_fr.md"):
+        self.assertNotRegex(en_raw.split("\nnav:", 1)[1], r"(?:_fr\.md|overview-fr|01-tutoriels|02-guides-pratiques|03-reference-fr|04-explications)")
+        self.assertNotRegex(fr_raw.split("\nnav:", 1)[1], r"(?:_en\.md|overview-en|01-tutorials|02-how-to-guides|03-reference/|04-explanation)")
+        for tok in ("01-tutoriels/", "02-guides-pratiques/", "03-reference-fr/", "04-explications/", "index_fr.md"):
             self.assertIn(tok, en_raw.split("exclude_docs:", 1)[1].split("\nnav:", 1)[0])
-        for tok in ("01-tutoriels/", "02-guides-pratiques/", "04-explications/"):
+        for tok in ("01-tutoriels/", "02-guides-pratiques/", "03-reference-fr/", "04-explications/"):
             self.assertIn(tok, fr_raw.split("\nnav:", 1)[1])
         if yaml is not None:
             en_c, fr_c = _load_mkdocs_yaml(ROOT / "mkdocs.yml"), _load_mkdocs_yaml(ROOT / "mkdocs.fr.yml")

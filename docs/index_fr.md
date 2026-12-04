@@ -9,7 +9,7 @@
 | :--- | :--- | :--- |
 | **Tutoriels** | Apprendre pas à pas en lab isolé | [Tutoriels guidés](01-tutoriels/index.md) |
 | **Guides pratiques** | Procédures d'exploitation et d'astreinte | [Guides pratiques](02-guides-pratiques/index.md) |
-| **Référence** | Matrices produits, Makefile et tests | [Produits supportés](../documentation/supported_products_fr.md) |
+| **Référence** | Matrices produits, Makefile et tests | [Référence (FR)](03-reference-fr/index.md) |
 | **Explications** | Architecture console Web, sondes GR et clusters | [Explications et architecture](04-explications/index.md) |
 | **Présentation** | Vue d'ensemble et scripts | [Aperçu du projet](../README_fr.md) |
 

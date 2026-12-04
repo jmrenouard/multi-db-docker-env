@@ -95,7 +95,7 @@ def _collect_docs_text(lang: str) -> str:
         if docs_root.is_dir():
             for p in docs_root.rglob("*.md"):
                 rel = p.relative_to(docs_root).as_posix()
-                if not rel.startswith(("01-tutoriels/", "02-guides-pratiques/", "04-explications/")) and p.name != "index_fr.md":
+                if not rel.startswith(("01-tutoriels/", "02-guides-pratiques/", "03-reference-fr/", "04-explications/")) and p.name != "index_fr.md":
                     files.append(p)
     else:
         files = [ROOT / "README_fr.md", ROOT / "documentation" / "supported_products_fr.md"]
@@ -103,7 +103,7 @@ def _collect_docs_text(lang: str) -> str:
         if docs_root.is_dir():
             for p in docs_root.rglob("*.md"):
                 rel = p.relative_to(docs_root).as_posix()
-                if rel.startswith(("01-tutoriels/", "02-guides-pratiques/", "03-reference/", "04-explications/")) or p.name == "index_fr.md":
+                if rel.startswith(("01-tutoriels/", "02-guides-pratiques/", "03-reference-fr/", "04-explications/")) or p.name == "index_fr.md":
                     files.append(p)
     return "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in files if p.is_file())
 

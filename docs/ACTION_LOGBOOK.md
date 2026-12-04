@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-207 -- Lot 1 PR-3a: Establish `docs/03-reference-fr/` & Migrate FR Products/EOL (`#786`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:04Z` | `#786` | `docs/issue-786-lot1-migrate-fr-3a`
+- **Request**: Establish EN/FR isolation for `docs/03-reference-fr/` and migrate `supported_products_fr.md` (`< 15K` chars).
+- **Changes**: Created `docs/03-reference-fr/{index.md,produits-supportes-et-eol.md}`; updated `docs/index_fr.md`, `mkdocs.yml`, `mkdocs.fr.yml`, `tests/test_diataxis_documentation.py`, and `tests/test_catalog_makefile_docs_parity.py` (`tde-et-chiffrement.md`, `makefile_fr.md`, `tests_fr.md`, `pg_multimaster_fr.md`, and FR `02-guides-pratiques/`/`04-explications/` deferred to `PR-3b`+); updated `docs/ACTION_LOGBOOK.md`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-206 -- Lot 1 PR-2e: Migrate PG T11–T18, v2.6.0 Tunings & SQLSTATE Limits (`#784`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:00Z` | `#784` | `docs/issue-784-lot1-migrate-en-2e`
 - **Request**: Complete EN migration from `documentation/pg_multimaster.md` into `docs/03-reference/` (`< 15K` chars).
