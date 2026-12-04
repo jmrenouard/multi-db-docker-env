@@ -124,7 +124,9 @@ while read -r s; do
     if [[ "$s_clean" == scripts/* ]]; then
        if [ ! -f "$s_clean" ]; then
            s_base=$(echo "$s_clean" | cut -d' ' -f1)
-           if [ ! -f "$s_base" ]; then
+           if [[ "$s_base" == *'$*'* ]] && compgen -G "${s_base//\$\*/*}" >/dev/null; then
+               add_result "Makefile Consistency" "$s_base" "PASS" "Pattern script matches existing file(s)"
+           elif [ ! -f "$s_base" ]; then
                echo "❌ Makefile references missing script: $s_base"
                add_result "Makefile Consistency" "$s_base" "FAIL" "Referenced script missing"
                RET=1

@@ -1146,6 +1146,16 @@
 - **Applied Change / Fix**: Scoped PR-1 (`#772`/`#773`) to `02-how-to-guides/` + `03-reference/`, deferring `04-explanation/` to `PR-1b` and test tables to `PR-2`.
 - **Result & Non-Regression Test**: `ste_check.py` (`0`), `unittest` (`129` OK), and strict MkDocs EN/FR pass under `< 15,000` diff chars.
 
+### RCA-155 -- `tests/test_config.sh` False Failure on `Makefile` Pattern Stem `$*` (CI Run `47396247119`, `#876`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-252` / `#876`)
+- **Observed Symptom**: `CI/CD Pipeline` `make test-config` (run `47396247119`) exited `1` with `Makefile references missing script: scripts/gen_ssl_$*.sh`.
+- **Root Cause Analysis (5 Whys)**:
+  1. *Why did `test_config.sh` fail?* Section 5 (`tests/test_config.sh:122-136`) checked `[ ! -f "$s_base" ]` literally on `scripts/gen_ssl_$*.sh`.
+  2. *Why was `$*` present in `Makefile`?* `PR #867` compacted `gen-ssl-*` targets into a static pattern rule `$(addprefix gen-ssl-,$(SSL_TOPOS)): gen-ssl-%: ; bash ./scripts/gen_ssl_$*.sh`.
+  3. *Why was `$*` not stripped or expanded?* `sed 's/\$(.*)//g'` only removes `$(VAR)` expressions, leaving Make automatic stem `$*` intact.
+- **Applied Change / Fix**: Updated `tests/test_config.sh` to resolve `$*` stems via `compgen -G "${s_base//\$\*/*}" >/dev/null` when `$*` is present (failing when zero files match) and added `test_test_config_supports_make_pattern_stems` in `tests/test_repo_static.py`.
+- **Result & Non-Regression Test**: `wsl bash ./tests/test_config.sh` exits `0`, `go test -count=1 ./...` (`199` passed), and `unittest` (`131` OK, `6` skipped) pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

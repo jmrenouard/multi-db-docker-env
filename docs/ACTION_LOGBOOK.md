@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-252 -- Fix CI `test_config.sh` False Failure on `Makefile` Pattern Stem `$*` (`#876`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:25Z` | `#876` | `fix/issue-876-test-config-pattern-stem`
+- **Request**: Fix CI `CI/CD Pipeline` `test-config` failure (run `47396247119`) caused by `tests/test_config.sh:122-136` checking `scripts/gen_ssl_$*.sh` as a literal file, and record `RCA-155`.
+- **Changes**: Added `$*` stem globbing via `compgen -G "${s_base//\$\*/*}" >/dev/null` in `tests/test_config.sh`, added regression test `test_test_config_supports_make_pattern_stems` in `tests/test_repo_static.py`, and recorded `RCA-155` and `ACT-252`.
+- **Result**: `wsl bash ./tests/test_config.sh` exits `0`, `go test -count=1 ./...` (`199` passed), and `unittest` (`131` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-251 -- Lot 2 PR-30e: Direct `./mdb` Delegation for `HA_TOPOS`, `MONGO_TOPOS`, `PG_STACKS` & Core Wrappers (`#874`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:20Z` | `#874` | `refactor/issue-874-lot2-compact-makefile-6e`
 - **Request**: Compact `Makefile` by removing redundant `if $(MDB_CHECK)` shell fallbacks across `HA_TOPOS`, `MONGO_TOPOS`, `PG_STACKS`, `STANDALONE_PROFILES`, `EOL_TARGETS`, and core wrappers (`< 15K` chars; `MARIA_TOPOS` & final polish split to `PR-30f`).
