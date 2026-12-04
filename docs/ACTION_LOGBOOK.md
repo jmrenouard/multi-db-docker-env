@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-246 -- Lot 2 PR-29: Compact `STANDALONE_PROFILES` & `EOL_TARGETS` in `Makefile` (`#864`)
+- **Timestamp / Issue / Branch**: `2026-12-04T18:00Z` | `#864` | `refactor/issue-864-lot2-compact-makefile-5`
+- **Request**: Compact the 11 `STANDALONE_PROFILES` and 5 `EOL_TARGETS` in `Makefile` using static pattern rules delegating to `./mdb` (`< 15K` chars).
+- **Changes**: Replaced 16 standalone/EOL target blocks with `STANDALONE_PROFILES` and `EOL_TARGETS` static pattern rules in `Makefile`; updated target discovery in `tests/test_docs_hygiene.py` and `tests/test_catalog_makefile_docs_parity.py`; recorded `ACT-246`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-245 -- Lot 2 PR-28: Compact `galera`/`repli` Backup, Restore & Log Helpers (`#862`)
 - **Timestamp / Issue / Branch**: `2026-12-04T17:55Z` | `#862` | `refactor/issue-862-lot2-compact-makefile-4`
 - **Request**: Compact `galera`/`repli` backup, restore, and error/slow log helpers in `Makefile` (`< 15K` chars).

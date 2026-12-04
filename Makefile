@@ -175,7 +175,7 @@ bench-pg-optimized: ## Run sequential production-tuned benchmarks across 18 PG t
 clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-down ## Stop and remove all PG 18 / YT Cluster stacks and volumes
 
 # --- Main Targets ---
-.PHONY: help catalog doctor interactive lint test mycnf client info mysql97 mysql84 mysql96 mysql80 mysql57 mariadb123 mariadb118 mariadb114 mariadb1011 mariadb106 percona84 percona80 postgres18 postgres17 postgres16 postgres15 stop status logs \
+.PHONY: help catalog doctor interactive lint test mycnf client info $(STANDALONE_PROFILES) $(EOL_TARGETS) stop status logs \
         build-image galera-up galera-down galera-status galera-logs repli-up repli-down repli-status repli-logs test-repli test-galera \
         $(addprefix up-,$(PG_STACKS)) $(addprefix down-,$(PG_STACKS)) $(addprefix setup-,$(PG_STACKS)) \
         $(addsuffix -up,$(PG_STACKS)) $(addsuffix -down,$(PG_STACKS)) $(addsuffix -status,$(PG_STACKS)) $(addsuffix -logs,$(PG_STACKS)) $(addsuffix -ps,$(PG_STACKS)) $(addprefix test-,$(PG_STACKS)) $(addsuffix -test,$(PG_STACKS)) \
@@ -602,83 +602,23 @@ mysqltuner-all: ## Run MySQLTuner audit on all HA topologies sequentially
 	@echo "✅ MySQLTuner audit complete for all topologies. Reports in ./reports/"
 
 # --- Start-up Targets by Profile ---
+STANDALONE_PROFILES = mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15
+EOL_TARGETS = mysql57 mysql80 mysql96 mariadb106 percona80
+
 traefik: stop
 	@echo "🚀 Starting Traefik..."
 	@docker compose --profile traefik up -d
 
-# 🐬 MySQL (LTS)
-mysql97: stop traefik
-	@echo "🚀 Starting MySQL 9.7 LTS..."
-	@docker compose --profile mysql97 up -d
-
-mysql84: stop traefik
-	@echo "🚀 Starting MySQL 8.4 LTS..."
-	@docker compose --profile mysql84 up -d
-
-# 🐧 MariaDB (LTS)
-mariadb123: stop traefik
-	@echo "🚀 Starting MariaDB 12.3 LTS..."
-	@docker compose --profile mariadb123 up -d
-
-mariadb118: stop traefik
-	@echo "🚀 Starting MariaDB 11.8 LTS..."
-	@docker compose --profile mariadb118 up -d
-
-mariadb114: stop traefik
-	@echo "🚀 Starting MariaDB 11.4 LTS..."
-	@docker compose --profile mariadb114 up -d
-
-mariadb1011: stop traefik
-	@echo "🚀 Starting MariaDB 10.11 LTS..."
-	@docker compose --profile mariadb1011 up -d
-
-# ⚡ Percona Server (LTS)
-percona84: stop traefik
-	@echo "🚀 Starting Percona Server 8.4 LTS..."
-	@docker compose --profile percona84 up -d
-
-# 🐘 PostgreSQL
-postgres18: stop traefik
-	@echo "🚀 Starting PostgreSQL 18..."
-	@docker compose --profile postgres18 up -d
-
-postgres17: stop traefik
-	@echo "🚀 Starting PostgreSQL 17..."
-	@docker compose --profile postgres17 up -d
-
-postgres16: stop traefik
-	@echo "🚀 Starting PostgreSQL 16..."
-	@docker compose --profile postgres16 up -d
-
-postgres15: stop traefik
-	@echo "🚀 Starting PostgreSQL 15..."
-	@docker compose --profile postgres15 up -d
+$(STANDALONE_PROFILES): %: stop traefik
+	@if $(MDB_CHECK); then ./mdb up $*; else docker compose --profile $* up -d; fi
 
 # --- Decommissioned End-of-Life (EOL) Targets ---
-mysql57:
-	@printf "\033[1;31m❌ Decommissioned target: mysql57 (MySQL 5.7 reached official Community EOL on 2023-10-31; Extended Support ended 2026-10-31).\033[0m\n" >&2
-	@printf "👉 Use a supported LTS target instead: make mysql84 or make mysql97\n" >&2
-	@exit 1
-
-mysql80:
-	@printf "\033[1;31m❌ Decommissioned target: mysql80 (MySQL 8.0 reached official Community EOL on 2026-04-30).\033[0m\n" >&2
-	@printf "👉 Use a supported LTS target instead: make mysql84 or make mysql97\n" >&2
-	@exit 1
-
-mysql96:
-	@printf "\033[1;31m❌ Decommissioned target: mysql96 (MySQL 9.6 Innovation reached official EOL on 2026-04-21 and was superseded by MySQL 9.7 LTS).\033[0m\n" >&2
-	@printf "👉 Use a supported LTS target instead: make mysql97 or make mysql84\n" >&2
-	@exit 1
-
-mariadb106:
-	@printf "\033[1;31m❌ Decommissioned target: mariadb106 (MariaDB 10.6 reached official Community EOL on 2026-07-06).\033[0m\n" >&2
-	@printf "👉 Use a supported LTS target instead: make mariadb1011, make mariadb114, make mariadb118, or make mariadb123\n" >&2
-	@exit 1
-
-percona80:
-	@printf "\033[1;31m❌ Decommissioned target: percona80 (Percona Server 8.0 reached official Community EOL on 2026-04-30).\033[0m\n" >&2
-	@printf "👉 Use a supported LTS target instead: make percona84\n" >&2
-	@exit 1
+$(EOL_TARGETS): %:
+	@if $(MDB_CHECK); then ./mdb up $*; else \
+		printf "\033[1;31m❌ Decommissioned target: $* (EOL).\033[0m\n" >&2; \
+		printf "👉 Use a supported LTS target instead (run: make catalog).\n" >&2; \
+		exit 1; \
+	fi
 
 # --- MariaDB Clusters (Merged from mariadb subfolder) ---
 
