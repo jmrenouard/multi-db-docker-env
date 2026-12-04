@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-210 -- Lot 1 PR-3d: Migrate PG Multi-Master, Benchmarks & SQLSTATE FR Reference (`#792`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:19Z` | `#792` | `docs/issue-792-lot1-migrate-fr-3d`
+- **Request**: Migrate FR PG multi-master, benchmark, `T11`–`T18`, `v2.6.0` tuning, and `SQLSTATE` details into `docs/03-reference-fr/` (`< 15K` chars).
+- **Changes**: Created `docs/03-reference-fr/pg-multimaster-et-benchmarks.md`; wired `docs/03-reference-fr/index.md` and `mkdocs.fr.yml` (FR `02-guides-pratiques/` and `04-explications/` updates deferred to `PR-3e`); updated `docs/ACTION_LOGBOOK.md`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-209 -- Lot 1 PR-3c: Migrate `mdb` CLI & Makefile FR Reference (`#790`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:14Z` | `#790` | `docs/issue-790-lot1-migrate-fr-3c`
 - **Request**: Migrate FR CLI `./mdb` and `Makefile` wrapper targets from `documentation/makefile_fr.md` into `docs/03-reference-fr/` (`< 15K` chars).
