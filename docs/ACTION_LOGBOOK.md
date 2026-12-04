@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-247 -- Lot 2 PR-30a: Compact SSL, Clean, MariaDB Injection & MySQLTuner Targets (`#866`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:00Z` | `#866` | `refactor/issue-866-lot2-compact-makefile-6a`
+- **Request**: Compact `SSL_TOPOS` (`gen-ssl-*`, `renew-ssl-*`, `check-ssl-all`), `clean-galera`/`clean-repli`, `inject-employee-*`/`inject-sakila-*`, and `mysqltuner-*` targets in `Makefile` (`< 15K` chars; leaving `inject-data`/`test-all*`/CLI wrappers for `PR-30b`/`PR-30c`).
+- **Changes**: Added `SSL_TOPOS` and `MARIA_TOPOS` static pattern rules for SSL, clean, and MariaDB data injection targets plus literal `make` in `mysqltuner-all` in `Makefile`; recorded `ACT-247`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-246 -- Lot 2 PR-29: Compact `STANDALONE_PROFILES` & `EOL_TARGETS` in `Makefile` (`#864`)
 - **Timestamp / Issue / Branch**: `2026-12-04T18:00Z` | `#864` | `refactor/issue-864-lot2-compact-makefile-5`
 - **Request**: Compact the 11 `STANDALONE_PROFILES` and 5 `EOL_TARGETS` in `Makefile` using static pattern rules delegating to `./mdb` (`< 15K` chars).
