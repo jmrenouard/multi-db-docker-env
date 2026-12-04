@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-205 -- Lot 1 PR-2d: Migrate PG Multi-Master Stacks & Benchmarks EN Reference (`#782`)
+- **Timestamp / Issue / Branch**: `2026-12-04T13:54Z` | `#782` | `docs/issue-782-lot1-migrate-en-2d`
+- **Request**: Migrate exclusive EN details from `documentation/pg_multimaster.md` into `docs/03-reference/` (`< 15K` chars).
+- **Changes**: Added `docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md` (13 PG stacks, `PG_SCALE=2` V1/V2/PG18/YT tables, YT licensing/Jepsen); wired `docs/03-reference/index.md` and `mkdocs.yml` (`T11`–`T18`, `v2.6.0` tunings, and `error-and-alert-matrix.md` `SQLSTATE` table deferred to `PR-2e` under `< 15K` cap).
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-204 -- Lot 1 PR-2c: Expand MDB CLI & Makefile EN Reference (`#780`)
 - **Timestamp / Issue / Branch**: `2026-12-04T13:50Z` | `#780` | `docs/issue-780-lot1-migrate-en-2c`
 - **Request**: Migrate exclusive `Makefile` wrapper targets from `documentation/makefile.md` into `docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md` and clarify `mysql_docker.py` subcommands (`< 15K` chars).
