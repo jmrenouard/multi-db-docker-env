@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-243 -- Lot 2 PR-27a: Compact `mongo` & `mongo8` HA Blocks in `Makefile` (`#858`)
+- **Timestamp / Issue / Branch**: `2026-12-04T17:45Z` | `#858` | `refactor/issue-858-lot2-compact-makefile-3`
+- **Request**: Compact `mongo` and `mongo8` lifecycle rules in `Makefile` delegating to `./mdb` (`< 15K` chars; `galera`/`repli` split to `PR-27b`).
+- **Changes**: Replaced `mongo` and `mongo8` blocks with `MONGO_TOPOS` static pattern rules in `Makefile` (preserving `mongo8-up: gen-ssl-mongo`, `ssl/certs/mongo8`, and literal `make`); recorded `ACT-243`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-242 -- Lot 2 PR-26: Compact Patroni, PgPool-II, InnoDB & InnoDB97 HA Blocks (`#856`)
 - **Timestamp / Issue / Branch**: `2026-12-04T17:40Z` | `#856` | `refactor/issue-856-lot2-compact-makefile-2`
 - **Request**: Compact `patroni`, `pgpool`, `innodb`, and `innodb97` HA target blocks in `Makefile` via generic pattern rules delegating to `./mdb` (`< 15K` chars).

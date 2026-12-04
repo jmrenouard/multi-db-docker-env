@@ -62,71 +62,38 @@ $(addprefix test-,$(HA_TOPOS)): test-%:
 
 patroni-test: test-patroni ## Alias for test-patroni
 
-# --- MONGODB REPLICASET ---
-MONGO_COMPOSE = docker-compose-mongo-rs.yml
+# --- MONGODB REPLICASET (7.0 ssl/mongo & 8.0 ssl/certs/mongo8) ---
+MONGO_TOPOS = mongo mongo8
+COMPOSE_mongo = docker-compose-mongo-rs.yml
+COMPOSE_mongo8 = docker-compose-mongo8-rs.yml
 
-mongo-up: gen-ssl-mongo ## Start MongoDB ReplicaSet (3 nodes + HAProxy)
-	@echo "🚀 Starting MongoDB ReplicaSet..."
-	docker compose -f $(MONGO_COMPOSE) up -d
-	@echo "⏳ Waiting for MongoDB nodes to initialize..."
-	@for n in mongo1 mongo2 mongo3; do for i in $$(seq 1 60); do docker exec "$$n" mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --quiet --eval "db.runCommand({ping:1})" >/dev/null 2>&1 && break; [ $$i -eq 60 ] && { echo "❌ Timeout waiting for $$n" >&2; exit 1; }; sleep 2; done; done
-	@echo "⛓️  Setting up ReplicaSet..."
-	@bash ./conf/mongo-rs/setup_rs.sh
-	@echo "⏳ Waiting for HAProxy to detect backends..."
-	@for i in $$(seq 1 20); do docker exec mongo1 mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --host haproxy_mongo --port 27100 --quiet --eval "db.runCommand({ping:1})" >/dev/null 2>&1 && break; [ $$i -eq 20 ] && { echo "❌ Timeout waiting for haproxy_mongo" >&2; exit 1; }; sleep 1; done
-	@echo "✅ MongoDB ReplicaSet is ready."
+mongo-up: gen-ssl-mongo
+mongo8-up: gen-ssl-mongo
+$(addsuffix -up,$(MONGO_TOPOS)): %-up:
+	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "mongo" ]; then \
+		docker compose -f $(COMPOSE_mongo) up -d && bash ./conf/mongo-rs/setup_rs.sh; \
+	else \
+		docker compose -f $(COMPOSE_mongo8) up -d && MONGO_NODES="mongo8_n1 mongo8_n2 mongo8_n3" bash ./conf/mongo-rs/setup_rs.sh; \
+	fi
 
-mongo-down: ## Stop MongoDB ReplicaSet and remove volumes
-	@echo "🛑 Stopping MongoDB ReplicaSet..."
-	docker compose -f $(MONGO_COMPOSE) down -v
+$(addsuffix -down,$(MONGO_TOPOS)): %-down:
+	docker compose -f $(COMPOSE_$*) down -v
 
-mongo-status: ## Show MongoDB ReplicaSet status
-	@echo "📊 MongoDB ReplicaSet Status..."
-	@docker exec mongo1 mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --quiet --eval "var s=rs.status(); s.members.forEach(function(m){print(m.name+' | '+m.stateStr+' | health='+m.health);});" 2>/dev/null
+$(addsuffix -logs,$(MONGO_TOPOS)): %-logs:
+	docker compose -f $(COMPOSE_$*) logs -f
 
-mongo-logs: ## Follow MongoDB ReplicaSet logs
-	docker compose -f $(MONGO_COMPOSE) logs -f
+$(addsuffix -ps,$(MONGO_TOPOS)): %-ps:
+	docker compose -f $(COMPOSE_$*) ps
 
-mongo-ps: ## Show MongoDB ReplicaSet running containers
-	docker compose -f $(MONGO_COMPOSE) ps
+$(addsuffix -status,$(MONGO_TOPOS)): %-status:
+	@n=mongo1; [ "$*" = "mongo8" ] && n=mongo8_n1; \
+	docker exec "$$n" mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --quiet --eval "var s=rs.status(); s.members.forEach(function(m){print(m.name+' | '+m.stateStr+' | health='+m.health);});" 2>/dev/null
 
-test-mongo: ## Run functional tests on the MongoDB ReplicaSet
-	@bash ./tests/test_mongo_rs.sh
+$(addprefix test-,$(MONGO_TOPOS)): test-%:
+	@if $(MDB_CHECK); then ./mdb test $* --suite; elif [ "$*" = "mongo8" ]; then MONGO_NODES="mongo8_n1 mongo8_n2 mongo8_n3" bash ./tests/test_mongo_rs.sh; else bash ./tests/test_mongo_rs.sh; fi
 
 test-perf-mongo: ## Run performance benchmark suite on MongoDB ReplicaSet
 	@bash ./tests/test_perf_mongo.sh $${PROFILE:-light} $${ACTION:-run}
-
-
-# --- MONGODB 8 REPLICASET ---
-MONGO8_COMPOSE = docker-compose-mongo8-rs.yml
-
-mongo8-up: gen-ssl-mongo ## Start MongoDB 8 ReplicaSet (3 nodes + HAProxy)
-	@echo "🚀 Starting MongoDB 8 ReplicaSet..."
-	docker compose -f $(MONGO8_COMPOSE) up -d
-	@echo "⏳ Waiting for MongoDB 8 nodes to initialize..."
-	@for n in mongo8_n1 mongo8_n2 mongo8_n3; do for i in $$(seq 1 60); do docker exec "$$n" mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --quiet --eval "db.runCommand({ping:1})" >/dev/null 2>&1 && break; [ $$i -eq 60 ] && { echo "❌ Timeout waiting for $$n" >&2; exit 1; }; sleep 2; done; done
-	@echo "⛓️  Setting up ReplicaSet..."
-	@MONGO_NODES="mongo8_n1 mongo8_n2 mongo8_n3" bash ./conf/mongo-rs/setup_rs.sh
-	@echo "⏳ Waiting for HAProxy to detect backends..."
-	@for i in $$(seq 1 20); do docker exec mongo8_n1 mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --host haproxy_mongo8 --port 27200 --quiet --eval "db.runCommand({ping:1})" >/dev/null 2>&1 && break; [ $$i -eq 20 ] && { echo "❌ Timeout waiting for haproxy_mongo8" >&2; exit 1; }; sleep 1; done
-	@echo "✅ MongoDB 8 ReplicaSet is ready."
-
-mongo8-down: ## Stop MongoDB 8 ReplicaSet and remove volumes
-	@echo "🛑 Stopping MongoDB 8 ReplicaSet..."
-	docker compose -f $(MONGO8_COMPOSE) down -v
-
-mongo8-status: ## Show MongoDB 8 ReplicaSet status
-	@echo "📊 MongoDB 8 ReplicaSet Status..."
-	@docker exec mongo8_n1 mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --quiet --eval "var s=rs.status(); s.members.forEach(function(m){print(m.name+' | '+m.stateStr+' | health='+m.health);});" 2>/dev/null
-
-mongo8-logs: ## Follow MongoDB 8 ReplicaSet logs
-	docker compose -f $(MONGO8_COMPOSE) logs -f
-
-mongo8-ps: ## Show MongoDB 8 ReplicaSet running containers
-	docker compose -f $(MONGO8_COMPOSE) ps
-
-test-mongo8: ## Run functional tests on MongoDB 8 ReplicaSet
-	@MONGO_NODES="mongo8_n1 mongo8_n2 mongo8_n3" bash ./tests/test_mongo_rs.sh
 
 # --- POSTGRESQL REPLICATION & MULTI-MASTER CLUSTERS ---
 PG_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte pg18-streaming pg18-logical pg18-birep yt-cluster
@@ -213,8 +180,7 @@ clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-dow
         $(addprefix up-,$(PG_STACKS)) $(addprefix down-,$(PG_STACKS)) $(addprefix setup-,$(PG_STACKS)) \
         $(addsuffix -up,$(PG_STACKS)) $(addsuffix -down,$(PG_STACKS)) $(addsuffix -status,$(PG_STACKS)) $(addsuffix -logs,$(PG_STACKS)) $(addsuffix -ps,$(PG_STACKS)) $(addprefix test-,$(PG_STACKS)) $(addsuffix -test,$(PG_STACKS)) \
         $(addsuffix -up,$(HA_TOPOS)) $(addsuffix -down,$(HA_TOPOS)) $(addsuffix -status,$(HA_TOPOS)) $(addsuffix -logs,$(HA_TOPOS)) $(addsuffix -ps,$(HA_TOPOS)) $(addprefix test-,$(HA_TOPOS)) patroni-gen-certs patroni-test \
-        mongo-up mongo-down mongo-status mongo-logs mongo-ps test-mongo \
-        mongo8-up mongo8-down mongo8-status mongo8-logs mongo8-ps test-mongo8 \
+        $(addsuffix -up,$(MONGO_TOPOS)) $(addsuffix -down,$(MONGO_TOPOS)) $(addsuffix -status,$(MONGO_TOPOS)) $(addsuffix -logs,$(MONGO_TOPOS)) $(addsuffix -ps,$(MONGO_TOPOS)) $(addprefix test-,$(MONGO_TOPOS)) \
         bench-pg-multimaster test-pg-extended bench-pg-v2 bench-pg18 bench-yt-cluster bench-pg-optimized clean-pg18 \
         up-galera down-galera logs-galera up-repli down-repli logs-repli \
         clean-data clean-galera clean-repli full-galera full-repli clone-test-db inject-employee-galera \
