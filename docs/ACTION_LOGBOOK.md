@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-218 -- Lot 1 PR-4g: Mixed-Mode STE Cleanup for `pg-multimaster-and-benchmarks-reference.md` (`#808`)
+- **Timestamp / Issue / Branch**: `2026-12-04T15:13Z` | `#808` | `docs/issue-808-lot1-mixed-ste-4g`
+- **Request**: Resolve remaining mixed-mode STE structural issues in `docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md` and enroll it in `MIXED_STE_DOCS` (`< 15K` chars).
+- **Changes**: Split long sentences (`<= 25w`) and replaced prose semicolons in `pg-multimaster-and-benchmarks-reference.md`; enrolled it in `MIXED_STE_DOCS` inside `tests/test_docs_hygiene.py`; recorded `ACT-218`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-217 -- Lot 1 PR-4f: Mixed-Mode STE/STF Cleanup & `MIXED_STE_DOCS` Enrollment (`#806`)
 - **Timestamp / Issue / Branch**: `2026-12-04T15:06Z` | `#806` | `docs/issue-806-lot1-mixed-ste-4f`
 - **Request**: Apply mixed-mode STE/STF structural cleanup (`via`, semicolons, long sentence splits) and enroll migrated `docs/` pages in `MIXED_STE_DOCS` (`< 15K` chars; `pg-multimaster-and-benchmarks-reference.md` split to `PR-4g`).

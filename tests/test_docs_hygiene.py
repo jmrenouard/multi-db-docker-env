@@ -15,6 +15,7 @@ MIXED_STE_DOCS = {
     "documentation/INDEX_fr.md": "fr",
     "docs/03-reference/architecture-specs/topology-and-port-matrix.md": "en",
     "docs/03-reference/architecture-specs/supported-products-and-eol-matrix.md": "en",
+    "docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md": "en",
     "docs/03-reference/configuration/environment-and-tls-matrix.md": "en",
     "docs/03-reference/configuration/tde-and-encryption-reference.md": "en",
     "docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md": "en",
