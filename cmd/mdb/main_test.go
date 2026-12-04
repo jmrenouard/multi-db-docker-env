@@ -398,6 +398,20 @@ func TestClientMyCnfAndDoctor(t *testing.T) {
 	if eng, id := inferEngineAndID(cat, docker.ContainerStatus{Service: "pg_node1", Name: "pg_node1", File: "docker-compose-pgpool.yml"}); eng != "postgres" || id != "pgpool" {
 		t.Fatalf("infer pgpool: got %s/%s", eng, id)
 	}
+	if _, hpArgs := buildClientCommand("postgres", "pgpool", "haproxy_pgpool", "", "pw"); !strings.Contains(strings.Join(hpArgs, " "), "psql -h haproxy_pgpool -p 5432 -U postgres") {
+		t.Fatalf("expected haproxy_pgpool non-pod psql args, got %v", hpArgs)
+	}
+	pgpoolMock := &docker.MockCommandRunner{
+		Custom: func(_ context.Context, _ string, args ...string) ([]byte, []byte, int, error) {
+			if len(args) > 0 && args[0] == "ps" {
+				return []byte("haproxy_pgpool\n"), nil, 0, nil
+			}
+			return nil, nil, 0, nil
+		},
+	}
+	if ctr, _, _ := resolveEnvContainer(context.Background(), docker.NewClientWithRunner(pgpoolMock), cat, "pgpool"); ctr != "pgpool" {
+		t.Fatalf("expected pgpool resolution to avoid haproxy_pgpool, got %q", ctr)
+	}
 	for _, c := range [][3]string{{"mysql_node1", "mysql", "innodb"}, {"mysql97_node1", "mysql", "innodb97"}, {"node1", "postgres", "postgres"}} {
 		if e, id := inferEngineAndID(cat, docker.ContainerStatus{Service: c[0], Name: c[0]}); e != c[1] || id != c[2] {
 			t.Fatal(c[0], e, id)

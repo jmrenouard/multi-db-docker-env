@@ -18,14 +18,21 @@ import (
 )
 
 func buildClientCommand(engine, envID, container, defaultDB, pass string) ([]string, []string) {
-	res := catalog.BuildClientCommand(catalog.ClientCmdOptions{
+	opts := catalog.ClientCmdOptions{
 		Engine:    engine,
 		EnvID:     envID,
 		Container: container,
 		DefaultDB: defaultDB,
 		Password:  pass,
 		IsPod:     true,
-	})
+	}
+	if strings.HasPrefix(strings.ToLower(container), "haproxy") {
+		opts.IsPod = false
+		if strings.EqualFold(envID, "pgpool") || strings.Contains(strings.ToLower(container), "pgpool") {
+			opts.ExecCtr = "pg_node1"
+		}
+	}
+	res := catalog.BuildClientCommand(opts)
 	skip := 3 + 2*len(res.ExecEnv)
 	if skip > len(res.ExecArgs) {
 		return res.ExecEnv, nil
@@ -76,7 +83,12 @@ func resolveEnvContainer(ctx context.Context, client *docker.Client, cat *catalo
 	if ok && env.Container != "" {
 		base = env.Container
 	}
-	return client.ResolveContainer(ctx, base), env, ok
+	resolved := client.ResolveContainer(ctx, base)
+	// Avoid matching haproxy_pgpool as a substring of pgpool when pgpool itself is stopped.
+	if base == "pgpool" && strings.HasPrefix(strings.ToLower(resolved), "haproxy") {
+		resolved = base
+	}
+	return resolved, env, ok
 }
 
 func runClientCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string, stderr io.Writer) error {
@@ -115,6 +127,10 @@ func runClientCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 		engine, envID = inferEngineAndID(cat, primary)
 	}
 	env, _ := cat.Lookup(envID)
+	execCtr := ctr
+	if strings.HasPrefix(strings.ToLower(ctr), "haproxy") && (strings.EqualFold(envID, "pgpool") || strings.Contains(strings.ToLower(ctr), "pgpool")) {
+		execCtr = client.ResolveContainer(ctx, "pg_node1")
+	}
 	envVars, cmdArgs := buildClientCommand(engine, envID, ctr, env.DefaultDB, pass)
 	dArgs := []string{"exec", "-i"}
 	if fi, err := os.Stdin.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) != 0 {
@@ -123,7 +139,7 @@ func runClientCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 	for _, e := range envVars {
 		dArgs = append(dArgs, "-e", e)
 	}
-	return streamCommand(ctx, nil, os.Stdin, os.Stdout, os.Stderr, "docker", append(append(dArgs, ctr), cmdArgs...)...)
+	return streamCommand(ctx, nil, os.Stdin, os.Stdout, os.Stderr, "docker", append(append(dArgs, execCtr), cmdArgs...)...)
 }
 
 func writeMyCnf(homeDir, pass string) (bool, error) {
