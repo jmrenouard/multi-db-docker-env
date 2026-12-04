@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-237 -- Lot 2 PR-24a: Add Shared Client Command & DSN Builder (`#846`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:55Z` | `#846` | `refactor/issue-846-lot2-shared-client-cmd`
+- **Request**: Extract shared client command, port, CA cert, and DSN builder into `pkg/catalog/client_cmd.go` (`< 15K` chars; split into PR-24a builder + PR-24b caller wiring).
+- **Changes**: Added `pkg/catalog/client_cmd.go` + `pkg/catalog/client_cmd_test.go` (`ClientCmdOptions`, `ClientCmdResult`, `BuildClientCommand`, `ResolveEnginePort`, `ResolveCACert`); recorded `ACT-237`.
+- **Result**: `go test -count=1 ./...` (`199` passed in `12` packages) and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-236 -- Lot 1 PR-22: Remove Final `pg_multimaster_fr.md` & Lock `documentation/` to Redirects (`#844`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:45Z` | `#844` | `chore/issue-844-lot1-rm-pg-multimaster-fr`
 - **Request**: Complete Lot 1 by removing remaining `documentation/pg_multimaster_fr.md`, restoring strict `test_docs_hygiene.py` checks, and asserting only `INDEX.md` and `INDEX_fr.md` remain under `documentation/` (`< 15K` chars).
