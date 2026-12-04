@@ -451,6 +451,15 @@ func TestAdminCommands(t *testing.T) {
 	if s, a, err := planBackupRestore(true, []string{"repli", "dump.sql.gz"}); err != nil || s != "./scripts/restore_logical.sh" || len(a) != 2 {
 		t.Fatalf("restore plan: s=%s a=%v err=%v", s, a, err)
 	}
+	if s, a, err := planBackupRestore(false, []string{"galera", "--", "-dash-db"}); err != nil || s != "./scripts/backup_logical.sh" || len(a) != 2 || a[1] != "-dash-db" {
+		t.Fatalf("dash backup plan: s=%s a=%v err=%v", s, a, err)
+	}
+	if s, a, err := planBackupRestore(true, []string{"repli", "--physical", "--", "-dump.sql.gz"}); err != nil || s != "./scripts/restore_physical.sh" || len(a) != 2 || a[1] != "-dump.sql.gz" {
+		t.Fatalf("dash restore plan: s=%s a=%v err=%v", s, a, err)
+	}
+	if _, _, err := planBackupRestore(true, []string{"galera", "--", ""}); err == nil {
+		t.Fatalf("expected error on blank restore file")
+	}
 	if _, _, err := planBackupRestore(true, []string{"galera"}); err == nil {
 		t.Fatalf("expected error on missing restore file")
 	}
@@ -519,7 +528,11 @@ func TestAdminCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	ex = nil
-	if err := run(ctx); err != nil || !strings.Contains(s, "mariadb_01:/var/tmp/") || !strings.Contains(s, " mariadb_01 ") {
+	customDB := filepath.Join(tmp, "custom_db")
+	_ = os.MkdirAll(filepath.Join(customDB, "employees"), 0755)
+	_ = os.WriteFile(filepath.Join(customDB, "employees", "employees.sql"), []byte("SELECT 1;"), 0644)
+	t.Setenv("TEST_DB_DIR", customDB)
+	if err := run(ctx); err != nil || !strings.Contains(s, filepath.ToSlash(filepath.Join(customDB, "employees"))+" mariadb_01:/var/tmp/") {
 		t.Fatal(err, s)
 	}
 }
@@ -655,5 +668,23 @@ func TestSetupLintAndTestSuite(t *testing.T) {
 	}
 	if err := runTestCmd(context.Background(), client, cat, []string{"pg17-baseline", "--suite"}, &out, &errBuf, fx); err == nil {
 		t.Fatal("expected missing suite")
+	}
+
+	oTM, oTP := testReadyMaxAttempts, testReadyPollInterval
+	defer func() { testReadyMaxAttempts, testReadyPollInterval = oTM, oTP }()
+	testReadyMaxAttempts, testReadyPollInterval = 3, time.Millisecond
+	var attempts int
+	readyMock := &docker.MockCommandRunner{Custom: func(_ context.Context, _ string, a ...string) ([]byte, []byte, int, error) {
+		if len(a) > 0 && a[0] == "exec" {
+			attempts++
+			if attempts == 1 {
+				return nil, []byte("starting"), 1, errors.New("not ready")
+			}
+		}
+		return []byte("1\n"), nil, 0, nil
+	}}
+	out.Reset()
+	if err := runTestCmd(context.Background(), docker.NewClientWithRunner(readyMock), cat, []string{"mariadb114"}, &out, &errBuf, fx); err != nil || attempts < 2 || !strings.Contains(out.String(), `"HEALTHY"`) {
+		t.Fatalf("standalone readiness wait: err=%v attempts=%d out=%s", err, attempts, out.String())
 	}
 }

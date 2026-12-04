@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-255 -- Fix PR-B2: Standalone Readiness Wait, `test-all` Teardown, `TEST_DB_DIR` & `--` Arg Parsing (`#882`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:50Z` | `#882` | `fix/issue-882-cli-readiness-testdb-dash-args`
+- **Request**: Fix remaining Sourcery `#871`/`#863` findings: standalone readiness polling in `./mdb test`, guaranteed teardown in `Makefile` `test-all`, `TEST_DB_DIR` support in `./mdb inject`, and `--` end-of-flags handling in `splitFlagsAndArgs` (`< 15K` chars).
+- **Changes**: Added `testReadyMaxAttempts` polling in `runTestCmd`, `testDBDir()` in `runInjectCmd`, `--` separator in `splitFlagsAndArgs`, `Makefile` `test-all`/`inject-data`/backup-restore guards, unit tests in `cmd/mdb/main_test.go`, and `RCA-158` / `ACT-255`.
+- **Result**: `wsl bash ./tests/test_config.sh`, `wsl make -n`, `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-254 -- Fix PR-B1b: `bucardo --build`, PG Stack Setup & `test-all-topologies` Teardown Guards (`#880`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:45Z` | `#880` | `fix/issue-880-bucardo-build-pg-stack-up`
 - **Request**: Fix Sourcery findings `#851`/`#853`/`#855`/`#871`: pass `--build` on `bucardo` `Up`/`up-bucardo`, verify PG stack setup on `<stack>-up`, guard `test-all-topologies` teardowns, and verify `innodb97` test routing (`< 15K` chars).

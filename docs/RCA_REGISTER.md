@@ -1173,6 +1173,15 @@
 - **Applied Change / Fix**: Added `ComposeUpBuild`, `BaseTopology.upWithOptions`, `BucardoTopology.Up` (`build=true`), `--build` for `up-bucardo` and `|| exit 1` teardown checks in `Makefile`, `TestPGStacks_UpRunsComposeAndSetupWithBucardoBuild`, and `INNODB_PRIMARY` assertion for `innodb97` test routing in `cmd/mdb/main_test.go`.
 - **Result & Non-Regression Test**: `wsl bash ./tests/test_config.sh`, `wsl make -n`, `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass.
 
+### RCA-158 -- Standalone Test Startup Race, `test-all` Teardown Leak, `TEST_DB_DIR` Override & `--` End-of-Flags (`#882`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-255` / `#882`)
+- **Observed Symptom**: `./mdb test <standalone>` failed immediately before DB readiness, `Makefile` `test-all` leaked containers on failure, `./mdb inject` ignored `TEST_DB_DIR`, and `splitFlagsAndArgs` rejected dash-leading backup/restore args.
+- **Root Cause Analysis (5 Whys)**:
+  1. *Why did standalone tests race and leak?* `runTestCmd` invoked `VerifyCluster` once without polling, and `test-all` exited before `./mdb down`.
+  2. *Why did `TEST_DB_DIR` and dash args fail?* `runInjectCmd` hardcoded `"test_db"`, and `splitFlagsAndArgs` lacked `--` end-of-flags handling.
+- **Applied Change / Fix**: Added standalone readiness polling in `runTestCmd`, guaranteed `./mdb down` with exit propagation in `Makefile` `test-all`, `testDBDir()` in `runInjectCmd`, and `--` separator in `splitFlagsAndArgs` + `Makefile` backup/restore targets.
+- **Result & Non-Regression Test**: Added Go unit tests in `cmd/mdb/main_test.go`; `test_config.sh`, `wsl make -n`, `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

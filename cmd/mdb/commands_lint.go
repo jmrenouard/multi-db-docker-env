@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/dbclient"
@@ -164,6 +165,8 @@ func resolveVerifierTarget(ctx context.Context, client *docker.Client, cat *cata
 	return vType, ctr, nil
 }
 
+var testReadyMaxAttempts, testReadyPollInterval = 30, 2 * time.Second
+
 func runTestCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string, stdout, stderr io.Writer, execFn scriptExecFunc) error {
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -185,7 +188,24 @@ func runTestCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog
 		return fmt.Errorf("verifier error: %w", err)
 	}
 	defer v.Close()
-	health, err := v.VerifyCluster(ctx)
+	attempts := 1
+	if env, ok := cat.Lookup(name); ok && env.Category == catalog.CategoryStandalone {
+		attempts = testReadyMaxAttempts
+	}
+	var health *dbclient.ClusterHealth
+	for i := 0; i < attempts; i++ {
+		health, err = v.VerifyCluster(ctx)
+		if err == nil && health != nil && health.Status != dbclient.StatusUnhealthy {
+			break
+		}
+		if i+1 < attempts {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(testReadyPollInterval):
+			}
+		}
+	}
 	if health != nil {
 		data, _ := json.MarshalIndent(health, "", "  ")
 		fmt.Fprintln(stdout, string(data))
