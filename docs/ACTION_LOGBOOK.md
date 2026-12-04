@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-232 -- Lot 1 PR-18: Remove Remaining Migrated `makefile.md` Flat Guide (`#836`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:25Z` | `#836` | `chore/issue-836-lot1-rm-makefile`
+- **Request**: Part 2 of 2 removing remaining retired flat guide `documentation/makefile.md` via `git rm` (`< 15K` chars).
+- **Changes**: Deleted `documentation/makefile.md` via `git rm`; recorded `ACT-232`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-231 -- Lot 1 PR-17: Trim First Half of Migrated `makefile.md` Before Removal (`#834`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:20Z` | `#834` | `chore/issue-834-lot1-trim-makefile`
 - **Request**: Trim the first ~50% of retired flat guide `documentation/makefile.md` (`< 15K` chars) before final `git rm` in `PR-18`.
