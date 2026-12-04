@@ -110,10 +110,11 @@ cat > "$tmp/docker" <<'EOF'
 echo "$*" >> "${STUB_LOG:?}"
 if [[ "$*" == *"SELECT 1"* ]]; then echo 1; exit 0; fi
 if [[ "$*" == *"SHOW SLAVE STATUS"* ]]; then
+    if [ "${STUB_STATUS_FAIL:-0}" = "1" ]; then exit 1; fi
     svc="unknown"
     for tok in "$@"; do case "$tok" in mariadb_02|mariadb_03) svc="$tok" ;; esac; done
     if [ "${STUB_ACTIVE:-0}" = "1" ] || [ -f "${STUB_STATE_DIR:?}/started_${svc}" ]; then
-        printf "Slave_IO_Running: Yes\nSlave_SQL_Running: Yes\n"
+        printf "Master_Host: %s\nSlave_IO_Running: Yes\nSlave_SQL_Running: Yes\n" "${STUB_MASTER_HOST:-mariadb_01}"
     fi
     exit 0
 fi
@@ -125,19 +126,34 @@ if [[ "$*" == *"mariadb-dump"* ]]; then
     printf "CHANGE MASTER TO MASTER_LOG_FILE='bin.000001', MASTER_LOG_POS=4;\n"
     exit 0
 fi
-cat >/dev/null || true
+cat > "${STUB_SQL_LOG:-/dev/null}" || true
 exit 0
 EOF
 chmod +x "$tmp/docker"
 export PATH="$tmp:$PATH" REPLI_WAIT_SECONDS=2 REPLI_STATUS_DELAY=0 STUB_STATE_DIR="$tmp"
+# 1. Active replica with matching Master_Host enforces read_only = ON and skips reset/dump.
 STUB_ACTIVE=1 STUB_LOG="$tmp/active.log" bash ./scripts/setup_repli.sh >/dev/null
 if grep -qE "STOP SLAVE|RESET SLAVE ALL|mariadb-dump" "$tmp/active.log"; then
     echo "Unexpected destructive reset on active cluster" >&2; exit 1
 fi
-STUB_ACTIVE=0 STUB_LOG="$tmp/fresh.log" bash ./scripts/setup_repli.sh >/dev/null
+grep -q "SET GLOBAL read_only = ON;" "$tmp/active.log"
+# 2. Failed SHOW SLAVE STATUS aborts without STOP SLAVE / RESET SLAVE ALL / dump.
+if STUB_STATUS_FAIL=1 STUB_LOG="$tmp/fail.log" bash ./scripts/setup_repli.sh >/dev/null 2>&1; then
+    echo "Expected setup_repli.sh to abort on SHOW SLAVE STATUS failure" >&2; exit 1
+fi
+if grep -qE "STOP SLAVE|RESET SLAVE ALL|mariadb-dump" "$tmp/fail.log"; then
+    echo "Destructive reset executed despite SHOW SLAVE STATUS failure" >&2; exit 1
+fi
+# 3. Special characters in REPLI_PASS are SQL-escaped cleanly without sed hazards.
+REPLI_PASS="p'a&s\s/w\$1%d" STUB_ACTIVE=0 STUB_SQL_LOG="$tmp/sql.log" STUB_LOG="$tmp/fresh.log" bash ./scripts/setup_repli.sh >/dev/null
 grep -q "exec -T" "$tmp/fresh.log"
 grep -q "mariadb-dump" "$tmp/fresh.log"
 grep -q "START SLAVE" "$tmp/fresh.log"
+grep -qF "MASTER_PASSWORD='p''a&s\\s/w\$1%d'" "$tmp/sql.log"
+# 4. Mismatched Master_Host triggers re-sync even when IO/SQL threads are Yes.
+rm -f "$tmp/started_mariadb_02" "$tmp/started_mariadb_03"
+STUB_ACTIVE=1 STUB_MASTER_HOST="wrong_host" STUB_LOG="$tmp/mismatch.log" bash ./scripts/setup_repli.sh >/dev/null
+grep -q "mariadb-dump" "$tmp/mismatch.log"
 rm -f "$tmp/started_mariadb_02" "$tmp/started_mariadb_03"
 STUB_ACTIVE=1 STUB_LOG="$tmp/force.log" bash ./scripts/setup_repli.sh --force >/dev/null
 grep -q "mariadb-dump" "$tmp/force.log"
