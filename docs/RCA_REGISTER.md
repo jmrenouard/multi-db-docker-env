@@ -1156,6 +1156,14 @@
 - **Applied Change / Fix**: Updated `tests/test_config.sh` to resolve `$*` stems via `compgen -G "${s_base//\$\*/*}" >/dev/null` when `$*` is present (failing when zero files match) and added `test_test_config_supports_make_pattern_stems` in `tests/test_repo_static.py`.
 - **Result & Non-Regression Test**: `wsl bash ./tests/test_config.sh` exits `0`, `go test -count=1 ./...` (`199` passed), and `unittest` (`131` OK, `6` skipped) pass.
 
+### RCA-156 -- Destructive & Host-Dependent `setup_repli.sh` on Re-Run (`#878`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-253` / `#878`)
+- **Observed Symptom**: `./mdb up repli` invoked `scripts/setup_repli.sh`, which required host `mariadb`/`mariadb-dump` binaries and unconditionally ran `STOP SLAVE; RESET SLAVE ALL;` + full `mariadb-dump` on already-initialized replicas.
+- **Root Cause Analysis (5 Whys)**:
+  1. *Why did `up-repli` fail on hosts without `mariadb` or overwrite active replicas?* `scripts/setup_repli.sh` called `mariadb -h 127.0.0.1` on the host and never checked `SHOW SLAVE STATUS\G` before resetting replicas.
+- **Applied Change / Fix**: Refactored `scripts/setup_repli.sh` to execute all SQL and `mariadb-dump` inside containers via `docker compose -f docker-compose-repli.yml exec -T` and skip re-sync when `Slave_IO_Running=Yes` and `Slave_SQL_Running=Yes` (unless `--force`); added `test_setup_repli_is_idempotent_and_uses_container_exec`. (`bucardo --build` split to `PR-B1b` for `< 15K` diff.)
+- **Result & Non-Regression Test**: `test_config.sh` (exit `0`), `go test -count=1 ./...`, and `unittest` (`132` OK, `6` skipped) pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

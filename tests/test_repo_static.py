@@ -94,6 +94,58 @@ class TestRepoStaticValidation(unittest.TestCase):
             self.assertEqual(ok_proc.returncode, 0, "Expected scripts/gen_ssl_$*.sh to match existing scripts")
             self.assertNotEqual(bad_proc.returncode, 0, "Expected missing pattern stem to fail compgen -G")
 
+    def test_setup_repli_is_idempotent_and_uses_container_exec(self):
+        src = (ROOT / "scripts/setup_repli.sh").read_text(encoding="utf-8")
+        self.assertIn("exec -T", src)
+        self.assertNotIn(" -h 127.0.0.1 ", src)
+        bash = shutil.which("bash")
+        if not bash:
+            return
+        harness = rb'''
+set -euo pipefail
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+cat > "$tmp/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "${STUB_LOG:?}"
+if [[ "$*" == *"SELECT 1"* ]]; then echo 1; exit 0; fi
+if [[ "$*" == *"SHOW SLAVE STATUS"* ]]; then
+    svc="unknown"
+    for tok in "$@"; do case "$tok" in mariadb_02|mariadb_03) svc="$tok" ;; esac; done
+    if [ "${STUB_ACTIVE:-0}" = "1" ] || [ -f "${STUB_STATE_DIR:?}/started_${svc}" ]; then
+        printf "Slave_IO_Running: Yes\nSlave_SQL_Running: Yes\n"
+    fi
+    exit 0
+fi
+if [[ "$*" == *"START SLAVE"* ]]; then
+    for tok in "$@"; do case "$tok" in mariadb_02|mariadb_03) touch "${STUB_STATE_DIR:?}/started_${tok}" ;; esac; done
+    exit 0
+fi
+if [[ "$*" == *"mariadb-dump"* ]]; then
+    printf "CHANGE MASTER TO MASTER_LOG_FILE='bin.000001', MASTER_LOG_POS=4;\n"
+    exit 0
+fi
+cat >/dev/null || true
+exit 0
+EOF
+chmod +x "$tmp/docker"
+export PATH="$tmp:$PATH" REPLI_WAIT_SECONDS=2 REPLI_STATUS_DELAY=0 STUB_STATE_DIR="$tmp"
+STUB_ACTIVE=1 STUB_LOG="$tmp/active.log" bash ./scripts/setup_repli.sh >/dev/null
+if grep -qE "STOP SLAVE|RESET SLAVE ALL|mariadb-dump" "$tmp/active.log"; then
+    echo "Unexpected destructive reset on active cluster" >&2; exit 1
+fi
+STUB_ACTIVE=0 STUB_LOG="$tmp/fresh.log" bash ./scripts/setup_repli.sh >/dev/null
+grep -q "exec -T" "$tmp/fresh.log"
+grep -q "mariadb-dump" "$tmp/fresh.log"
+grep -q "START SLAVE" "$tmp/fresh.log"
+rm -f "$tmp/started_mariadb_02" "$tmp/started_mariadb_03"
+STUB_ACTIVE=1 STUB_LOG="$tmp/force.log" bash ./scripts/setup_repli.sh --force >/dev/null
+grep -q "mariadb-dump" "$tmp/force.log"
+'''
+        proc = subprocess.run([bash, "-s"], input=harness, cwd=ROOT, capture_output=True, check=False)
+        msg = proc.stdout.decode("utf-8", errors="replace") + proc.stderr.decode("utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, msg)
+
     def test_no_eol_images_and_pg18_volume_mount(self):
         eol_images = (
             "mysql:5.7",
