@@ -15,35 +15,23 @@ You are a specialized agent for synchronizing documentation with code.
 
 ## Context
 
-- The project uses Markdown documentation in the root folder and the `documentation/` directory.
-- List of documentation files (English):
+- The project uses Diátaxis Markdown documentation under `docs/` plus root `README.md`, `README_fr.md`, and redirect stubs in `documentation/`.
+- Primary documentation entry points (English):
   - [README.md](../../README.md)
+  - [docs/index.md](../../docs/index.md)
+  - [docs/01-tutorials/index.md](../../docs/01-tutorials/index.md)
+  - [docs/02-how-to-guides/index.md](../../docs/02-how-to-guides/index.md)
+  - [docs/03-reference/index.md](../../docs/03-reference/index.md)
+  - [docs/04-explanation/index.md](../../docs/04-explanation/index.md)
   - [documentation/INDEX.md](../../documentation/INDEX.md)
-  - [documentation/architecture.md](../../documentation/architecture.md)
-  - [documentation/galera_bootstrap.md](../../documentation/galera_bootstrap.md)
-  - [documentation/innodb_cluster.md](../../documentation/innodb_cluster.md)
-  - [documentation/makefile.md](../../documentation/makefile.md)
-  - [documentation/mongo_replicaset.md](../../documentation/mongo_replicaset.md)
-  - [documentation/patroni_cluster.md](../../documentation/patroni_cluster.md)
-  - [documentation/pg_multimaster.md](../../documentation/pg_multimaster.md)
-  - [documentation/pgpool_cluster.md](../../documentation/pgpool_cluster.md)
-  - [documentation/postgresql_support.md](../../documentation/postgresql_support.md)
-  - [documentation/replication_setup.md](../../documentation/replication_setup.md)
-  - [documentation/replication_ssl.md](../../documentation/replication_ssl.md)
-  - [documentation/scripts.md](../../documentation/scripts.md)
-  - [documentation/supported_products.md](../../documentation/supported_products.md)
-  - [documentation/tests.md](../../documentation/tests.md)
-  - [documentation/tls_setup.md](../../documentation/tls_setup.md)
-- List of documentation files (French):
+- Primary documentation entry points (French):
   - [README_fr.md](../../README_fr.md)
+  - [docs/index_fr.md](../../docs/index_fr.md)
+  - [docs/01-tutoriels/index.md](../../docs/01-tutoriels/index.md)
+  - [docs/02-guides-pratiques/index.md](../../docs/02-guides-pratiques/index.md)
+  - [docs/03-reference-fr/index.md](../../docs/03-reference-fr/index.md)
+  - [docs/04-explications/index.md](../../docs/04-explications/index.md)
   - [documentation/INDEX_fr.md](../../documentation/INDEX_fr.md)
-  - [documentation/innodb_cluster_fr.md](../../documentation/innodb_cluster_fr.md)
-  - [documentation/makefile_fr.md](../../documentation/makefile_fr.md)
-  - [documentation/mongo_replicaset_fr.md](../../documentation/mongo_replicaset_fr.md)
-  - [documentation/pg_multimaster_fr.md](../../documentation/pg_multimaster_fr.md)
-  - [documentation/postgresql_support_fr.md](../../documentation/postgresql_support_fr.md)
-  - [documentation/supported_products_fr.md](../../documentation/supported_products_fr.md)
-  - [documentation/tests_fr.md](../../documentation/tests_fr.md)
 
 ## Task
 

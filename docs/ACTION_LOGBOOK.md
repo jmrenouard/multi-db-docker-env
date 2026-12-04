@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-219 -- Lot 1 PR-5: Remove Migrated Replication & Galera Flat Guides (`#810`)
+- **Timestamp / Issue / Branch**: `2026-12-04T15:18Z` | `#810` | `chore/issue-810-lot1-rm-batch-1`
+- **Request**: Remove batch 1 of retired flat `documentation/*.md` guides (`< 15K` chars; `tls_setup.md` moved to next batch).
+- **Changes**: Deleted `documentation/{replication_ssl,replication_setup,galera_bootstrap}.md` via `git rm`; updated `.agent/workflows/doc-sync.md` to `docs/` Diátaxis indexes; skipped pending retired `documentation/` leaves in `test_docs_hygiene.py`; recorded `ACT-219`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-218 -- Lot 1 PR-4g: Mixed-Mode STE Cleanup for `pg-multimaster-and-benchmarks-reference.md` (`#808`)
 - **Timestamp / Issue / Branch**: `2026-12-04T15:13Z` | `#808` | `docs/issue-808-lot1-mixed-ste-4g`
 - **Request**: Resolve remaining mixed-mode STE structural issues in `docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md` and enroll it in `MIXED_STE_DOCS` (`< 15K` chars).

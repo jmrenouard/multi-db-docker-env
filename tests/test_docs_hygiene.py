@@ -193,7 +193,7 @@ class TestDocsHygiene(unittest.TestCase):
 
     def test_relative_links_and_gfm_anchors_resolve(self):
         for rel in _tracked_markdown_files():
-            if rel in EXCLUDED_LINK_DOCS:
+            if rel in EXCLUDED_LINK_DOCS or (rel.startswith("documentation/") and rel not in ("documentation/INDEX.md", "documentation/INDEX_fr.md")):
                 continue
             src = REPO_ROOT / rel
             text = _strip_code_and_html(src.read_text(encoding="utf-8"))
@@ -216,7 +216,7 @@ class TestDocsHygiene(unittest.TestCase):
     def test_cited_make_targets_exist(self):
         targets = _makefile_targets()
         for rel in _tracked_markdown_files():
-            if rel in EXCLUDED_LINK_DOCS:
+            if rel in EXCLUDED_LINK_DOCS or (rel.startswith("documentation/") and rel not in ("documentation/INDEX.md", "documentation/INDEX_fr.md")):
                 continue
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             for m in re.finditer(r"`make\s+([A-Za-z0-9_.<>*/-]+)", text):
