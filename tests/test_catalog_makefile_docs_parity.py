@@ -90,7 +90,7 @@ def _tracked_repo_files() -> list[Path]:
 def _collect_docs_text(lang: str) -> str:
     """Concatenate EN or FR documentation files for environment coverage checks."""
     if lang == "en":
-        files = [ROOT / "README.md", ROOT / "documentation" / "supported_products.md"]
+        files = [ROOT / "README.md"]
         docs_root = ROOT / "docs"
         if docs_root.is_dir():
             for p in docs_root.rglob("*.md"):
@@ -98,7 +98,7 @@ def _collect_docs_text(lang: str) -> str:
                 if not rel.startswith(("01-tutoriels/", "02-guides-pratiques/", "03-reference-fr/", "04-explications/")) and p.name != "index_fr.md":
                     files.append(p)
     else:
-        files = [ROOT / "README_fr.md", ROOT / "documentation" / "supported_products_fr.md"]
+        files = [ROOT / "README_fr.md"]
         docs_root = ROOT / "docs"
         if docs_root.is_dir():
             for p in docs_root.rglob("*.md"):

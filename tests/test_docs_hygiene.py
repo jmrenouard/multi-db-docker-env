@@ -13,29 +13,21 @@ MIXED_STE_DOCS = {
     "ROADMAP.md": "en",
     "documentation/INDEX.md": "en",
     "documentation/INDEX_fr.md": "fr",
-    "documentation/architecture.md": "en",
-    "documentation/tde_encryption.md": "en",
-    "documentation/tde_encryption_fr.md": "fr",
+    "docs/03-reference/architecture-specs/topology-and-port-matrix.md": "en",
+    "docs/03-reference/architecture-specs/supported-products-and-eol-matrix.md": "en",
+    "docs/03-reference/configuration/environment-and-tls-matrix.md": "en",
+    "docs/03-reference/configuration/tde-and-encryption-reference.md": "en",
+    "docs/03-reference/cli-and-scripts/utility-scripts-reference.md": "en",
+    "docs/03-reference/troubleshooting-codes/error-and-alert-matrix.md": "en",
+    "docs/04-explanation/architecture-overview/global-topology-and-routing.md": "en",
+    "docs/03-reference-fr/produits-supportes-et-eol.md": "fr",
+    "docs/03-reference-fr/cli-mdb-et-makefile.md": "fr",
+    "docs/03-reference-fr/scripts-utilitaires.md": "fr",
 }
 
 PROCEDURAL_STE_DOCS = {
     "README.md": "en",
     "README_fr.md": "fr",
-    "documentation/makefile.md": "en",
-    "documentation/makefile_fr.md": "fr",
-    "documentation/pg_multimaster.md": "en",
-    "documentation/pg_multimaster_fr.md": "fr",
-    "documentation/patroni_cluster.md": "en",
-    "documentation/pgpool_cluster.md": "en",
-    "documentation/galera_bootstrap.md": "en",
-    "documentation/replication_setup.md": "en",
-    "documentation/replication_ssl.md": "en",
-    "documentation/tls_setup.md": "en",
-    "documentation/scripts.md": "en",
-    "documentation/tests.md": "en",
-    "documentation/tests_fr.md": "fr",
-    "documentation/supported_products.md": "en",
-    "documentation/supported_products_fr.md": "fr",
 }
 
 EXCLUDED_LINK_DOCS = {
@@ -226,8 +218,8 @@ class TestDocsHygiene(unittest.TestCase):
                 self.assertIn(cmd, targets, f"Unknown Makefile target `make {cmd}` in {rel}")
 
     def test_caution_blocks_near_clean_data(self):
-        en_text = (REPO_ROOT / "documentation/makefile.md").read_text(encoding="utf-8")
-        fr_text = (REPO_ROOT / "documentation/makefile_fr.md").read_text(encoding="utf-8")
+        en_text = (REPO_ROOT / "docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md").read_text(encoding="utf-8")
+        fr_text = (REPO_ROOT / "docs/03-reference-fr/cli-mdb-et-makefile.md").read_text(encoding="utf-8")
         self.assertRegex(en_text, r"CAUTION:.*make clean-data")
         self.assertRegex(fr_text, r"ATTENTION\s*:.*make clean-data")
 
