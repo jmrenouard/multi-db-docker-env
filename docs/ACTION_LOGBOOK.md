@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-248 -- Lot 2 PR-30b: Compact CLI Wrappers, Help & Sample DB Injection in `Makefile` (`#868`)
+- **Timestamp / Issue / Branch**: `2026-12-04T19:05Z` | `#868` | `refactor/issue-868-lot2-compact-makefile-6b`
+- **Request**: Compact `help`, core `./mdb` wrappers (`catalog`, `doctor`, `interactive`, `lint`, `stop`, `status`, `info`, `logs`, `mycnf`, `client`), and `inject-employees`/`inject-sakila` in `Makefile` (`< 15K` chars; `check-*`/`inject-data`/`test-all*` deferred to `PR-30c`).
+- **Changes**: Compacted `help` and 10 `./mdb` wrapper rules (preserving every `./mdb <sub>`, `test: test-config`, and `.my.cnf.bak` literal contract) plus `INJECT_DBS` rule for `inject-employees`/`inject-sakila` in `Makefile`; recorded `ACT-248`.
+- **Result**: `wsl make -n`, `go test -count=1 ./...` (`199` passed), and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-247 -- Lot 2 PR-30a: Compact SSL, Clean, MariaDB Injection & MySQLTuner Targets (`#866`)
 - **Timestamp / Issue / Branch**: `2026-12-04T19:00Z` | `#866` | `refactor/issue-866-lot2-compact-makefile-6a`
 - **Request**: Compact `SSL_TOPOS` (`gen-ssl-*`, `renew-ssl-*`, `check-ssl-all`), `clean-galera`/`clean-repli`, `inject-employee-*`/`inject-sakila-*`, and `mysqltuner-*` targets in `Makefile` (`< 15K` chars; leaving `inject-data`/`test-all*`/CLI wrappers for `PR-30b`/`PR-30c`).
