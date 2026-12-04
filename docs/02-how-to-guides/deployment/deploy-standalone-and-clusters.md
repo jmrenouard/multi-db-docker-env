@@ -50,7 +50,16 @@ Refer to the [Topology and Port Matrix](../../03-reference/architecture-specs/to
 make bootstrap-galera
 ```
 
-**NOTE:** The `./mdb up` command generates missing TLS certificates automatically and creates `ssl/innodb97/` for `innodb97`.
+7. If you deploy Patroni, build or check local images:
+
+```bash
+./mdb images build patroni
+./mdb images check
+```
+
+**NOTE:** The `./mdb up` command creates missing TLS certificates and `ssl/innodb97/` automatically.
+
+**NOTE:** `make bootstrap-galera` sets `MARIADB_GALERA_BOOTSTRAP=1` on `galera_01` and waits for `Synced` before nodes 2 and 3 join.
 
 ## Verification Check
 
@@ -72,7 +81,17 @@ make bootstrap-galera
 ./mdb test <env> --suite
 ```
 
-4. Make sure that the output shows healthy node status and zero failed tests.
+4. Check engine replication or pool status with direct client queries:
+
+```bash
+docker exec node1 patronictl -c /etc/patroni.yml list
+psql -h 127.0.0.1 -p 9999 -U postgres -c "SHOW pool_nodes;"
+mongosh --tls --tlsAllowInvalidCertificates --host 127.0.0.1 --port 27100
+```
+
+5. For `repli`, check `SHOW SLAVE STATUS\G` and confirm `Yes` for `Slave_IO_Running` and `Slave_SQL_Running`.
+6. For `pgpool`, also check `SHOW pool_pools;` and `SHOW pool_processes;` on port `9999`.
+7. Make sure that the output shows healthy node status and zero failed tests.
 
 ## Rollback Procedure
 

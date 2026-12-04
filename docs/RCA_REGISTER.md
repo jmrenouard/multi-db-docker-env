@@ -1139,6 +1139,13 @@
 - **Applied Change / Fix**: Merged 9 atomic sub-15K PRs (`#759`, `#761`, `#762`, `#764`-`#769`): `resolveWSLPath` + `requiredCertPaths` (`#762`), native `PostgresVerifier` checks for 10 PG topologies (`#759`), per-`Server` `opsStore`/`catStore` + bilingual `/api/ops/access` (`#765`, `#767`), `common.js` + `ops.js` EN/FR hint caching + compact Processlist (`#764`), parity & shortcut linter (`#761`), expanded `test_pg_libs.py` (`#766`), and `pkg/webui/webui_e2e_test.go` + `tests/test_webui_e2e.py` (`#768`, `#769`).
 - **Result & Non-Regression Test**: `node --check` (`5/5` exit `0`), `go vet ./...` (`0`), `go test -count=1 ./...` (`12/12` PASS), `python -m unittest discover -s tests -v` (`125` OK, `7` skipped), and `/ponytail-review` PASS (`@verifier-6`) on all 9 PRs.
 
+### RCA-154 -- Lot 1 EN Docs Consolidation Diff Budget Split (`#772`)
+- **Date / Linked Action**: `2026-12-04` (`ACT-200` / `#772`)
+- **Observed Symptom**: Migrating all 10 EN guides across `02-how-to-guides/`, `03-reference/`, and `04-explanation/` produced `17,659` diff chars before governance updates (`> 15,000`).
+- **Root Cause Analysis**: Reference table expansions plus `04-explanation/` Mermaid diagrams exceeded one atomic PR budget.
+- **Applied Change / Fix**: Scoped PR-1 (`#772`/`#773`) to `02-how-to-guides/` + `03-reference/`, deferring `04-explanation/` to `PR-1b` and test tables to `PR-2`.
+- **Result & Non-Regression Test**: `ste_check.py` (`0`), `unittest` (`129` OK), and strict MkDocs EN/FR pass under `< 15,000` diff chars.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

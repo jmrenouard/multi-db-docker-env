@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-200 -- Lot 1 PR-1: Migrate EN Cluster, Topology & TLS Details (`#772`, PR `#773`)
+- **Timestamp / Issue / Branch**: `2026-12-04T13:25Z` | `#772` / PR `#773` | `docs/issue-772-lot1-migrate-en-1`
+- **Request**: Migrate exclusive EN details from 10 flat guides into `docs/` (`< 15K` chars).
+- **Changes**: Updated `docs/02-how-to-guides/{deployment/deploy-standalone-and-clusters.md,incident-response/remediate-cluster-failover-and-quorum.md,security/configure-tls-pki-and-tde-boundaries.md}` and `docs/03-reference/{architecture-specs/topology-and-port-matrix.md,configuration/environment-and-tls-matrix.md}` (`RCA-154`); fixed PR `#773` review items (`/var/lib/pgpool/ssl/:ro`, optional `require_secure_transport`, `galera_01`–`03`, `mariadb_01`–`03`).
+- **Result**: `ste_check.py` (`0`), `unittest` (`129` OK, `6` skipped), strict MkDocs EN/FR (`0`).
+
 ### ACT-199 -- Remediate Technical Debt, Add Native PG Verifiers & Expand Unit/E2E Test Coverage (`#752`-`#758`, `#760`, `#763`, `#770`)
 - **Timestamp / Issue / Branch**: `2026-12-03T16:10Z` | Issues `#752`-`#758`, `#760`, `#763`, `#770` | `docs/issue-770-act199-rca153-tech-debt`
 - **Request**: Eliminate remaining CLI/topology/Web UI technical debt, implement native Go verifiers for all 10 remaining PostgreSQL topologies, and expand Go/Python unit, parity, and full-stack Web UI E2E test coverage across atomic sub-15K PRs.

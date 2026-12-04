@@ -20,7 +20,7 @@ Refer to the [Error and Alert Matrix](../../03-reference/troubleshooting-codes/e
 ./mdb status <env> && ./mdb logs <env> --tail 100
 ```
 
-2. If `galera` lost primary state after a full shutdown, bootstrap one node:
+2. If `galera` lost primary state after a full shutdown, find the highest `seqno` in `grastate.dat` and bootstrap one node:
 
 ```bash
 make emergency-galera NODE=1
