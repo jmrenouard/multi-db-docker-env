@@ -1214,7 +1214,7 @@
 - **Date / Linked Action**: `2026-12-04` (`ACT-263` / `#898`)
 - **Observed Symptom**: `scripts/setup_repli.sh` interpolated `REPLI_PASS` unescaped into `sed`, masked `docker compose exec` errors in `show_slave_status` with `|| true`, omitted `Master_Host` verification and `read_only = ON` enforcement on active skips, and lacked a concurrency lock.
 - **Root Cause Analysis**: Legacy `sed` replacement and `|| true` guards prevented error propagation and exposed `CHANGE MASTER TO` injection/delimiter bugs.
-- **Applied Change / Fix**: Replaced `sed` with `sql_escape()` + `awk` `ENVIRON` prefix injection, removed `|| true` from `show_slave_status`, verified `Master_Host` and `SET GLOBAL read_only = ON;` on active replicas, added atomic `mkdir` locking with `trap`, and expanded `tests/test_repo_static.py`.
+- **Applied Change / Fix**: Replaced `sed` with `sql_escape()`, `NO_BACKSLASH_ESCAPES` session clearing, and `awk` `ENVIRON` prefix injection; removed `|| true` in `show_slave_status`; checked strict `Master_Host` and `SET GLOBAL read_only = ON;` with explicit stderr errors; added canonical/private/stale-safe `mkdir` locking with explicit `EXIT`/`INT`/`TERM` traps; and expanded `tests/test_repo_static.py`.
 - **Result & Non-Regression Test**: `bash -n scripts/setup_repli.sh`, `test_config.sh`, `go test -count=1 ./...`, and `unittest` (`133` OK, `6` skipped) pass.
 
 ---

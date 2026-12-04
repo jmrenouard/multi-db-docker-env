@@ -89,7 +89,7 @@
 ### ACT-263 -- Fix PR-F: Harden `scripts/setup_repli.sh` SQL Escaping, Error Handling & Lock (`#898`)
 - **Timestamp / Issue / Branch**: `2026-12-04T21:16Z` | `#898` | `fix/issue-898-setup-repli-hardening`
 - **Request**: Remediate Sourcery High findings (`#879`) in `scripts/setup_repli.sh` and expand `tests/test_repo_static.py`.
-- **Changes**: Added `sql_escape()` + `awk` `ENVIRON` injection, removed `|| true` in `show_slave_status`, verified `Master_Host` and `SET GLOBAL read_only = ON;` on active skips, added atomic `mkdir` lock with `trap`, expanded `test_repo_static.py`, and logged `RCA-163` & `ACT-263`.
+- **Changes**: Added `sql_escape()` + `NO_BACKSLASH_ESCAPES` clear + `awk` `ENVIRON` injection, removed `|| true` in `show_slave_status`, enforced strict `Master_Host` and `SET GLOBAL read_only = ON;` with error diagnostic, added per-user canonical/stale-safe `mkdir` lock + `EXIT`/`INT`/`TERM` traps, expanded `test_repo_static.py`, and logged `RCA-163` & `ACT-263`.
 - **Result**: `bash -n scripts/setup_repli.sh`, `test_config.sh`, `go test -count=1 ./...`, and `unittest` (`133` OK, `6` skipped) pass (`< 15K` diff).
 
 ### ACT-262 -- Lot 3 PR-31b: Delegate `gen_ssl*.sh` Wrappers to `./mdb pki gen` & Harden CLI/Docker Timeout (`#896`)

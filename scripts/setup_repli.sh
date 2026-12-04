@@ -29,13 +29,34 @@ for arg in "$@"; do
     esac
 done
 
-LOCK_DIR="${TMPDIR:-/tmp}/setup_repli_${COMPOSE_FILE//[^A-Za-z0-9_.-]/_}.lock"
-cleanup_lock() { rmdir "$LOCK_DIR" 2>/dev/null || true; }
-if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+COMPOSE_DIR="$(cd "$(dirname "$COMPOSE_FILE")" 2>/dev/null && pwd || pwd)"
+COMPOSE_ABS="${COMPOSE_DIR}/$(basename "$COMPOSE_FILE")"
+LOCK_KEY="$(printf '%s' "$COMPOSE_ABS" | cksum | awk '{print $1 "_" $2}')"
+LOCK_ROOT="${XDG_RUNTIME_DIR:-/tmp}/mdb_repli_locks_$(id -u)"
+mkdir -p -m 700 "$LOCK_ROOT"
+LOCK_DIR="$LOCK_ROOT/setup_repli_${LOCK_KEY}.lock"
+cleanup_lock() { rm -f "$LOCK_DIR/pid" 2>/dev/null || true; rmdir "$LOCK_DIR" 2>/dev/null || true; }
+acquire_lock() {
+    if mkdir "$LOCK_DIR" 2>/dev/null; then
+        printf '%s\n' "$$" > "$LOCK_DIR/pid"
+        return 0
+    fi
+    local old_pid=""
+    [ -f "$LOCK_DIR/pid" ] && old_pid="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+    if [ -n "$old_pid" ] && ! kill -0 "$old_pid" 2>/dev/null; then
+        cleanup_lock
+        if mkdir "$LOCK_DIR" 2>/dev/null; then
+            printf '%s\n' "$$" > "$LOCK_DIR/pid"
+            return 0
+        fi
+    fi
     echo "❌ Another setup_repli.sh run is already in progress ($LOCK_DIR)." >&2
     exit 1
-fi
-trap cleanup_lock EXIT INT TERM
+}
+acquire_lock
+trap cleanup_lock EXIT
+trap 'cleanup_lock; exit 130' INT
+trap 'cleanup_lock; exit 143' TERM
 
 echo "=========================================================="
 echo "⚙️  MariaDB Replication Setup (in-container, idempotent)"
@@ -70,7 +91,12 @@ is_slave_active() {
     io_running=$(printf '%s\n' "$status" | awk -F': ' '/Slave_IO_Running:/ {print $2; exit}' | tr -d '[:space:]')
     sql_running=$(printf '%s\n' "$status" | awk -F': ' '/Slave_SQL_Running:/ {print $2; exit}' | tr -d '[:space:]')
     master_host=$(printf '%s\n' "$status" | awk -F': ' '/Master_Host:/ {print $2; exit}' | tr -d '[:space:]')
-    [ "$io_running" = "Yes" ] && [ "$sql_running" = "Yes" ] && { [ "$master_host" = "$MASTER_HOST" ] || [ "$master_host" = "$MASTER_SVC" ]; }
+    [ "$io_running" = "Yes" ] && [ "$sql_running" = "Yes" ] || return 1
+    if [ -n "${REPLI_MASTER_HOST:-}" ]; then
+        [ "$master_host" = "$MASTER_HOST" ]
+    else
+        [ "$master_host" = "$MASTER_HOST" ] || [ "$master_host" = "$MASTER_SVC" ]
+    fi
 }
 
 echo "1. ⏳ Waiting for Master and Replicas to be ready (max ${MAX_WAIT}s)..."
@@ -108,7 +134,10 @@ for svc in "${SLAVE_SVCS[@]}"; do
         exit 1
     fi
     if [ "$FORCE" != "1" ] && is_slave_active "$STATUS"; then
-        run_sql "$svc" "SET GLOBAL read_only = ON;"
+        if ! run_sql "$svc" "SET GLOBAL read_only = ON;"; then
+            echo "❌ Failed to set read_only=ON on $svc" >&2
+            exit 1
+        fi
         echo "✅ Replica $svc already configured and running (IO: Yes, SQL: Yes) — read_only=ON enforced, skipping re-sync."
         continue
     fi
@@ -131,6 +160,7 @@ for svc in "${SLAVE_SVCS[@]}"; do
             --routines --triggers --events \
         | CHANGE_PREFIX="$CHANGE_PREFIX" awk '{
             if (!done && index($0, "CHANGE MASTER TO ") == 1) {
+                printf "SET SESSION sql_mode = REPLACE(@@SESSION.sql_mode, '\''NO_BACKSLASH_ESCAPES'\'', '\'''\'');\n"
                 printf "%s%s\n", ENVIRON["CHANGE_PREFIX"], substr($0, 18)
                 done = 1
                 next

@@ -113,7 +113,9 @@ if [[ "$*" == *"SHOW SLAVE STATUS"* ]]; then
     if [ "${STUB_STATUS_FAIL:-0}" = "1" ]; then exit 1; fi
     svc="unknown"
     for tok in "$@"; do case "$tok" in mariadb_02|mariadb_03) svc="$tok" ;; esac; done
-    if [ "${STUB_ACTIVE:-0}" = "1" ] || [ -f "${STUB_STATE_DIR:?}/started_${svc}" ]; then
+    if [ -f "${STUB_STATE_DIR:?}/started_${svc}" ]; then
+        printf "Master_Host: mariadb_01\nSlave_IO_Running: Yes\nSlave_SQL_Running: Yes\n"
+    elif [ "${STUB_ACTIVE:-0}" = "1" ]; then
         printf "Master_Host: %s\nSlave_IO_Running: Yes\nSlave_SQL_Running: Yes\n" "${STUB_MASTER_HOST:-mariadb_01}"
     fi
     exit 0
@@ -126,7 +128,7 @@ if [[ "$*" == *"mariadb-dump"* ]]; then
     printf "CHANGE MASTER TO MASTER_LOG_FILE='bin.000001', MASTER_LOG_POS=4;\n"
     exit 0
 fi
-cat > "${STUB_SQL_LOG:-/dev/null}" || true
+cat >> "${STUB_SQL_LOG:-/dev/null}" || true
 exit 0
 EOF
 chmod +x "$tmp/docker"
@@ -144,13 +146,14 @@ fi
 if grep -qE "STOP SLAVE|RESET SLAVE ALL|mariadb-dump" "$tmp/fail.log"; then
     echo "Destructive reset executed despite SHOW SLAVE STATUS failure" >&2; exit 1
 fi
-# 3. Special characters in REPLI_PASS are SQL-escaped cleanly without sed hazards.
+# 3. Special characters in REPLI_PASS are SQL-escaped cleanly with NO_BACKSLASH_ESCAPES cleared.
 REPLI_PASS="p'a&s\s/w\$1%d" STUB_ACTIVE=0 STUB_SQL_LOG="$tmp/sql.log" STUB_LOG="$tmp/fresh.log" bash ./scripts/setup_repli.sh >/dev/null
 grep -q "exec -T" "$tmp/fresh.log"
 grep -q "mariadb-dump" "$tmp/fresh.log"
 grep -q "START SLAVE" "$tmp/fresh.log"
-grep -qF "MASTER_PASSWORD='p''a&s\\s/w\$1%d'" "$tmp/sql.log"
-# 4. Mismatched Master_Host triggers re-sync even when IO/SQL threads are Yes.
+grep -qF "NO_BACKSLASH_ESCAPES" "$tmp/sql.log"
+grep -qF "MASTER_PASSWORD='p''a&s\\\\s/w\$1%d'" "$tmp/sql.log"
+# 4. Mismatched Master_Host triggers re-sync and post-sync converges to mariadb_01.
 rm -f "$tmp/started_mariadb_02" "$tmp/started_mariadb_03"
 STUB_ACTIVE=1 STUB_MASTER_HOST="wrong_host" STUB_LOG="$tmp/mismatch.log" bash ./scripts/setup_repli.sh >/dev/null
 grep -q "mariadb-dump" "$tmp/mismatch.log"
