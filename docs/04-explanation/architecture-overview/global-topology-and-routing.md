@@ -23,6 +23,52 @@ flowchart LR
 
 Traefik avoids port sprawl across 11 standalone profiles (`mysql84`–`postgres18`) at one active profile per port. HAProxy runs `mode tcp` with active probes so apps connect to fixed RW/RO ports.
 
+## Cluster Topologies
+
+### MariaDB Galera and GTID Replication
+
+```mermaid
+graph TD
+    Client["Client / App"] -->|Port 3306| LB["HAProxy LB 10.6.0.100"]
+    subgraph Galera_Cluster ["Galera Cluster 10.6.0.0/24"]
+        LB -->|"LB / Check"| G1["galera_01 10.6.0.11:3306"]
+        LB -->|"LB / Check"| G2["galera_02 10.6.0.12:3306"]
+        LB -->|"LB / Check"| G3["galera_03 10.6.0.13:3306"]
+        G1 <-->|"Sync 4567, 4568, 4444"| G2
+        G2 <-->|"Sync 4567, 4568, 4444"| G3
+        G3 <-->|"Sync 4567, 4568, 4444"| G1
+    end
+```
+
+```mermaid
+graph TD
+    Client_W["Write Client"] -->|Port 3406| LB["HAProxy LB 10.5.0.100"]
+    Client_R["Read Client"] -->|Port 3407| LB
+    subgraph Replication_Topology ["Replication 10.5.0.0/24"]
+        LB -->|Writes| M1["mariadb_01 Primary 10.5.0.11"]
+        LB -->|Read RR| S1["mariadb_02 Replica 1 10.5.0.12"]
+        LB -->|Read RR| S2["mariadb_03 Replica 2 10.5.0.13"]
+        M1 --"Async GTID"--> S1
+        M1 --"Async GTID"--> S2
+    end
+```
+
+### PostgreSQL Patroni and PgPool-II
+
+Patroni pairs three `etcd` consensus nodes (`etcd1`–`3`) with three PostgreSQL 17 nodes (`node1`–`3`) behind `haproxy-patroni` (`resolvers docker`, ports `5000`/`5001`, HTTPS stats `7000`, mTLS REST `8008`). PgPool-II (`10.8.0.20:9999`) sits between `haproxy_pgpool` (`5100`/`5101`) and three streaming PostgreSQL 17 nodes (`pg_node1`–`3`, `10.8.0.11`–`13`) to add connection pooling and read load balancing.
+
+## Observability and Repository Layout
+
+Galera and Replication nodes enable Performance Schema (`performance_schema = ON`) for statement, wait, and transaction inspection. Slow query logging captures outliers (`long_query_time = 2.0`, `log_slow_rate_limit = 5`) into `/var/lib/mysql/*.slow` (`make logs-slow-*`).
+
+| Directory | Role |
+|---|---|
+| `mdb`, `mdb.cmd` | Unified CLI entry points running `bin/mdb` or `go run ./cmd/mdb`. |
+| `cmd/mdb/`, `pkg/` | Go CLI, catalog, Docker runner, topology, PKI, verifiers, Web UI. |
+| `Makefile` | Thin compatibility wrapper delegating targets to `./mdb`. |
+| `scripts/`, `conf/`, `tests/` | Setup/backup/benchmark scripts, engine configs, and test suites. |
+| `docs/`, `reports/`, `ssl/`, `datadir_*/` | Diataxis portal, test reports, local X.509 PKI, and persistent data. |
+
 ## Related Documentation
 
 - Visual topologies: [Legacy Architecture](../../../documentation/architecture.md)

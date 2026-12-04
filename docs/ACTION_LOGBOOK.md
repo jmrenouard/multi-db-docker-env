@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-201 -- Lot 1 PR-1b: Migrate EN Architecture Diagrams & Cluster Internals (`#774`)
+- **Timestamp / Issue / Branch**: `2026-12-04T13:37Z` | `#774` | `docs/issue-774-lot1-migrate-en-1b`
+- **Request**: Migrate deferred exclusive EN architectural diagrams, observability/layout details, and cluster internals into `docs/04-explanation/` (`< 15K` chars).
+- **Changes**: Updated `docs/04-explanation/{architecture-overview/global-topology-and-routing.md,deep-dives/quorum-replication-and-tls.md,design-decisions/adr-003-go-webui-and-gr-healthchecks.md}` cross-checked against `docker-compose-{galera,repli,patroni}.yml`, `start_mariadb.sh`, `setup_repli.sh`, `conf/{gcustom_1,custom_1,ssl}.cnf`, `conf/haproxy-innodb.cfg`, and `gr_healthcheck.py`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-200 -- Lot 1 PR-1: Migrate EN Cluster, Topology & TLS Details (`#772`, PR `#773`)
 - **Timestamp / Issue / Branch**: `2026-12-04T13:25Z` | `#772` / PR `#773` | `docs/issue-772-lot1-migrate-en-1`
 - **Request**: Migrate exclusive EN details from 10 flat guides into `docs/` (`< 15K` chars).
