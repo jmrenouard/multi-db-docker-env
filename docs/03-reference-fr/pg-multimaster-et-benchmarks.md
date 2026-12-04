@@ -24,18 +24,24 @@ Les 13 piles Compose PostgreSQL de réplication, multi-maître et SQL distribué
 
 Suites (`multi-db-pgbench-sysbench:latest`, `200 000` lignes `pgbench_accounts`) : `A` RW (`8c`, `20s`), `B1` disjoint (`2x4c`), `B2` chevauchant (`2x4c`), `C` RO (`16c`), `D` contention (`50` lignes, `8c`), `E` sysbench (`4x10k`), `F` WAN `25ms` (`~50ms` RTT).
 
-| Topologie | `A` RW (TPS/ms) | `B1` Disjoint | `B2` Overlap (TPS/dérive) | `C` RO `16c` | `D` Hot (TPS/dérive) | `E` Sysbench | `F` WAN `25ms` |
+| Topologie | `A` RW (TPS/ms) | `B1` Disjoint | `B2` Overlap (TPS/dérive) | `C` RO `16c` | `D` Hot (TPS/dérive) | `E` Sysbench (TPS/err) | `F` WAN `25ms` |
 |---|---|---|---|---|---|---|---|
-| `pg17-standalone` | `866.82` / `9.22` | `920.07` / `0` | `879.01` / `0` | `55,614.16` | `3,128.63` / `0` | `1,129.51` | N/A |
-| `pg17-async-streaming` | `610.15` / `13.09` | `627.39` / `0` | `584.80` / `0` | `45,358.52` | `2,081.26` / `0` | `962.84` | `599.61` (`34.38ms`) |
-| `pg17-sync-streaming` | `409.48` / `19.52` | `407.41` / `0` | `465.22` / `0` | `54,483.07` | `1,370.10` / `0` | `819.36` | `57.00` (`353.49ms`) |
-| `pg17-logical` | `532.38` / `14.99` | `251.63` / `0` | `355.57` / `0` | `42,302.43` | `2,386.93` / `0` | `595.81` | `654.11` (`30.58ms`) |
-| `pg-birep` | `875.91` / `9.12` | `820.09` / `0` | `1,228.60` / `-4,567` | `53,072.52` | `1,231.15` / `-71,063` | `1,105.32` | `824.04` (`24.95ms`) |
-| `pgedge` (LWW / `delta_apply`) | `556.06` / `14.37` | `346.95` / `0` | `818.65` / `-66,328` | `54,124.99` | `2,280.11` / `-278,698` (`1,837.64` / `0` `delta_apply`) | `888.56` | `646.77` (`32.40ms`) |
-| `bucardo` | `735.38` / `10.86` | `1,078.90` / `0` | `1,267.77` / `+123,679` | `53,731.92` | `1,378.79` / `-531,620` | `1,232.84` | `763.23` (`27.26ms`) |
-| `citus` | `309.04` / `25.85` | `265.29` / `0` | `312.98` / `0` | `21,324.70` | `1,691.45` / `0` | `189.44` | `21.67` (`633.96ms`) |
-| `yugabyte` | `173.64` / `45.88` | `194.75` / `0` | `170.19` / `0` | `17,150.58` | `832.65` / `0` | `128.24` | `5.78` (`3,401.33ms`) |
-| `cockroach` | `42.08` / `187.60` | `60.35` / `0` | `74.17` / `0` | `13,185.54` | `471.61` / `0` | `44.84` | `10.06` (`2,930.54ms`) |
+| `pg17-standalone` | `866.82` / `9.22` | `920.07` / `0` | `879.01` / `0` | `55,614.16` | `3,128.63` / `0` | `1,129.51` / `112` | N/A |
+| `pg17-async-streaming` | `610.15` / `13.09` | `627.39` / `0` | `584.80` / `0` | `45,358.52` | `2,081.26` / `0` | `962.84` / `107` | `599.61` (`34.38ms`) |
+| `pg17-sync-streaming` | `409.48` / `19.52` | `407.41` / `0` | `465.22` / `0` | `54,483.07` | `1,370.10` / `0` | `819.36` / `118` | `57.00` (`353.49ms`) |
+| `pg17-logical` | `532.38` / `14.99` | `251.63` / `0` | `355.57` / `0` | `42,302.43` | `2,386.93` / `0` | `595.81` / `65` | `654.11` (`30.58ms`) |
+| `pg-birep` | `875.91` / `9.12` | `820.09` / `0` | `1,228.60` / `-4,567` | `53,072.52` | `1,231.15` / `-71,063` | `1,105.32` / `96` | `824.04` (`24.95ms`) |
+| `pgedge` (LWW / `delta_apply`) | `556.06` / `14.37` | `346.95` / `0` | `818.65` / `-66,328` | `54,124.99` | `2,280.11` / `-278,698` (`1,837.64` / `0` `delta_apply`) | `888.56` / `114` | `646.77` (`32.40ms`) |
+| `bucardo` | `735.38` / `10.86` | `1,078.90` / `0` | `1,267.77` / `+123,679` | `53,731.92` | `1,378.79` / `-531,620` | `1,232.84` / `112` | `763.23` (`27.26ms`) |
+| `citus` | `309.04` / `25.85` | `265.29` / `0` | `312.98` / `0` | `21,324.70` | `1,691.45` / `0` | `189.44` / `9` | `21.67` (`633.96ms`) |
+| `yugabyte` | `173.64` / `45.88` | `194.75` / `0` | `170.19` / `0` | `17,150.58` | `832.65` / `0` | `128.24` / `0` | `5.78` (`3,401.33ms`) |
+| `cockroach` | `42.08` / `187.60` | `60.35` / `0` (`87` ret) | `74.17` / `0` (`96` ret) | `13,185.54` | `471.61` / `0` | `44.84` / `685` | `10.06` (`2,930.54ms`) |
+
+- **Limites opérationnelles V1** :
+  - Un délai WAN `25ms` chute le débit `PC/EC` (`pg17-sync-streaming` `-86.1%`, `citus` `-93.0%`, `yugabyte` `-96.7%`, `cockroach` `-76.1%`). Les piles `PA/EL` restent proches de `~10ms`.
+  - `pgedge` classe les tables sans clé primaire en `default_insert_only` et trace `23505` dans `spock.exception_log`. `bucardo` bloque `validate_sync` sans clé primaire et passe `sync_mm` à `Bad`.
+  - `pg_advisory_lock` et `LISTEN`/`NOTIFY` restent locaux au nœud en maillage asynchrone. `yugabyte` et `cockroach` (`RF=3`) tolèrent `1/3` perte et bloquent à `2/3`.
+  - `pgedge` UBI exige `output_plugin_libraries=pgoutput,spock_output` et `scram-sha-256`. `bucardo` compile `Dockerfile.pg` avec `postgresql-plperl-17`, `libdbi-perl` et `libdbd-pg-perl`.
 
 ### V2, PG 18.6 (`make bench-pg18`) et YT Cluster (`make bench-yt-cluster`)
 

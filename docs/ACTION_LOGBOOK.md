@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-260 -- Fix PR-E2: Restore FR PG Multi-Master V1 Suite E Errors & Operational Caveats (`#892`)
+- **Timestamp / Issue / Branch**: `2026-12-04T20:29Z` | `#892` | `fix/issue-892-fr-pg-multimaster-caveats`
+- **Request**: Complete French parity after PR `#891` by updating `docs/03-reference-fr/pg-multimaster-et-benchmarks.md` with V1 Suite E errors, Cockroach retries, and operational caveats.
+- **Changes**: Updated `docs/03-reference-fr/pg-multimaster-et-benchmarks.md` matching EN reference and `ec7b74c:documentation/pg_multimaster_fr.md` (strict STF rules), referencing `RCA-162`, and logged `ACT-260`.
+- **Result**: `wsl bash ./tests/test_config.sh`, `go test -count=1 ./...`, `unittest`, and EN/FR `mkdocs build --strict` pass (`< 15K` diff chars).
+
 ### ACT-259 -- Fix PR-E1: Strengthen `test_docs_hygiene.py` & Restore EN PG Multi-Master V1 Caveats (`#890`)
 - **Timestamp / Issue / Branch**: `2026-12-04T20:24Z` | `#890` | `fix/issue-890-docs-hygiene-and-pg-caveats`
 - **Request**: Strengthen `tests/test_docs_hygiene.py` (`documentation/` redirect checks & `.PHONY:` exclusion) and restore missing V1 Suite E error counts / operational caveats from `ec7b74c:documentation/pg_multimaster.md` (FR parity split to PR-E2 for `< 15K` diff).
