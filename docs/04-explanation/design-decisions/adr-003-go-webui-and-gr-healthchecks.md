@@ -63,6 +63,11 @@ flowchart LR
    `scripts/innodb/gr_healthcheck.py` with TLS `VERIFY_CA` and a 1-second
    cache. Route HAProxy `mysql_primary` and `mysql_secondaries` across all 3
    nodes with `option httpchk` against `/rw/%[srv_name]` and `/ro/%[srv_name]`.
+   HAProxy probes every `2s` (`rise 2`, `fall 2`, `timeout check 4s`,
+   `resolvers docker`) with `on-marked-down shutdown-sessions`; `/health` checks
+   liveness, `/rw/<node>` requires `ONLINE` + `PRIMARY` + `@@read_only=0` +
+   `@@super_read_only=0`, and `/ro/<node>` requires `ONLINE` + (`SECONDARY` or
+   `group_replication_single_primary_mode=OFF`).
 3. **Three-Layer Reachability Telemetry**: Enrich `GET /api/status` with
    `proxy_rw_status`, `proxy_ro_status`, and `proxy_routable`, and compute
    `haproxy_primary_match` from live HAProxy `UP` servers instead of assuming
