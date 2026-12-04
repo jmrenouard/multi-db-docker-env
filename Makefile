@@ -14,121 +14,53 @@ endif
 DB_ROOT_PASSWORD ?= rootpass
 export DB_ROOT_PASSWORD
 
-# --- PATRONI CLUSTER ---
-PATRONI_COMPOSE = docker-compose-patroni.yml
+# --- HA CLUSTERS (PATRONI, PGPOOL-II, MYSQL INNODB 8.4 & 9.7) ---
+HA_TOPOS = patroni pgpool innodb innodb97
+COMPOSE_patroni = docker-compose-patroni.yml
+COMPOSE_pgpool = docker-compose-pgpool.yml
+COMPOSE_innodb = docker-compose-innodb-cluster.yml
+COMPOSE_innodb97 = docker-compose-innodb97-cluster.yml
 
 patroni-gen-certs:
-	@echo "🔐 Generating certificates for the Patroni cluster..."
 	@CERT_DIR=certs_patroni ./scripts/patroni/generate_certs.sh
 
 patroni-up: patroni-gen-certs
-	@echo "🚀 Starting Patroni cluster..."
-	docker compose -f $(PATRONI_COMPOSE) up -d
-
-patroni-down:
-	@echo "🛑 Stopping Patroni cluster..."
-	docker compose -f $(PATRONI_COMPOSE) down -v
-
-patroni-status:
-	@echo "📊 Patroni cluster status..."
-	docker exec node1 patronictl -c /etc/patroni.yml list
-
-patroni-logs:
-	docker compose -f $(PATRONI_COMPOSE) logs -f
-
-patroni-ps:
-	docker compose -f $(PATRONI_COMPOSE) ps
-
-test-patroni: ## Run functional tests on the Patroni cluster
-	@bash ./tests/test_patroni.sh
-
-patroni-test: test-patroni ## Alias for test-patroni
-
-# --- PGPOOL-II CLUSTER ---
-PGPOOL_COMPOSE = docker-compose-pgpool.yml
-
-pgpool-up: gen-ssl-pgpool ## Start PostgreSQL + PgPool-II + HAProxy cluster
-	@echo "🚀 Starting PgPool-II cluster..."
-	docker compose -f $(PGPOOL_COMPOSE) up -d
-	@echo "⏳ Waiting for PostgreSQL nodes to be ready..."
-	@for n in pg_node1 pg_node2 pg_node3; do for i in $$(seq 1 60); do docker exec "$$n" pg_isready -U postgres >/dev/null 2>&1 && break; [ $$i -eq 60 ] && { echo "❌ Timeout waiting for $$n" >&2; exit 1; }; sleep 2; done; done
-	@echo "⛓️  Setting up streaming replication..."
-	@bash ./scripts/pgpool/setup_replication.sh
-	@echo "⏳ Waiting for PgPool-II to detect backends..."
-	@for i in $$(seq 1 30); do docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pgpool psql -h 127.0.0.1 -p 9999 -U postgres -c "SHOW pool_nodes;" >/dev/null 2>&1 && break; [ $$i -eq 30 ] && { echo "❌ Timeout waiting for pgpool" >&2; exit 1; }; sleep 2; done
-	@echo "✅ PgPool-II cluster is ready."
-
-pgpool-down: ## Stop PgPool-II cluster and remove volumes
-	@echo "🛑 Stopping PgPool-II cluster..."
-	docker compose -f $(PGPOOL_COMPOSE) down -v
-
-pgpool-status: ## Show PgPool-II node status
-	@echo "📊 PgPool-II Cluster Status..."
-	@docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pgpool psql -h 127.0.0.1 -p 9999 -U postgres -c "SHOW pool_nodes;"
-
-pgpool-logs: ## Follow PgPool-II cluster logs
-	docker compose -f $(PGPOOL_COMPOSE) logs -f
-
-pgpool-ps: ## Show PgPool-II running containers
-	docker compose -f $(PGPOOL_COMPOSE) ps
-
-test-pgpool: ## Run functional tests on the PgPool-II cluster
-	@bash ./tests/test_pgpool.sh
-
-# --- MYSQL INNODB CLUSTER ---
-INNODB_COMPOSE = docker-compose-innodb-cluster.yml
-
-innodb-up: gen-ssl-innodb ## Start MySQL 8.4 InnoDB Cluster (3 nodes + HAProxy)
-	@echo "🚀 Starting MySQL 8.4 InnoDB Cluster..."
-	docker compose -f $(INNODB_COMPOSE) up -d
-	@echo "⏳ Waiting for MySQL nodes to initialize..."
-	@for n in mysql_node1 mysql_node2 mysql_node3; do for i in $$(seq 1 60); do docker exec -e MYSQL_PWD="$${DB_ROOT_PASSWORD:-rootpass}" "$$n" mysql -uroot -e "SELECT 1" >/dev/null 2>&1 && break; [ $$i -eq 60 ] && { echo "❌ Timeout waiting for $$n" >&2; exit 1; }; sleep 2; done; done
-	@echo "⛓️  Setting up Group Replication..."
-	@bash ./conf/innodb-cluster/setup_cluster.sh
-	@echo "⏳ Waiting for HAProxy to detect InnoDB Cluster backends..."
-	@for i in $$(seq 1 30); do docker exec -e MYSQL_PWD="$${DB_ROOT_PASSWORD:-rootpass}" mysql_node1 mysql -h haproxy_innodb -P 6446 -uroot -e "SELECT 1" >/dev/null 2>&1 && break; [ $$i -eq 30 ] && { echo "❌ Timeout waiting for haproxy_innodb" >&2; exit 1; }; sleep 1; done
-	@echo "✅ MySQL 8.4 InnoDB Cluster is ready."
-
-innodb-down: ## Stop InnoDB Cluster and remove volumes
-	@echo "🛑 Stopping MySQL InnoDB Cluster..."
-	docker compose -f $(INNODB_COMPOSE) down -v
-
-innodb-status: ## Show InnoDB Cluster Group Replication status
-	@echo "📊 MySQL InnoDB Cluster Status..."
-	@docker exec -e MYSQL_PWD="$${DB_ROOT_PASSWORD:-rootpass}" mysql_node1 mysql -uroot -e "SELECT MEMBER_HOST, MEMBER_STATE, MEMBER_ROLE FROM performance_schema.replication_group_members;" 2>/dev/null
-
-innodb-logs: ## Follow InnoDB Cluster logs
-	docker compose -f $(INNODB_COMPOSE) logs -f
-
-innodb-ps: ## Show InnoDB Cluster running containers
-	docker compose -f $(INNODB_COMPOSE) ps
-
-test-innodb: ## Run functional tests on the InnoDB Cluster
-	@bash ./tests/test_innodb_cluster.sh
-
-# --- MYSQL 9.7 INNODB CLUSTER ---
-INNODB97_COMPOSE = docker-compose-innodb97-cluster.yml
-
-innodb97-up: gen-ssl-innodb ## Start MySQL 9.7 InnoDB Cluster (3 nodes + HAProxy)
-	@if $(MDB_CHECK); then ./mdb up innodb97; else \
-		docker compose -f $(INNODB97_COMPOSE) up -d && \
-		INNODB_NODES="mysql97_node1 mysql97_node2 mysql97_node3" INNODB_PRIMARY="mysql97_node1" bash ./conf/innodb-cluster/setup_cluster.sh; \
+pgpool-up: gen-ssl-pgpool
+innodb-up: gen-ssl-innodb
+innodb97-up: gen-ssl-innodb
+$(addsuffix -up,$(HA_TOPOS)): %-up:
+	@if $(MDB_CHECK); then ./mdb up $*; else \
+		docker compose -f $(COMPOSE_$*) up -d && \
+		case "$*" in \
+			pgpool) bash ./scripts/pgpool/setup_replication.sh ;; \
+			innodb) bash ./conf/innodb-cluster/setup_cluster.sh ;; \
+			innodb97) INNODB_NODES="mysql97_node1 mysql97_node2 mysql97_node3" INNODB_PRIMARY="mysql97_node1" bash ./conf/innodb-cluster/setup_cluster.sh ;; \
+			*) true ;; \
+		esac; \
 	fi
 
-innodb97-down: ## Stop MySQL 9.7 InnoDB Cluster and remove volumes
-	docker compose -f $(INNODB97_COMPOSE) down -v
+$(addsuffix -down,$(HA_TOPOS)): %-down:
+	docker compose -f $(COMPOSE_$*) down -v
 
-innodb97-status: ## Show MySQL 9.7 InnoDB Cluster Group Replication status
-	@docker exec -i -e MYSQL_PWD="$${DB_ROOT_PASSWORD:-rootpass}" mysql97_node1 mysql -uroot <<< "SELECT MEMBER_HOST, MEMBER_STATE, MEMBER_ROLE FROM performance_schema.replication_group_members;" 2>/dev/null
+$(addsuffix -logs,$(HA_TOPOS)): %-logs:
+	docker compose -f $(COMPOSE_$*) logs -f
 
-innodb97-logs: ## Follow MySQL 9.7 InnoDB Cluster logs
-	docker compose -f $(INNODB97_COMPOSE) logs -f
+$(addsuffix -ps,$(HA_TOPOS)): %-ps:
+	docker compose -f $(COMPOSE_$*) ps
 
-innodb97-ps: ## Show MySQL 9.7 InnoDB Cluster running containers
-	docker compose -f $(INNODB97_COMPOSE) ps
+patroni-status:
+	docker exec node1 patronictl -c /etc/patroni.yml list
+pgpool-status:
+	@docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pgpool psql -h 127.0.0.1 -p 9999 -U postgres -c "SHOW pool_nodes;"
+innodb-status:
+	@docker exec -e MYSQL_PWD="$${DB_ROOT_PASSWORD:-rootpass}" mysql_node1 mysql -uroot -e "SELECT MEMBER_HOST, MEMBER_STATE, MEMBER_ROLE FROM performance_schema.replication_group_members;" 2>/dev/null
+innodb97-status:
+	@docker exec -e MYSQL_PWD="$${DB_ROOT_PASSWORD:-rootpass}" mysql97_node1 mysql -uroot -e "SELECT MEMBER_HOST, MEMBER_STATE, MEMBER_ROLE FROM performance_schema.replication_group_members;" 2>/dev/null
 
-test-innodb97: ## Run functional tests on the MySQL 9.7 InnoDB Cluster
-	@if $(MDB_CHECK); then ./mdb test innodb97 --suite; else INNODB_NODES="mysql97_node1 mysql97_node2 mysql97_node3" bash ./tests/test_innodb_cluster.sh; fi
+$(addprefix test-,$(HA_TOPOS)): test-%:
+	@if $(MDB_CHECK); then ./mdb test $* --suite; elif [ "$*" = "innodb" ]; then bash ./tests/test_innodb_cluster.sh; elif [ "$*" = "innodb97" ]; then INNODB_NODES="mysql97_node1 mysql97_node2 mysql97_node3" bash ./tests/test_innodb_cluster.sh; else bash "./tests/test_$*.sh"; fi
+
+patroni-test: test-patroni ## Alias for test-patroni
 
 # --- MONGODB REPLICASET ---
 MONGO_COMPOSE = docker-compose-mongo-rs.yml
@@ -277,12 +209,10 @@ clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-dow
 
 # --- Main Targets ---
 .PHONY: help catalog doctor interactive lint test mycnf client info mysql97 mysql84 mysql96 mysql80 mysql57 mariadb123 mariadb118 mariadb114 mariadb1011 mariadb106 percona84 percona80 postgres18 postgres17 postgres16 postgres15 stop status logs \
-        build-image galera-up galera-down galera-status galera-logs repli-up repli-down repli-status repli-logs test-repli test-galera test-patroni \
+        build-image galera-up galera-down galera-status galera-logs repli-up repli-down repli-status repli-logs test-repli test-galera \
         $(addprefix up-,$(PG_STACKS)) $(addprefix down-,$(PG_STACKS)) $(addprefix setup-,$(PG_STACKS)) \
         $(addsuffix -up,$(PG_STACKS)) $(addsuffix -down,$(PG_STACKS)) $(addsuffix -status,$(PG_STACKS)) $(addsuffix -logs,$(PG_STACKS)) $(addsuffix -ps,$(PG_STACKS)) $(addprefix test-,$(PG_STACKS)) $(addsuffix -test,$(PG_STACKS)) \
-        pgpool-up pgpool-down pgpool-status pgpool-logs pgpool-ps test-pgpool \
-        innodb-up innodb-down innodb-status innodb-logs innodb-ps test-innodb \
-        innodb97-up innodb97-down innodb97-status innodb97-logs innodb97-ps test-innodb97 \
+        $(addsuffix -up,$(HA_TOPOS)) $(addsuffix -down,$(HA_TOPOS)) $(addsuffix -status,$(HA_TOPOS)) $(addsuffix -logs,$(HA_TOPOS)) $(addsuffix -ps,$(HA_TOPOS)) $(addprefix test-,$(HA_TOPOS)) patroni-gen-certs patroni-test \
         mongo-up mongo-down mongo-status mongo-logs mongo-ps test-mongo \
         mongo8-up mongo8-down mongo8-status mongo8-logs mongo8-ps test-mongo8 \
         bench-pg-multimaster test-pg-extended bench-pg-v2 bench-pg18 bench-yt-cluster bench-pg-optimized clean-pg18 \
