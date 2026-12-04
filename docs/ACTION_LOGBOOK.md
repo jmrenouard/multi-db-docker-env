@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-227 -- Lot 1 PR-13: Remove Migrated `scripts.md` Flat Guide (`#826`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:02Z` | `#826` | `chore/issue-826-lot1-rm-scripts`
+- **Request**: Remove retired flat guide `documentation/scripts.md` (`< 15K` chars).
+- **Changes**: Deleted `documentation/scripts.md` via `git rm`; recorded `ACT-227`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-226 -- Lot 1 PR-12: Remove Migrated `architecture.md` Flat Guide (`#824`)
 - **Timestamp / Issue / Branch**: `2026-12-04T15:57Z` | `#824` | `chore/issue-824-lot1-rm-architecture`
 - **Request**: Remove retired flat guide `documentation/architecture.md` (`< 15K` chars).
