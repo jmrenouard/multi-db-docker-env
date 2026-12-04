@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-236 -- Lot 1 PR-22: Remove Final `pg_multimaster_fr.md` & Lock `documentation/` to Redirects (`#844`)
+- **Timestamp / Issue / Branch**: `2026-12-04T16:45Z` | `#844` | `chore/issue-844-lot1-rm-pg-multimaster-fr`
+- **Request**: Complete Lot 1 by removing remaining `documentation/pg_multimaster_fr.md`, restoring strict `test_docs_hygiene.py` checks, and asserting only `INDEX.md` and `INDEX_fr.md` remain under `documentation/` (`< 15K` chars).
+- **Changes**: Deleted `documentation/pg_multimaster_fr.md` via `git rm`; removed legacy leaf skip in `tests/test_docs_hygiene.py` and added `test_legacy_documentation_dir_only_contains_redirects`; recorded `ACT-236`.
+- **Result**: `unittest` (`130` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-235 -- Lot 1 PR-21: Trim First Half of Migrated `pg_multimaster_fr.md` Before Removal (`#842`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:40Z` | `#842` | `chore/issue-842-lot1-trim-pg-multimaster-fr`
 - **Request**: Trim the first ~50% of retired flat guide `documentation/pg_multimaster_fr.md` (`< 15K` chars) before final `git rm` + hygiene filter cleanup in `PR-22`.
