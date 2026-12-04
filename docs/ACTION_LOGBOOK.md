@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-215 -- Lot 1 PR-4d: Update `README_fr.md` & `adr-002` to `docs/` Portal (`#802`)
+- **Timestamp / Issue / Branch**: `2026-12-04T14:56Z` | `#802` | `docs/issue-802-lot1-readme-fr-adr-4d`
+- **Request**: Update `README_fr.md` and `docs/04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md` to point exclusively to `docs/` (`< 15K` chars; remaining `docs/` links and `MIXED_STE_DOCS` cleanup split to `PR-4e`/`PR-4f`).
+- **Changes**: Replaced legacy `documentation/*.md` links in `README_fr.md` with FR/EN Diátaxis `docs/` targets (preserving SVG logos, `test_portal_and_readmes` anchors, and `INDEX_fr.md` redirect note); updated `adr-002` status/decision to reflect 24-file Diátaxis consolidation and historical tag fallback; recorded `ACT-215`.
+- **Result**: `unittest` (`129` OK, `6` skipped) and strict MkDocs EN/FR (`0`) pass (`< 15K` diff chars).
+
 ### ACT-214 -- Lot 1 PR-4c: Update `README.md` & Docs Workflows to `docs/` Portal (`#800`)
 - **Timestamp / Issue / Branch**: `2026-12-04T14:50Z` | `#800` | `docs/issue-800-lot1-readmes-workflows-4c`
 - **Request**: Update `README.md` and `.github/workflows/docs-{ci,publish}.yml` for the consolidated `docs/` portal (`< 15K` chars; `README_fr.md`, `adr-002`, and remaining `docs/` links split to `PR-4d`/`PR-4e`).
