@@ -220,7 +220,7 @@ $(addprefix setup-,$(PG_STACKS)): setup-%:
 PG_V1_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge
 
 $(addsuffix -up,$(PG_V1_STACKS)): %-up:
-	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "pg17-baseline" ]; then docker compose -f docker-compose-$*.yml up -d; else docker compose -f docker-compose-$*.yml up -d && $(MAKE) setup-$*; fi
+	@if $(MDB_CHECK); then ./mdb up $*; elif [ "$*" = "pg17-baseline" ]; then docker compose -f docker-compose-$*.yml up -d; else docker compose -f docker-compose-$*.yml up -d && make setup-$*; fi
 
 $(addsuffix -down,$(PG_V1_STACKS)): %-down: down-% ;
 
