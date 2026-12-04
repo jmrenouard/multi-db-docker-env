@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-238 -- Lot 2 PR-24b: Wire CLI & WebUI Callers to Shared Client Builder (`#848`)
+- **Timestamp / Issue / Branch**: `2026-12-04T17:10Z` | `#848` | `refactor/issue-848-lot2-wire-client-cmd`
+- **Request**: Wire `cmd/mdb/commands_ops.go`, `pkg/webui/ops_access_proxy.go`, and `pkg/webui/engine_exec.go` to `pkg/catalog.BuildClientCommand` / `ResolveEnginePort` / `ResolveCACert` (`< 15K` chars).
+- **Changes**: Delegated `buildClientCommand`, `opsClientStrings`, `opsSpecForEnv`, `opsBuildEnvAccess`, and `buildEngineExecArgs` to `pkg/catalog` and removed duplicated builder code; recorded `ACT-238`.
+- **Result**: `go test -count=1 ./...` (`199` passed in `12` packages) and `unittest` (`130` OK, `6` skipped) pass (`< 15K` diff chars).
+
 ### ACT-237 -- Lot 2 PR-24a: Add Shared Client Command & DSN Builder (`#846`)
 - **Timestamp / Issue / Branch**: `2026-12-04T16:55Z` | `#846` | `refactor/issue-846-lot2-shared-client-cmd`
 - **Request**: Extract shared client command, port, CA cert, and DSN builder into `pkg/catalog/client_cmd.go` (`< 15K` chars; split into PR-24a builder + PR-24b caller wiring).

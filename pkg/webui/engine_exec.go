@@ -22,7 +22,6 @@ import (
 const (
 	catDockerPSFormat = "{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Status}}\t{{.Ports}}\t{{.Labels}}"
 	catMaxRawOutput   = 256 << 10
-	mongoTLSKeyPath   = "/etc/ssl/mongo/mongodb.pem"
 )
 
 var (
@@ -261,53 +260,17 @@ func matchEnvContainers(env catalog.Environment, all []catContainer) []catContai
 
 // buildEngineExecArgs returns docker exec args with zero shell and zero semicolons.
 func (s *Server) buildEngineExecArgs(engine, container, db string, header, commands bool, workDir string) []string {
-	args := []string{"exec", "-i"}
-	if workDir != "" {
-		args = append(args, "-w", workDir)
-	}
-	eng := strings.ToLower(engine)
-	switch eng {
-	case "mysql", "mariadb", "percona":
-		bin := "mysql"
-		if eng == "mariadb" {
-			bin = "mariadb"
-		}
-		args = append(args, "-e", "MYSQL_PWD="+s.cfg.Password, container, bin, "--batch", "-uroot", "--connect-timeout=5")
-		if commands && eng == "mysql" {
-			args = append(args, "--commands")
-		}
-		if db != "" {
-			args = append(args, "-D", db)
-		}
-	case "postgres", "yugabytedb":
-		if eng == "postgres" {
-			args = append(args, "-e", "PGPASSWORD="+s.cfg.Password, container, "psql", "-U", "postgres")
-			if strings.EqualFold(container, "pgpool") {
-				args = append(args, "-h", "127.0.0.1", "-p", "9999")
-			}
-		} else {
-			args = append(args, container, "/home/yugabyte/bin/ysqlsh", "-h", strings.ReplaceAll(container, "_", "-"), "-p", "5433", "-U", "yugabyte")
-		}
-		if db != "" {
-			args = append(args, "-d", db)
-		}
-		if header {
-			args = append(args, "-A", "-F", "\t", "-P", "footer=off")
-		} else {
-			args = append(args, "-At", "-F", "\t")
-		}
-	case "cockroachdb":
-		args = append(args, container, "/cockroach/cockroach", "sql", "--insecure", "--host="+container+":26257", "--format=tsv")
-		if db != "" {
-			args = append(args, "-d", db)
-		}
-	case "mongodb":
-		args = append(args, container, "mongosh", "--tls", "--tlsAllowInvalidCertificates", "--tlsCertificateKeyFile", mongoTLSKeyPath, "--quiet")
-		if db != "" {
-			args = append(args, db)
-		}
-	}
-	return args
+	return catalog.BuildClientCommand(catalog.ClientCmdOptions{
+		Engine:    engine,
+		Container: container,
+		DefaultDB: db,
+		Password:  s.cfg.Password,
+		IsPod:     true,
+		Batch:     true,
+		Header:    header,
+		Commands:  commands,
+		WorkDir:   workDir,
+	}).ExecArgs
 }
 
 func (s *Server) execEngine(ctx context.Context, engine, container, db, payload string, header, commands bool, workDir string) ([]byte, []byte, int, error) {

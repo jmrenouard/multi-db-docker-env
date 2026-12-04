@@ -18,31 +18,19 @@ import (
 )
 
 func buildClientCommand(engine, envID, container, defaultDB, pass string) ([]string, []string) {
-	id, eng, ctr := strings.ToLower(envID), strings.ToLower(engine), strings.ToLower(container)
-	switch {
-	case id == "cockroach" || eng == "cockroachdb":
-		if container == "" {
-			container = "crdb_node1"
-		}
-		return nil, []string{"/cockroach/cockroach", "sql", "--insecure", "--host=" + container + ":26257"}
-	case id == "yugabyte" || eng == "yugabytedb":
-		if container = strings.ReplaceAll(container, "_", "-"); container == "" {
-			container = "yb-node1"
-		}
-		return nil, []string{"/home/yugabyte/bin/ysqlsh", "-h", container, "-p", "5433", "-U", "yugabyte", "-d", "labdb"}
-	case id == "mongo" || id == "mongo8" || eng == "mongodb":
-		return nil, []string{"mongosh", "--tls", "--tlsAllowInvalidCertificates", "--tlsCertificateKeyFile", "/etc/ssl/mongo/mongodb.pem"}
-	case ctr == "pgpool" || (id == "pgpool" && !strings.HasPrefix(ctr, "pg_node")):
-		return []string{"PGPASSWORD=" + pass}, []string{"psql", "-h", "127.0.0.1", "-p", "9999", "-U", "postgres"}
-	case eng == "postgres" || strings.HasPrefix(id, "pg") || strings.HasPrefix(id, "postgres") || id == "patroni" || id == "bucardo" || id == "citus" || id == "yt-cluster":
-		a := []string{"psql", "-U", "postgres"}
-		if defaultDB != "" {
-			a = append(a, "-d", defaultDB)
-		}
-		return []string{"PGPASSWORD=" + pass}, a
-	default:
-		return []string{"MYSQL_PWD=" + pass}, []string{"sh", "-c", "if command -v mariadb >/dev/null 2>&1; then exec mariadb -uroot; else exec mysql -uroot; fi"}
+	res := catalog.BuildClientCommand(catalog.ClientCmdOptions{
+		Engine:    engine,
+		EnvID:     envID,
+		Container: container,
+		DefaultDB: defaultDB,
+		Password:  pass,
+		IsPod:     true,
+	})
+	skip := 3 + 2*len(res.ExecEnv)
+	if skip > len(res.ExecArgs) {
+		return res.ExecEnv, nil
 	}
+	return res.ExecEnv, res.ExecArgs[skip:]
 }
 
 func inferEngineAndID(cat *catalog.Catalog, st docker.ContainerStatus) (string, string) {
