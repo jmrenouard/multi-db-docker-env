@@ -82,7 +82,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| *None* | — | — | — | All current actions are completed and archived below. |
+| **ACT-200** | `2026-12-04T13:25Z` | `#772` / `docs/issue-772-lot1-migrate-en-1` | `IN PROGRESS` | **Request**: Lot 1 PR-1 — migrate exclusive EN cluster, topology, and TLS details from 10 flat guides into `docs/`. **Changes**: Updated `docs/02-how-to-guides/` (`deploy-standalone-and-clusters.md`, `remediate-cluster-failover-and-quorum.md`, `configure-tls-pki-and-tde-boundaries.md`) and `docs/03-reference/` (`topology-and-port-matrix.md`, `environment-and-tls-matrix.md`); deferred `04-explanation/` to `PR-1b` (`< 15K` cap). **Result**: `ste_check.py` `0` errors; Python `unittest` (`129` OK) & strict MkDocs EN/FR pending PR review. |
 
 ## 2. Completed Actions (`COMPLETED`)
 
