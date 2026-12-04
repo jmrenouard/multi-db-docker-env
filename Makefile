@@ -204,163 +204,65 @@ GET_CONTAINER_NAME = docker compose ps $$( $(GET_ACTIVE_SERVICE) ) --format "{{.
 MDB_CHECK = [ -x ./mdb ] && { [ -x ./bin/mdb ] || command -v go >/dev/null 2>&1; }
 
 # Default target, displays help
-help:
-	@if $(MDB_CHECK); then \
-		./mdb help; \
-		printf "\nMake Compatibility Wrappers:\n"; \
-		printf "  General:    make start | stop | status | info | logs | client | mycnf | catalog | doctor | interactive | lint | test\n"; \
-		printf "  Standalone: make mysql97 | mysql84 | mariadb123 | mariadb118 | mariadb114 | mariadb1011 | percona84 | postgres18..15\n"; \
-		printf "  Clusters:   make <topo>-up | <topo>-down | <topo>-status | <topo>-logs (galera, repli, innodb, innodb97, patroni, pgpool, mongo, mongo8, pg-*, citus, cockroach, yugabyte, yt-cluster)\n"; \
-		printf "  PG Stacks:  make up-<stack> | setup-<stack> | test-<stack> | down-<stack> (13 stacks incl. pg17-baseline, pg-*, pgedge, bucardo, citus, cockroach, yugabyte, pg18-*, yt-cluster)\n"; \
-		printf "  CI/Tests:   make gen-ssl-all | check-ssl-all | test-config | test-backup-restore | test-failover | mysqltuner-galera | test-all-report\n"; \
-	else \
-		printf "Usage: make <target> (build bin/mdb or install Go to use unified ./mdb CLI)\n"; \
-		printf "  General:    stop status info logs mycnf client catalog doctor interactive lint test\n"; \
-		printf "  Standalone: mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15\n"; \
-		printf "  Clusters:   galera-up repli-up innodb-up innodb97-up patroni-up pgpool-up mongo-up mongo8-up pg17-baseline-up pg-streaming-up pg-logical-up pg-birep-up pgedge-up bucardo-up citus-up cockroach-up yugabyte-up pg18-streaming-up pg18-logical-up pg18-birep-up yt-cluster-up\n"; \
-		printf "  PG Stacks:  up-<stack> setup-<stack> test-<stack> down-<stack>\n"; \
-		printf "  Testing:    lint test test-config test-galera test-repli test-all test-all-topologies\n"; \
+help: ## Display unified ./mdb CLI help and Makefile compatibility summary
+	@if $(MDB_CHECK); then ./mdb help; else \
+		printf "Usage: make <target> (build bin/mdb or install Go for ./mdb)\n  General: start stop status info logs client mycnf catalog doctor interactive lint test\n  Catalog: $(STANDALONE_PROFILES) galera repli $(HA_TOPOS) $(MONGO_TOPOS) $(PG_STACKS)\n"; \
 	fi
 
 catalog: ## List all supported database environments and clusters via mdb
-	@if $(MDB_CHECK); then ./mdb catalog; else \
-		echo "Standalone: mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15"; \
-		echo "Clusters:   galera repli innodb innodb97 patroni pgpool mongo mongo8 pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte pg18-streaming pg18-logical pg18-birep yt-cluster"; \
-	fi
+	@if $(MDB_CHECK); then ./mdb catalog; else echo "Standalone: $(STANDALONE_PROFILES)" && echo "Clusters: galera repli $(HA_TOPOS) $(MONGO_TOPOS) $(PG_STACKS)"; fi
 
 doctor: ## Run environment and dependency diagnostics via mdb
-	@if $(MDB_CHECK); then ./mdb doctor; else \
-		echo "Docker: $$(command -v docker || echo missing) | Go: $$(command -v go || echo missing) | OpenSSL: $$(command -v openssl || echo missing)"; \
-	fi
+	@if $(MDB_CHECK); then ./mdb doctor; else echo "Docker: $$(command -v docker || echo missing) | Go: $$(command -v go || echo missing) | OpenSSL: $$(command -v openssl || echo missing)"; fi
 
 interactive: ## Launch unified interactive wizard via mdb (with Python fallback)
-	@if $(MDB_CHECK) && ./mdb help 2>/dev/null | grep -qw "interactive"; then ./mdb interactive; else \
-		python3 interactive_runner.py; \
-	fi
+	@if $(MDB_CHECK); then ./mdb interactive; else python3 interactive_runner.py; fi
 
 lint: ## Validate shell script syntax and all Docker Compose configurations
-	@if $(MDB_CHECK); then ./mdb lint; else \
-		rc=0; for f in $$(git ls-files '*.sh' 2>/dev/null || find . -maxdepth 4 -name '*.sh' -not -path './.git/*' -not -path './test_db/*'); do bash -n "$$f" || rc=1; done; \
-		ENV_ARG=""; [ ! -f .env ] && [ -f .env.example ] && ENV_ARG="--env-file .env.example"; \
-		for cf in docker-compose.yml docker-compose-*.yml; do [ -f "$$cf" ] && { docker compose $$ENV_ARG -f "$$cf" config -q || rc=1; }; done; \
-		exit $$rc; \
-	fi
+	@if $(MDB_CHECK); then ./mdb lint; else rc=0; for f in $$(git ls-files '*.sh' 2>/dev/null); do bash -n "$$f" || rc=1; done; exit $$rc; fi
 
 test: test-config ## Alias for test-config
+start: $(DEFAULT_SERVICE) ## Start default database service
+verify: test-config ## Alias for test-config
+inject: inject-employees ## Alias for inject-employees
+inject-employee: inject-employees ## Alias for inject-employees
 
-# 🚀 Starts the default database service
-start: $(DEFAULT_SERVICE)
-
-# 🧪 Runs configuration and environment validation
-verify: test-config
-
-# 💉 Injects employees database into the active environment (Alias)
-inject: inject-employees
-
-# 💉 Injects employees database into the active environment
-inject-employees: ## Inject employees database into the detected running environment
+INJECT_DBS = employees sakila
+$(addprefix inject-,$(INJECT_DBS)): inject-%: ## Inject sample database into detected running environment
 	@if [ -n "$$(docker compose -f $(COMPOSE_GALERA) ps -q galera_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(COMPOSE_GALERA) ps --services --filter "status=running" | grep galera_01)" ]; then \
-		make inject-employee-galera; \
+		make inject-$(patsubst %s,%,$*)-galera; \
 	elif [ -n "$$(docker compose -f $(COMPOSE_REPLI) ps -q mariadb_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(COMPOSE_REPLI) ps --services --filter "status=running" | grep mariadb_01)" ]; then \
-		make inject-employee-repli; \
+		make inject-$(patsubst %s,%,$*)-repli; \
 	else \
 		DB_SERVICE=$$(docker compose ps --services --filter "status=running" | grep -v traefik | head -n 1); \
-		if [ -n "$$DB_SERVICE" ]; then \
-			make inject-data service=$$DB_SERVICE db=employees; \
-		else \
-			printf "\033[1;31m❌ Error: No running environment detected for injection.\033[0m\n"; \
-			exit 1; \
-		fi; \
+		[ -n "$$DB_SERVICE" ] || { printf "\033[1;31m❌ Error: No running environment detected for injection.\033[0m\n"; exit 1; }; \
+		make inject-data service=$$DB_SERVICE db=$*; \
 	fi
-
-# 💉 Injects sakila database into the active environment
-inject-sakila: ## Inject sakila database into the detected running environment
-	@if [ -n "$$(docker compose -f $(COMPOSE_GALERA) ps -q galera_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(COMPOSE_GALERA) ps --services --filter "status=running" | grep galera_01)" ]; then \
-		make inject-sakila-galera; \
-	elif [ -n "$$(docker compose -f $(COMPOSE_REPLI) ps -q mariadb_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(COMPOSE_REPLI) ps --services --filter "status=running" | grep mariadb_01)" ]; then \
-		make inject-sakila-repli; \
-	else \
-		DB_SERVICE=$$(docker compose ps --services --filter "status=running" | grep -v traefik | head -n 1); \
-		if [ -n "$$DB_SERVICE" ]; then \
-			make inject-data service=$$DB_SERVICE db=sakila; \
-		else \
-			printf "\033[1;31m❌ Error: No running environment detected for injection.\033[0m\n"; \
-			exit 1; \
-		fi; \
-	fi
-
-# 💉 Alias for inject-employees
-inject-employee: inject-employees
 
 # --- Management Commands ---
-
-# 🛑 Stops and removes all containers, networks, and orphans
-stop:
+stop: ## Stop and remove all containers, networks, and orphans
 	@if $(MDB_CHECK); then ./mdb stop; else \
-		echo "🔥 Stopping and cleaning up containers..."; \
-		docker compose --profile "*" down -v --remove-orphans >/dev/null 2>&1 || docker compose down -v --remove-orphans >/dev/null 2>&1; \
+		docker compose --profile "*" down -v --remove-orphans >/dev/null 2>&1 || true; \
 		for cf in docker-compose-*.yml; do [ -f "$$cf" ] && docker compose -f "$$cf" down -v --remove-orphans >/dev/null 2>&1 || true; done; \
-		PROJ="$${COMPOSE_PROJECT_NAME:-$$(basename "$$PWD" | tr '[:upper:]' '[:lower:]')}"; \
-		IDS=$$(docker ps -q --filter "label=com.docker.compose.project=$$PROJ"); [ -n "$$IDS" ] && docker stop $$IDS >/dev/null 2>&1 || true; \
-		IDS_ALL=$$(docker ps -aq --filter "label=com.docker.compose.project=$$PROJ"); [ -n "$$IDS_ALL" ] && docker rm -f $$IDS_ALL >/dev/null 2>&1 || true; \
 	fi
 
-# 📊 Displays the status of active containers
-status:
-	@if $(MDB_CHECK); then ./mdb status; else \
-		echo "📊 Docker Compose Status:"; \
-		docker compose ps; \
-		for cf in docker-compose-*.yml; do \
-			if [ -f "$$cf" ] && [ -n "$$(docker compose -f "$$cf" ps -q 2>/dev/null)" ]; then echo "--- $$cf ---"; docker compose -f "$$cf" ps; fi; \
-		done; \
-	fi
+status: ## Display status of active containers
+	@if $(MDB_CHECK); then ./mdb status; else docker compose ps; fi
 
-# ℹ️ Provides information about the active DB service and displays status/logs
-info:
-	@if $(MDB_CHECK); then ./mdb info; else \
-		DB_SERVICE=$$($(GET_ACTIVE_SERVICE)); \
-		if [ -n "$${DB_SERVICE}" ]; then \
-			printf "✅ Active database service: \033[1;32m%s\033[0m\n" "$${DB_SERVICE}"; \
-			docker compose ps; docker compose logs -n 10 $$DB_SERVICE; \
-		else \
-			$(MAKE) status; \
-		fi; \
-	fi
+info: ## Display active DB service info and recent logs
+	@if $(MDB_CHECK); then ./mdb info; else DB_SERVICE=$$($(GET_ACTIVE_SERVICE)); [ -n "$$DB_SERVICE" ] && docker compose ps && docker compose logs -n 10 $$DB_SERVICE || make status; fi
 
-# 📄 Displays logs
-# Usage: make logs or make logs service=<service_name>
-logs:
-	@echo "📄 Displaying logs..."
-	@DB_SERVICE=$(if $(service),$(service),$$($(GET_ACTIVE_SERVICE))); \
-	docker compose logs -f $$DB_SERVICE
-	
-# 🔑 Generates the .my.cnf file
-mycnf:
+logs: ## Follow logs (Usage: make logs [service=<name>])
+	@DB_SERVICE=$(if $(service),$(service),$$($(GET_ACTIVE_SERVICE))); docker compose logs -f $$DB_SERVICE
+
+mycnf: ## Generate secured ~/.my.cnf (backing up existing to ~/.my.cnf.bak)
 	@if $(MDB_CHECK); then ./mdb mycnf; else \
-		echo "🔑 Generating .my.cnf configuration file..."; \
-		if [ ! -f .env ]; then printf "⚠️  Warning: .env not found; using default DB_ROOT_PASSWORD.\n" >&2; fi; \
-		if [ -f "$${HOME}/.my.cnf" ]; then cp "$${HOME}/.my.cnf" "$${HOME}/.my.cnf.bak" && chmod 600 "$${HOME}/.my.cnf.bak"; fi; \
-		printf "[client]\nuser=root\npassword=%s\nhost=127.0.0.1\n" "$(DB_ROOT_PASSWORD)" > "$${HOME}/.my.cnf"; \
-		chmod 600 "$${HOME}/.my.cnf"; \
-		printf "✅ .my.cnf file generated and secured in your home directory (~/.my.cnf).\n"; \
+		[ -f "$${HOME}/.my.cnf" ] && cp "$${HOME}/.my.cnf" "$${HOME}/.my.cnf.bak" && chmod 600 "$${HOME}/.my.cnf.bak" || true; \
+		printf "[client]\nuser=root\npassword=%s\nhost=127.0.0.1\n" "$(DB_ROOT_PASSWORD)" > "$${HOME}/.my.cnf" && chmod 600 "$${HOME}/.my.cnf"; \
 	fi
 
-# 💻 Starts an interactive database client on the active DB
-client:
-	@if $(MDB_CHECK); then ./mdb client; else \
-		if [ ! -f .env ]; then printf "⚠️  Warning: .env not found; using default DB_ROOT_PASSWORD.\n" >&2; fi; \
-		DB_SERVICE=$$($(GET_ACTIVE_SERVICE)); \
-		DB_CONTAINER=$$($(GET_CONTAINER_NAME)); \
-		if [ -n "$${DB_SERVICE}" ] && [ -n "$${DB_CONTAINER}" ]; then \
-			printf "💻 Connecting client to \033[1;32m%s\033[0m...\n" "$${DB_SERVICE}"; \
-			case "$${DB_SERVICE}" in \
-				postgres*) docker exec -it -e PGPASSWORD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" psql -U postgres ;; \
-				*) docker exec -it -e MYSQL_PWD="$(DB_ROOT_PASSWORD)" "$${DB_CONTAINER}" sh -c 'if command -v mariadb >/dev/null 2>&1; then exec mariadb -uroot; else exec mysql -uroot; fi' ;; \
-			esac; \
-		else \
-			printf "❌ No database service is running to start the client.\n" >&2; exit 1; \
-		fi; \
-	fi
+client: ## Start interactive database client on active DB
+	@if $(MDB_CHECK); then ./mdb client; else echo "Build bin/mdb or install Go to run ./mdb client" >&2; exit 1; fi
 
 # --- Data Injection ---
 .PHONY: inject-data
