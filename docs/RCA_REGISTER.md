@@ -1238,6 +1238,13 @@
 - **Applied Change / Fix**: Pod URI, `InsecureTLS`, `mysqlTLSFlags`, `engine_exec.go` CA, tests (`PR-H2`: SANs).
 - **Result & Non-Regression Test**: `go test`, `test_config.sh`, `unittest` pass.
 
+### RCA-167 -- Missing `haproxy_galera` & `haproxy_repli` SANs on MariaDB Server Certs (`#907`)
+- **Date / Linked Action**: `2026-12-06` (`ACT-267` / `#907`)
+- **Observed Symptom**: Routed MariaDB clients connecting via `haproxy_galera` or `haproxy_repli` with `--ssl-verify-server-cert` failed hostname verification because the server cert SAN list omitted the HAProxy service names.
+- **Root Cause Analysis**: `mariadbSpec.dns` in `pkg/pki/cert.go` and the `gen_pki.sh` fallback in `scripts/gen_ssl.sh` only listed backend node hostnames (`galera_01..03`, `mariadb_01..03`).
+- **Applied Change / Fix**: Added `haproxy_galera` and `haproxy_repli` to `mariadbSpec.dns` (`pkg/pki/cert.go`) and `scripts/gen_ssl.sh`, plus SAN assertions across `mariadb`/`galera`/`repli` in `pkg/pki/cert_test.go`.
+- **Result & Non-Regression Test**: `go test -count=1 ./...`, `bash -n scripts/gen_ssl.sh`, `test_config.sh`, `test_security_ssl.sh`, and `unittest` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

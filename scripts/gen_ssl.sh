@@ -41,4 +41,4 @@ can_run_mdb() {
 if can_run_mdb; then
     exec "$ROOT_DIR/mdb" pki gen mariadb "$@"
 fi
-exec bash "$(dirname "$0")/gen_pki.sh" --dir "$SSL_DIR" --cn "MariaDB" --san "DNS:localhost,DNS:mariadb,DNS:galera_01,DNS:galera_02,DNS:galera_03,DNS:mariadb_01,DNS:mariadb_02,DNS:mariadb_03,IP:127.0.0.1" "$@"
+exec bash "$(dirname "$0")/gen_pki.sh" --dir "$SSL_DIR" --cn "MariaDB" --san "DNS:localhost,DNS:mariadb,DNS:galera_01,DNS:galera_02,DNS:galera_03,DNS:mariadb_01,DNS:mariadb_02,DNS:mariadb_03,DNS:haproxy_galera,DNS:haproxy_repli,IP:127.0.0.1" "$@"

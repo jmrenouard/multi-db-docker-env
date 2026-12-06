@@ -132,7 +132,9 @@ func TestPKIEngine_SANDNSNames(t *testing.T) {
 		"innodb97": {"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"},
 		"pgpool": {"pg_node1", "pg_node2", "pg_node3", "haproxy_pgpool"},
 		"mongo":  {"mongo_n1", "mongo_n2", "mongo_n3", "haproxy_mongo"},
-		"galera": {"galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03"},
+		"mariadb": {"galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03", "haproxy_galera", "haproxy_repli"},
+		"galera":  {"galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03", "haproxy_galera", "haproxy_repli"},
+		"repli":   {"galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03", "haproxy_galera", "haproxy_repli"},
 	} {
 		if err := e.GenerateTopologyCerts(topo); err != nil {
 			t.Fatal(err)
