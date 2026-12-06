@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"regexp"
@@ -16,7 +17,7 @@ import (
 var (
 	haScriptTagRe   = regexp.MustCompile(`(?is)<script\b[^>]*>(?:.*?</script\s*>|.*$)`)
 	haInlineEventRe = regexp.MustCompile(`(?is)([\s/]+)on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
-	haJSURLRe       = regexp.MustCompile(`(?is)((?:href|src|action|formaction)\s*=\s*)(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s>]+)`)
+	haURLAttrRe     = regexp.MustCompile(`(?is)((?:href|src|action|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 	haHTTPGet       = defaultHAHTTPGet
 )
 
@@ -55,7 +56,7 @@ func stripHTTPHeaders(raw string) string {
 	return raw
 }
 
-// sanitizeHAProxyHTML strips script tags, inline event handlers, and javascript: URLs.
+// sanitizeHAProxyHTML strips script tags, inline event handlers, and active URL schemes.
 func sanitizeHAProxyHTML(raw string) string {
 	s := haScriptTagRe.ReplaceAllString(raw, "")
 	s = haInlineEventRe.ReplaceAllStringFunc(s, func(m string) string {
@@ -64,7 +65,22 @@ func sanitizeHAProxyHTML(raw string) string {
 		}
 		return ""
 	})
-	return haJSURLRe.ReplaceAllString(s, `$1"#"`)
+	return haURLAttrRe.ReplaceAllStringFunc(s, func(m string) string {
+		sub := haURLAttrRe.FindStringSubmatch(m)
+		if len(sub) < 5 {
+			return m
+		}
+		norm := strings.Map(func(r rune) rune {
+			if r <= ' ' {
+				return -1
+			}
+			return r
+		}, strings.ToLower(html.UnescapeString(sub[2]+sub[3]+sub[4])))
+		if strings.HasPrefix(norm, "javascript:") || strings.HasPrefix(norm, "vbscript:") || strings.HasPrefix(norm, "data:text/html") {
+			return sub[1] + `"#"`
+		}
+		return m
+	})
 }
 
 // fetchHAProxy retrieves stats via StatsFetcher, HTTP, socat TCP, unix socket, or wget.
