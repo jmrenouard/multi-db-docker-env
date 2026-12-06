@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -134,26 +133,22 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dataset unknown or missing under test_db"})
 		return
 	}
-	s.mu.Lock()
-	for _, j := range s.jobs {
-		if j.Dataset == spec.ID && j.Status == "running" {
-			s.mu.Unlock()
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "injection already running"})
-			return
+	snap, err := s.jobStore().create("job", func(e *jobEntry) error {
+		if e.Dataset == spec.ID && e.Status == "running" {
+			return fmt.Errorf("injection already running")
 		}
+		return nil
+	}, func(e *jobEntry) {
+		e.Dataset = spec.ID
+		e.Logs = []string{"Queued " + spec.ID}
+	})
+	if err != nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
 	}
-	s.jobSeq++
-	job := &Job{ID: fmt.Sprintf("job-%d", s.jobSeq), Dataset: spec.ID, Status: "running", StartedAt: time.Now().UTC().Format(time.RFC3339), Logs: []string{"Queued " + spec.ID}, NodesVerified: []string{}}
-	s.jobs = append(s.jobs, job)
-	s.jobMap[job.ID] = job
-	if len(s.jobs) > 50 {
-		delete(s.jobMap, s.jobs[0].ID)
-		s.jobs = s.jobs[1:]
-	}
-	snap := cloneJob(job)
-	s.mu.Unlock()
-	go s.runInjectJob(job, spec)
-	writeJSON(w, http.StatusAccepted, snap)
+	job := jobToDTO(snap)
+	go s.runInjectJob(&job, spec)
+	writeJSON(w, http.StatusAccepted, job)
 }
 
 func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
@@ -166,35 +161,22 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	s.mu.Lock()
-	j, ok := s.jobMap[strings.TrimPrefix(r.URL.Path, "/api/jobs/")]
+	e, ok := s.jobStore().get("job", strings.TrimPrefix(r.URL.Path, "/api/jobs/"))
 	if !ok {
-		s.mu.Unlock()
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "job not found"})
 		return
 	}
-	snap := cloneJob(j)
-	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, snap)
+	writeJSON(w, http.StatusOK, jobToDTO(e))
 }
 
 func (s *Server) appendJobLog(j *Job, lines ...string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, l := range lines {
-		if t := strings.TrimSpace(s.redact(l)); t != "" {
-			j.Logs = append(j.Logs, t)
-		}
-	}
-	if len(j.Logs) > 200 {
-		j.Logs = j.Logs[len(j.Logs)-200:]
-	}
+	s.jobStore().appendLogs(j.ID, true, lines...)
 }
 
 func (s *Server) finishJob(j *Job, status string, code int, msg string, verified []string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	j.Status, j.ExitCode, j.Error, j.NodesVerified, j.FinishedAt = status, code, s.redact(msg), verified, time.Now().UTC().Format(time.RFC3339)
+	s.jobStore().finish(j.ID, status, code, msg, func(e *jobEntry) {
+		e.NodesVerified = append([]string{}, verified...)
+	})
 }
 
 func (s *Server) failJob(j *Job, code int, prefix string, out, se []byte, err error) {
@@ -252,17 +234,14 @@ verifyLoop:
 }
 
 func (s *Server) snapshotJobs() []Job {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]Job, 0, len(s.jobs))
-	for i := len(s.jobs) - 1; i >= 0; i-- {
-		out = append(out, cloneJob(s.jobs[i]))
+	entries := s.jobStore().list("job")
+	out := make([]Job, len(entries))
+	for i, e := range entries {
+		out[i] = jobToDTO(e)
 	}
 	return out
 }
 
-func cloneJob(j *Job) Job {
-	c := *j
-	c.Logs, c.NodesVerified = slices.Clone(j.Logs), slices.Clone(j.NodesVerified)
-	return c
+func jobToDTO(e jobEntry) Job {
+	return Job{ID: e.ID, Dataset: e.Dataset, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, Logs: e.Logs, NodesVerified: e.NodesVerified, Error: e.Error}
 }

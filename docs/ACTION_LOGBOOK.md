@@ -86,6 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-271 -- Lot 4 PR-34a: Introduce Unified WebUI `jobStore` & Wire Dataset Jobs (`#915`)
+- **Date / Issue / Branch**: `2026-12-06T23:38Z` | `#915` | `refactor/issue-915-lot4-unified-jobstore`
+- **Request**: Introduce `pkg/webui/jobs.go` (`jobStore`), unit tests, and migrate `datasets.go`/`server.go` (`catalog_admin.go`/`ops_backup.go` follow in `PR-34b`).
+- **Changes / Result**: Added `pkg/webui/jobs.go` and `pkg/webui/jobs_test.go`, wired `server.go` & `datasets.go`; `go test` and `unittest` pass (`< 14.8K`).
+
 ### ACT-270 -- Lot 3 PR-33: Unify PG/YT Benchmark Routing (`#913`)
 - **Date / Issue / Branch**: `2026-12-06T22:31Z` | `#913` | `refactor/issue-913-lot3-bench-routing`
 - **Request**: Route `mdb bench` and `Makefile` `bench-pg*`/`bench-yt-cluster` to `scripts/bench_pg_optimized_runner.sh --topologies ...`, keeping `postgres15`/`postgres16`/`postgres18`/`pg17-baseline`/`pgpool`/`patroni` on `pgbench` and `yt-cluster` on `yt-cluster,yt-cluster-async`.
