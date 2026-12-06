@@ -89,7 +89,7 @@
 ### ACT-265 -- Fix PR-G2: Complete `Makefile` Quoting & Harden PG Streaming/Bucardo Setup (`#902`)
 - **Timestamp / Issue / Branch**: `2026-12-06T20:32Z` | `#902` | `fix/issue-902-makefile-quoting-and-pg-setup`
 - **Request**: Complete `Makefile` quoting (`inject-employee-%`, `inject-%`, `check-%`), extend `test_repo_static.py`, preserve `sync` mode in `setup_streaming.sh`, and add `ERR` restart trap in `setup_bucardo.sh`.
-- **Changes**: Updated `Makefile` (`$(CG)` in `inject-employee-%`, `"$$DB_SERVICE"` in `inject-%`, `$${n:-1}` in `check-%`), expanded `tests/test_repo_static.py` (`COMPOSE_GALERA`/`COMPOSE_REPLI` + setup checks), updated `scripts/pg_common/setup_streaming.sh` and `scripts/bucardo/setup_bucardo.sh`, logged `RCA-165`.
+- **Changes**: Updated `Makefile` (`$(CG)` in `inject-employee-%`, `"$$DB_SERVICE"` in `inject-%`, `$${n:-1}` in `check-%`), expanded `tests/test_repo_static.py` (`COMPOSE_GALERA`/`COMPOSE_REPLI` + stubbed-`docker` behavioral checks), updated `setup_streaming.sh` (`MODE_EXPLICIT`) and `setup_bucardo.sh` (`EXIT`/`INT`/`TERM` trap), logged `RCA-165`.
 - **Result**: `wsl make -n`, `bash -n`, `test_config.sh`, `go test -count=1 ./...`, and `unittest` pass (`< 15K` diff).
 
 ### ACT-264 -- Fix PR-G: `up-bucardo` & `Makefile` Quoting (`#900`)

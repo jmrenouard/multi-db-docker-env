@@ -28,12 +28,16 @@ until [ "$(run_sql "$PRI" "SELECT count(*) FROM pg_stat_replication WHERE applic
     sleep 1
 done
 
+MODE_EXPLICIT=1
 if [ -z "$MODE" ]; then
+    MODE_EXPLICIT=0
     cur_sync="$(run_sql "$PRI" "SHOW synchronous_standby_names;" | tr -d '[:space:]')"
     if [ -n "$cur_sync" ]; then MODE="sync"; else MODE="async"; fi
 fi
 if [ "$MODE" = "sync" ]; then
-    run_sql "$PRI" "ALTER SYSTEM SET synchronous_standby_names = '${STB}';" >/dev/null
+    if [ "$MODE_EXPLICIT" = "1" ]; then
+        run_sql "$PRI" "ALTER SYSTEM SET synchronous_standby_names = '${STB}';" >/dev/null
+    fi
     want_state="sync"
 else
     run_sql "$PRI" "ALTER SYSTEM SET synchronous_standby_names = '';" >/dev/null

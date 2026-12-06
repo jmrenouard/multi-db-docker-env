@@ -1228,7 +1228,7 @@
 - **Date / Linked Action**: `2026-12-06` (`ACT-265` / `#902`)
 - **Observed Symptom**: `inject-employee-%` kept `$(COMPOSE_GALERA)` unquoted, `inject-%` passed unquoted `$$DB_SERVICE`, `setup_streaming.sh` reset `sync` mode to `async` when `PG_STREAM_MODE` was unset, and `setup_bucardo.sh` left Bucardo stopped on mid-setup failure.
 - **Root Cause Analysis**: PR #901 deferred `inject-employee-%` for `<15K` diff budget; `setup_streaming.sh` defaulted `MODE` to `async` before inspecting `synchronous_standby_names`; `setup_bucardo.sh` lacked an `ERR` trap after `bucardo stop`.
-- **Applied Change / Fix**: Quoted `inject-employee-%` (`$(CG)`), `inject-%` (`"$$DB_SERVICE"`), and `check-%` (`$${n:-1}`); added `SHOW synchronous_standby_names;` sync-mode preservation in `setup_streaming.sh`; added `BUCARDO_WAS_STOPPED` + `trap cleanup_bucardo ERR` in `setup_bucardo.sh`; expanded `tests/test_repo_static.py`.
+- **Applied Change / Fix**: Quoted `inject-employee-%` (`$(CG)`), `inject-%` (`"$$DB_SERVICE"`), and `check-%` (`$${n:-1}`); preserved custom `synchronous_standby_names` via `MODE_EXPLICIT` in `setup_streaming.sh`; added `BUCARDO_WAS_STOPPED` + `EXIT`/`INT`/`TERM` trap cleared after `bucardo status sync_mm` in `setup_bucardo.sh`; added stubbed-`docker` behavioral tests in `tests/test_repo_static.py`.
 - **Result & Non-Regression Test**: `wsl make -n`, `bash -n`, `test_config.sh`, `go test`, and `unittest` pass.
 
 ---

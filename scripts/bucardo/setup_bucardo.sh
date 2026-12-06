@@ -75,10 +75,13 @@ fi
 BUCARDO_WAS_STOPPED=0
 cleanup_bucardo() {
     if [ "${BUCARDO_WAS_STOPPED:-0}" = "1" ]; then
+        BUCARDO_WAS_STOPPED=0
         docker exec bucardo_daemon bucardo start >/dev/null 2>&1 || true
     fi
 }
-trap cleanup_bucardo ERR
+trap cleanup_bucardo EXIT
+trap 'cleanup_bucardo; exit 130' INT
+trap 'cleanup_bucardo; exit 143' TERM
 
 BUCARDO_WAS_STOPPED=1
 docker exec bucardo_daemon bucardo stop >/dev/null 2>&1 || true
@@ -91,7 +94,7 @@ if docker exec bucardo_daemon test -f /var/run/bucardo/bucardo.mcp.pid; then
     docker exec bucardo_daemon sh -c 'pid=$(cat /var/run/bucardo/bucardo.mcp.pid 2>/dev/null || true); [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || rm -f /var/run/bucardo/bucardo.mcp.pid'
 fi
 docker exec bucardo_daemon bucardo start
-BUCARDO_WAS_STOPPED=0
 sleep 2
 docker exec bucardo_daemon bucardo status sync_mm
+BUCARDO_WAS_STOPPED=0
 echo "[OK] Bucardo multi-master sync_mm started"
