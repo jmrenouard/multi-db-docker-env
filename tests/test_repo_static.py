@@ -340,13 +340,22 @@ grep -q "mariadb-dump" "$tmp/force.log"
     def test_makefile_pg_stacks_quoting(self):
         mk = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(mk, r"(?ms)up-%:\n\t@?\./mdb up \$\*")
-        for s in ("Q = '$(subst ','\\'',$(1))'", "./mdb inject $(call Q,$(db)) $(call Q,$(service))", 'logs -f "$$DB_SERVICE"'):
+        for s in ("Q = '$(subst ','\\'',$(1))'", "./mdb inject $(call Q,$(db)) $(call Q,$(service))", 'logs -f "$$DB_SERVICE"', 'service="$$DB_SERVICE"'):
             self.assertIn(s, mk)
         for k, v in (("CG", "COMPOSE_GALERA"), ("CR", "COMPOSE_REPLI"), ("CQ", "COMPOSE_$*")):
             self.assertIn(f"{k} = $(call Q,$({v}))", mk)
-        s = re.sub(r"\$\(if \$\(\w+\),|\$\(call Q,\$\((?:or \$\()?[\w$*]+(?:\),all)?\)\)", "", mk)
-        for v in ("COMPOSE_$*", "TARGET", "DB", "FILE", "NODE", "service", "db"):
+        s = re.sub(r"COMPOSE_(?:galera|repli) = \$\(COMPOSE_(?:GALERA|REPLI)\)|\$\(if \$\(\w+\),|\$\(call Q,\$\((?:or \$\()?[\w$*]+(?:\),all)?\)\)", "", mk)
+        for v in ("COMPOSE_GALERA", "COMPOSE_REPLI", "COMPOSE_$*", "TARGET", "DB", "FILE", "NODE", "service", "db"):
             self.assertNotIn(f"$({v})", s, v)
+
+    def test_pg_streaming_preserves_sync_and_bucardo_err_trap(self):
+        st = (ROOT / "scripts" / "pg_common" / "setup_streaming.sh").read_text(encoding="utf-8")
+        self.assertIn("SHOW synchronous_standby_names;", st)
+        self.assertIn('MODE="${1:-${PG_STREAM_MODE:-}}"', st)
+        bc = (ROOT / "scripts" / "bucardo" / "setup_bucardo.sh").read_text(encoding="utf-8")
+        self.assertIn("BUCARDO_WAS_STOPPED=1", bc)
+        self.assertIn("trap cleanup_bucardo ERR", bc)
+        self.assertIn("BUCARDO_WAS_STOPPED=0", bc)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${SCRIPT_DIR}/lib.sh"
 
-MODE="${1:-${PG_STREAM_MODE:-async}}"
+MODE="${1:-${PG_STREAM_MODE:-}}"
 : "${PG_LABEL:?PG_LABEL required}"
 : "${PRI:?PRI required}"
 : "${STB:?STB required}"
@@ -28,6 +28,10 @@ until [ "$(run_sql "$PRI" "SELECT count(*) FROM pg_stat_replication WHERE applic
     sleep 1
 done
 
+if [ -z "$MODE" ]; then
+    cur_sync="$(run_sql "$PRI" "SHOW synchronous_standby_names;" | tr -d '[:space:]')"
+    if [ -n "$cur_sync" ]; then MODE="sync"; else MODE="async"; fi
+fi
 if [ "$MODE" = "sync" ]; then
     run_sql "$PRI" "ALTER SYSTEM SET synchronous_standby_names = '${STB}';" >/dev/null
     want_state="sync"
