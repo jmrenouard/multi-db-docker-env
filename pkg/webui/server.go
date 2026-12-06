@@ -156,10 +156,8 @@ type Server struct {
 	nodes    map[string]NodeSpec
 	datasets []DatasetSpec
 	dsMap    map[string]DatasetSpec
-	mu       sync.Mutex
-	jobs     *jobStore
-	opsStore *opsJobStore
-	catStore *catJobStore
+	mu   sync.Mutex
+	jobs *jobStore
 }
 
 // DetectEnv returns "innodb97" if MySQL 9.7 is running and 8.4 is not, else "innodb".
@@ -226,7 +224,7 @@ func NewServer(cfg Config) *Server {
 	for _, d := range specs {
 		dsMap[d.ID] = d
 	}
-	s := &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodeMap, datasets: specs, dsMap: dsMap, opsStore: newOpsJobStore(), catStore: newCatJobStore()}
+	s := &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodeMap, datasets: specs, dsMap: dsMap}
 	s.jobs = newJobStore(s.redact)
 	return s
 }

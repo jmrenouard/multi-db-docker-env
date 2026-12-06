@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,8 +20,6 @@ import (
 
 const (
 	catMaxQueryBytes = 64 << 10
-	catMaxJobLogs    = 200
-	catMaxStoredJobs = 50
 	catJobTimeout    = 10 * time.Minute
 )
 
@@ -114,95 +111,53 @@ type SolutionStatusResp struct {
 	Targets            []SolutionTarget `json:"targets"`
 }
 
-type catJobStore struct {
-	mu     sync.Mutex
-	seq    int
-	jobs   []*CatalogJob
-	jobMap map[string]*CatalogJob
-}
+type catJobStore struct{ store *jobStore }
 
-func newCatJobStore() *catJobStore {
-	return &catJobStore{jobMap: make(map[string]*CatalogJob)}
-}
+func (s *Server) catJobs() *catJobStore { return &catJobStore{store: s.jobStore()} }
 
-func (s *Server) catJobs() *catJobStore {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.catStore == nil {
-		s.catStore = newCatJobStore()
-	}
-	return s.catStore
-}
-
-func cloneCatJob(j *CatalogJob) CatalogJob {
-	c := *j
-	c.Logs = slices.Clone(j.Logs)
-	if c.Logs == nil {
-		c.Logs = []string{}
-	}
-	return c
+func catJobToDTO(e jobEntry) CatalogJob {
+	return CatalogJob{ID: e.ID, Env: e.Env, Action: e.Action, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, Logs: e.Logs, Error: e.Error}
 }
 
 func (st *catJobStore) start(envID, action, firstLog string) (*CatalogJob, CatalogJob, error) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	for _, j := range st.jobs {
-		if j.Env == envID && j.Status == "running" {
-			return nil, CatalogJob{}, errCatJobBusy
+	e, err := st.store.create("catjob", func(cur *jobEntry) error {
+		if cur.Env == envID && cur.Status == "running" {
+			return errCatJobBusy
 		}
+		return nil
+	}, func(cur *jobEntry) {
+		cur.Env, cur.Action, cur.Logs = envID, action, []string{firstLog}
+	})
+	if err != nil {
+		return nil, CatalogJob{}, err
 	}
-	st.seq++
-	j := &CatalogJob{
-		ID: fmt.Sprintf("catjob-%d", st.seq), Env: envID, Action: action, Status: "running",
-		StartedAt: time.Now().UTC().Format(time.RFC3339), Logs: []string{firstLog},
-	}
-	st.jobs = append(st.jobs, j)
-	st.jobMap[j.ID] = j
-	if len(st.jobs) > catMaxStoredJobs {
-		delete(st.jobMap, st.jobs[0].ID)
-		st.jobs = st.jobs[1:]
-	}
-	return j, cloneCatJob(j), nil
+	dto := catJobToDTO(e)
+	return &dto, dto, nil
 }
 
-func (st *catJobStore) appendLog(s *Server, j *CatalogJob, lines ...string) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	for _, l := range lines {
-		if t := strings.TrimSpace(s.redact(l)); t != "" {
-			j.Logs = append(j.Logs, t)
-		}
-	}
-	if len(j.Logs) > catMaxJobLogs {
-		j.Logs = j.Logs[len(j.Logs)-catMaxJobLogs:]
-	}
+func (st *catJobStore) appendLog(_ *Server, j *CatalogJob, lines ...string) {
+	st.store.appendLogs(j.ID, true, lines...)
 }
 
-func (st *catJobStore) finish(s *Server, j *CatalogJob, status string, code int, msg string) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	j.Status, j.ExitCode, j.Error = status, code, s.redact(msg)
-	j.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+func (st *catJobStore) finish(_ *Server, j *CatalogJob, status string, code int, msg string) {
+	st.store.finish(j.ID, status, code, msg, nil)
 }
 
 func (st *catJobStore) snapshot() []CatalogJob {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	out := make([]CatalogJob, 0, len(st.jobs))
-	for i := len(st.jobs) - 1; i >= 0; i-- {
-		out = append(out, cloneCatJob(st.jobs[i]))
+	entries := st.store.list("catjob")
+	out := make([]CatalogJob, len(entries))
+	for i, e := range entries {
+		out[i] = catJobToDTO(e)
 	}
 	return out
 }
 
 func (st *catJobStore) get(id string) (CatalogJob, bool) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	j, ok := st.jobMap[id]
+	e, ok := st.store.get("catjob", id)
 	if !ok {
 		return CatalogJob{}, false
 	}
-	return cloneCatJob(j), true
+	return catJobToDTO(e), true
 }
 
 func writeCatErr(w http.ResponseWriter, status int, msg string) {

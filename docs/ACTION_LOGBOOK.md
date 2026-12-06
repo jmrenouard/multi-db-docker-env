@@ -86,6 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-272 -- Lot 4 PR-34b: Migrate Catalog & Ops Job Stores to `jobStore` (`#917`)
+- **Date / Issue / Branch**: `2026-12-06T23:55Z` | `#917` | `refactor/issue-917-lot4-jobstore-migrate`
+- **Request**: Migrate `pkg/webui/catalog_admin.go` and `pkg/webui/ops_backup.go` onto `s.jobStore()`, remove legacy `catStore`/`opsStore` fields from `Server`, and enforce atomic restore conflict checks.
+- **Changes / Result**: Migrated `catalog_admin.go` and `ops_backup.go` to `s.jobStore()`, added `errOpsRestoreBusy` atomic conflict check + `TestOpsJobStoreAtomicRestoreConflict`, cleaned `server.go`; `go test -race`, `go test`, and `unittest` pass (`< 14.8K`).
+
 ### ACT-271 -- Lot 4 PR-34a: Introduce Unified WebUI `jobStore` & Wire Dataset Jobs (`#915`)
 - **Date / Issue / Branch**: `2026-12-06T23:38Z` | `#915` | `refactor/issue-915-lot4-unified-jobstore`
 - **Request**: Introduce `pkg/webui/jobs.go` (`jobStore`), unit tests, and migrate `datasets.go`/`server.go` (`catalog_admin.go`/`ops_backup.go` follow in `PR-34b`).

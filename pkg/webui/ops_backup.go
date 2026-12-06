@@ -15,19 +15,16 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
-const (
-	opsMaxJobs    = 50
-	opsJobTimeout = 10 * time.Minute
-)
+const opsJobTimeout = 10 * time.Minute
 
 var (
-	opsBackupDir   = "backups"
+	errOpsRestoreBusy = errors.New("restore already running")
+	opsBackupDir      = "backups"
 	opsStreamExec  = defaultOpsStreamExec
 	opsRemove      = os.Remove
 	opsValidFileRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.(sql|archive|gz)$`)
@@ -65,12 +62,7 @@ type OpsJob struct {
 	Error      string   `json:"error"`
 }
 
-type opsJobStore struct {
-	mu    sync.RWMutex
-	seq   int
-	order []string
-	jobs  map[string]*OpsJob
-}
+type opsJobStore struct{ store *jobStore }
 
 type opsLiveCtr struct {
 	Name, Image, Status, Ports, Service, ConfigFiles string
@@ -99,87 +91,62 @@ func (s *Server) registerOpsRoutes(mux *http.ServeMux) {
 	s.registerOpsAccessProxyRoutes(mux)
 }
 
-func newOpsJobStore() *opsJobStore {
-	return &opsJobStore{jobs: make(map[string]*OpsJob)}
+func (s *Server) opsJobs() *opsJobStore { return &opsJobStore{store: s.jobStore()} }
+
+func opsJobToDTO(e jobEntry) OpsJob {
+	return OpsJob{ID: e.ID, Kind: e.Kind, Env: e.Env, Engine: e.Engine, Database: e.Database, Filename: e.Filename, Container: e.Container, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, SizeBytes: e.SizeBytes, Logs: e.Logs, Error: e.Error}
 }
 
-func (s *Server) opsJobs() *opsJobStore {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.opsStore == nil {
-		s.opsStore = newOpsJobStore()
+func (st *opsJobStore) create(kind, env, engine, db, file, ctr string) (*OpsJob, error) {
+	var conflict func(*jobEntry) error
+	if kind == "restore" {
+		conflict = func(cur *jobEntry) error {
+			if cur.Kind == "restore" && cur.Env == env && cur.Status == "running" {
+				return fmt.Errorf("%w for %s", errOpsRestoreBusy, env)
+			}
+			return nil
+		}
 	}
-	return s.opsStore
-}
-
-func (st *opsJobStore) create(kind, env, engine, db, file, ctr string) *OpsJob {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	st.seq++
-	j := &OpsJob{
-		ID: fmt.Sprintf("ops-%d", st.seq), Kind: kind, Env: env, Engine: engine,
-		Database: db, Filename: file, Container: ctr, Status: "running",
-		StartedAt: time.Now().UTC().Format(time.RFC3339), Logs: []string{},
+	e, err := st.store.create("ops", conflict, func(cur *jobEntry) {
+		cur.Kind, cur.Env, cur.Engine, cur.Database, cur.Filename, cur.Container = kind, env, engine, db, file, ctr
+	})
+	if err != nil {
+		return nil, err
 	}
-	st.jobs[j.ID] = j
-	st.order = append([]string{j.ID}, st.order...)
-	if len(st.order) > opsMaxJobs {
-		delete(st.jobs, st.order[len(st.order)-1])
-		st.order = st.order[:opsMaxJobs]
-	}
-	return opsCloneJob(j)
+	dto := opsJobToDTO(e)
+	return &dto, nil
 }
 
 func (st *opsJobStore) log(id, line string) {
-	if line == "" {
-		return
-	}
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if j, ok := st.jobs[id]; ok {
-		j.Logs = append(j.Logs, line)
+	if line != "" {
+		st.store.appendLogs(id, false, line)
 	}
 }
 
 func (st *opsJobStore) finish(id string, code int, size int64, errText string) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if j, ok := st.jobs[id]; ok {
-		j.ExitCode, j.SizeBytes, j.Error = code, size, errText
-		j.FinishedAt = time.Now().UTC().Format(time.RFC3339)
-		j.Status = "failed"
-		if code == 0 && errText == "" {
-			j.Status = "succeeded"
-		}
+	status := "failed"
+	if code == 0 && errText == "" {
+		status = "succeeded"
 	}
+	st.store.finish(id, status, code, errText, func(e *jobEntry) { e.SizeBytes = size })
 }
 
 func (st *opsJobStore) get(id string) (*OpsJob, bool) {
-	st.mu.RLock()
-	defer st.mu.RUnlock()
-	j, ok := st.jobs[id]
+	e, ok := st.store.get("ops", id)
 	if !ok {
 		return nil, false
 	}
-	return opsCloneJob(j), true
+	dto := opsJobToDTO(e)
+	return &dto, true
 }
 
 func (st *opsJobStore) list() []OpsJob {
-	st.mu.RLock()
-	defer st.mu.RUnlock()
-	out := make([]OpsJob, 0, len(st.order))
-	for _, id := range st.order {
-		if j, ok := st.jobs[id]; ok {
-			out = append(out, *opsCloneJob(j))
-		}
+	entries := st.store.list("ops")
+	out := make([]OpsJob, len(entries))
+	for i, e := range entries {
+		out[i] = opsJobToDTO(e)
 	}
 	return out
-}
-
-func opsCloneJob(j *OpsJob) *OpsJob {
-	cp := *j
-	cp.Logs = append([]string{}, j.Logs...)
-	return &cp
 }
 
 func opsCatalogEnvs() []catalog.Environment {
@@ -460,7 +427,11 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 		ext = "archive"
 	}
 	filename := opsUniqueBackupName(env.ID, ext)
-	job := s.opsJobs().create("backup", env.ID, env.Engine, db, filename, ctr)
+	job, err := s.opsJobs().create("backup", env.ID, env.Engine, db, filename, ctr)
+	if err != nil {
+		opsErr(w, http.StatusConflict, err.Error())
+		return
+	}
 	go s.runOpsBackupJob(job.ID, env, ctr, db, filename)
 	writeJSON(w, http.StatusAccepted, job)
 }
@@ -572,14 +543,9 @@ func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db,
 }
 
 func (st *opsJobStore) hasRunningRestore(env string) bool {
-	st.mu.RLock()
-	defer st.mu.RUnlock()
-	for _, j := range st.jobs {
-		if j.Kind == "restore" && j.Env == env && j.Status == "running" {
-			return true
-		}
-	}
-	return false
+	return st.store.any("ops", func(e *jobEntry) bool {
+		return e.Kind == "restore" && e.Env == env && e.Status == "running"
+	})
 }
 
 func (s *Server) opsPickRestoreTarget(ctx context.Context, env catalog.Environment) (string, error) {
@@ -662,7 +628,15 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 		opsErr(w, http.StatusConflict, err.Error())
 		return
 	}
-	job := s.opsJobs().create("restore", env.ID, env.Engine, db, req.Filename, ctr)
+	job, err := s.opsJobs().create("restore", env.ID, env.Engine, db, req.Filename, ctr)
+	if err != nil {
+		if errors.Is(err, errOpsRestoreBusy) {
+			opsErr(w, http.StatusConflict, err.Error())
+			return
+		}
+		opsErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	go s.runOpsRestoreJob(job.ID, env, ctr, db, req.Filename, fullPath)
 	writeJSON(w, http.StatusAccepted, job)
 }
