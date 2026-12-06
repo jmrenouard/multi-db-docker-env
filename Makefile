@@ -225,7 +225,7 @@ test-all-topologies: test-config test-all ## Run E2E verification tests across A
 
 test-all-environments: test-all-topologies ## Alias for test-all-topologies
 test-all-report: ## Aggregate all individual HTML test reports into a consolidated report
-	@bash ./scripts/aggregate_reports.sh
+	@./mdb report --aggregate --reports-dir reports
 
 test-failover: ## Run automated primary failover & resilience tests
 	@bash ./tests/test_failover.sh $(call Q,$(or $(TARGET),all))

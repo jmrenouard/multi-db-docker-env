@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-268 -- Lot 3 PR-32: Offline `--aggregate` (`#909`)
+- **Timestamp / Issue / Branch**: `2026-12-06T21:35Z` | `#909` | `feat/issue-909-lot3-report-delegation`
+- **Request**: Offline `--aggregate`/`--reports-dir` in `./mdb report`; delegate `aggregate_reports.sh` and `Makefile`.
+- **Changes**: `pkg/report/aggregate.go`, `cmd/mdb/main.go`, `scripts/aggregate_reports.sh`, `Makefile`, tests.
+- **Result**: `go test`, `bash -n`, `make -n test-all-report`, `test_config.sh`, `unittest` pass (`< 15K` diff).
+
 ### ACT-267 -- Fix PR-H2: Add `haproxy_galera` & `haproxy_repli` SANs and Stale-Cert Regen (`#907`)
 - **Timestamp / Issue / Branch**: `2026-12-06T21:25Z` | `#907` | `fix/issue-907-mariadb-haproxy-sans`
 - **Request**: Add `haproxy_galera` and `haproxy_repli` SANs to MariaDB certs and auto-regenerate stale certs missing required SANs without `--force`.

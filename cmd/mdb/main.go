@@ -138,6 +138,10 @@ func main() {
 	case "ui":
 		runOrExit(runUICmd(ctx, resolveVersion(), os.Args[2:], os.Stdout, os.Stderr))
 	case "report":
+		if handled, err := runReportAggregateCmd(os.Args[2:], os.Stdout, os.Stderr); handled {
+			runOrExit(err)
+			break
+		}
 		fs := flag.NewFlagSet("report", flag.ExitOnError)
 		jsonOut := fs.String("json", "", "Path to export JSON telemetry report")
 		htmlOut := fs.String("html", "", "Path to export HTML report")
@@ -211,6 +215,25 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Unknown command: %s\n", os.Args[1])
 		os.Exit(1)
 	}
+}
+
+func runReportAggregateCmd(args []string, stdout, stderr io.Writer) (bool, error) {
+	fs := flag.NewFlagSet("report", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	jOut, hOut := fs.String("json", "", ""), fs.String("html", "", "")
+	agg, dir := fs.Bool("aggregate", false, ""), fs.String("reports-dir", "reports", "")
+	if err := fs.Parse(args); err != nil || !*agg {
+		return err != nil, err
+	}
+	res, err := report.AggregateOffline(*dir, *hOut, *jOut)
+	if err != nil {
+		return true, err
+	}
+	fmt.Fprintf(stdout, "Aggregated Report: %s\n", res.OutHTML)
+	if res.LatestHTML != "" {
+		fmt.Fprintf(stdout, "Latest Report:     %s\n", res.LatestHTML)
+	}
+	return true, nil
 }
 
 func loadPassword() string {

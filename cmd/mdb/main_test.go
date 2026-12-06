@@ -764,3 +764,30 @@ func TestSetupLintAndTestSuite(t *testing.T) {
 		t.Fatalf("standalone readiness wait: err=%v attempts=%d out=%s", err, attempts, out.String())
 	}
 }
+
+func TestRunReportCmd_AggregateOffline(t *testing.T) {
+	d, c := t.TempDir(), filepath.Join(t.TempDir(), "c.html")
+	_ = os.WriteFile(filepath.Join(d, "a.html"), []byte(`<title>Suite A</title>status: 'PASS'`), 0644)
+	_ = os.WriteFile(filepath.Join(d, "b.json"), []byte(`{"name":"Suite B","passed":2,"failed":0}`), 0644)
+	_ = os.WriteFile(filepath.Join(d, "latest_aggregated_report.html"), []byte(`FAILED`), 0644)
+	j := filepath.Join(d, "s.json")
+	var out, eb bytes.Buffer
+	if ok, err := runReportAggregateCmd([]string{"--aggregate", "--reports-dir", d, "--json", j}, &out, &eb); !ok || err != nil {
+		t.Fatalf("agg: %v %v %s", ok, err, eb.String())
+	}
+	if b, err := os.ReadFile(filepath.Join(d, "latest_aggregated_report.html")); err != nil || !strings.Contains(string(b), "Suite A") || !strings.Contains(string(b), "Suite B") {
+		t.Fatalf("latest: %v", err)
+	}
+	if m, _ := filepath.Glob(filepath.Join(d, "test_all_aggregated_*.html")); len(m) != 1 {
+		t.Fatalf("glob: %v", m)
+	}
+	if ok, err := runReportAggregateCmd([]string{"--aggregate", "--reports-dir", d, "--html", c}, &out, &eb); !ok || err != nil {
+		t.Fatalf("--html: %v", err)
+	}
+	if _, err := os.Stat(c); err != nil {
+		t.Fatalf("custom: %v", err)
+	}
+	if ok, err := runReportAggregateCmd([]string{"galera"}, &out, &eb); ok || err != nil {
+		t.Fatalf("pass-through: %v %v", ok, err)
+	}
+}

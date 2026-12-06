@@ -248,3 +248,37 @@ func TestReport_EmptyData(t *testing.T) {
 		t.Error("empty report should indicate no clusters")
 	}
 }
+
+func TestAggregateOffline_HTMLJSONAndSafety(t *testing.T) {
+	d, o := t.TempDir(), filepath.Join(t.TempDir(), "s.html")
+	_ = os.WriteFile(o, []byte("PASSED"), 0644)
+	_ = os.Symlink(o, filepath.Join(d, "esc.html"))
+	_ = os.WriteFile(filepath.Join(d, "c.html"), []byte(`<title><script>x</script></title>{status:'PASS'},{status:'PASS'},{status:'FAIL'}`), 0644)
+	_ = os.WriteFile(filepath.Join(d, "g.html"), []byte(`<title>Galera</title>`), 0644)
+	_ = os.WriteFile(filepath.Join(d, "g.json"), []byte(`{"passed":5,"failed":1}`), 0644)
+	_ = os.WriteFile(filepath.Join(d, "s.json"), []byte(`{"title":"Solo","summary":{"passed_steps":3,"failed_steps":1}}`), 0644)
+	_ = os.WriteFile(filepath.Join(d, "latest_aggregated_report.html"), []byte(`PASSED`), 0644)
+	_ = os.WriteFile(filepath.Join(d, "test_all_aggregated_20250101_000000.html"), []byte(`FAILED`), 0644)
+	j := filepath.Join(d, "out", "a.json")
+	res, err := AggregateOffline(d, "", j)
+	if err != nil || res.TotalPass != 10 || res.TotalFail != 3 || len(res.Suites) != 3 {
+		t.Fatalf("res: %+v err=%v", res, err)
+	}
+	l, err := os.ReadFile(res.LatestHTML)
+	if err != nil || strings.Contains(string(l), "<script>x") || strings.Contains(string(l), "esc.html") {
+		t.Fatalf("html: %v", err)
+	}
+	if ts, err := os.ReadFile(res.OutHTML); err != nil || string(ts) != string(l) {
+		t.Fatalf("mismatch: %v", err)
+	}
+	if _, err := os.Stat(j); err != nil {
+		t.Fatalf("json: %v", err)
+	}
+	c := filepath.Join(t.TempDir(), "c.html")
+	if _, err := AggregateOffline(filepath.Join(t.TempDir(), "none"), c, ""); err != nil {
+		t.Fatalf("override: %v", err)
+	}
+	if b, err := os.ReadFile(c); err != nil || !strings.Contains(string(b), "No individual reports found") {
+		t.Fatalf("placeholder: %v", err)
+	}
+}
