@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -220,10 +221,16 @@ func main() {
 func runReportAggregateCmd(args []string, stdout, stderr io.Writer) (bool, error) {
 	fs := flag.NewFlagSet("report", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	jOut, hOut := fs.String("json", "", ""), fs.String("html", "", "")
-	agg, dir := fs.Bool("aggregate", false, ""), fs.String("reports-dir", "reports", "")
-	if err := fs.Parse(args); err != nil || !*agg {
-		return err != nil, err
+	jOut, hOut := fs.String("json", "", "JSON report output path"), fs.String("html", "", "HTML report output path")
+	agg, dir := fs.Bool("aggregate", false, "Aggregate offline HTML/JSON reports"), fs.String("reports-dir", "reports", "Offline reports directory")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return true, nil
+		}
+		return true, err
+	}
+	if !*agg {
+		return false, nil
 	}
 	res, err := report.AggregateOffline(*dir, *hOut, *jOut)
 	if err != nil {

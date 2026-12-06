@@ -398,6 +398,34 @@ fi
         msg = proc.stdout.decode("utf-8", errors="replace") + proc.stderr.decode("utf-8", errors="replace")
         self.assertEqual(proc.returncode, 0, msg)
 
+    def test_aggregate_reports_delegates_from_outside_repo_root(self):
+        script = (ROOT / "scripts" / "aggregate_reports.sh").read_text(encoding="utf-8")
+        self.assertIn('report --aggregate "${ARGS[@]}"', script)
+        self.assertIn('REPORT_DIR="$(cd "$REPORT_DIR" && pwd)"', script)
+        self.assertNotIn("mdb.exe", script)
+        bash = shutil.which("bash")
+        if not bash:
+            return
+        harness = rb'''
+set -euo pipefail
+repo="$(pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+# -h must not create ./reports in caller cwd.
+(cd "$tmp" && bash "$repo/scripts/aggregate_reports.sh" -h >/dev/null 2>&1)
+[ ! -e "$tmp/reports" ]
+mkdir -p "$tmp/rel_reports" "$tmp/pos_reports"
+printf "<title>OutsideCwd</title>status: 'PASS'" > "$tmp/rel_reports/sample.html"
+printf "<title>PositionalDir</title>status: 'PASS'" > "$tmp/pos_reports/p.html"
+(cd "$tmp" && REPORT_DIR="rel_reports" bash "$repo/scripts/aggregate_reports.sh")
+grep -q "OutsideCwd" "$tmp/rel_reports/latest_aggregated_report.html"
+(cd "$tmp" && bash "$repo/scripts/aggregate_reports.sh" "pos_reports" --html=out/custom.html)
+grep -q "PositionalDir" "$tmp/out/custom.html"
+'''
+        proc = subprocess.run([bash, "-s"], input=harness, cwd=ROOT, capture_output=True, check=False)
+        msg = proc.stdout.decode("utf-8", errors="replace") + proc.stderr.decode("utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, msg)
+
 
 if __name__ == "__main__":
     unittest.main()
