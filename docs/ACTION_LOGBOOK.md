@@ -86,6 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-274 -- Lot 4 PR-35b: Migrate `ops_access_proxy.go` onto `haproxy.go` (`#921`)
+- **Date / Issue / Branch**: `2026-12-07T00:26Z` | `#921` | `refactor/issue-921-lot4-ops-haproxy`
+- **Request**: Migrate `pkg/webui/ops_access_proxy.go` onto `fetchHAProxy`, `parseHAProxyCSV`, and `sanitizeHAProxyHTML` and remove duplicate helpers.
+- **Changes / Result**: Replaced duplicate HAProxy fetch/CSV/sanitize logic in `ops_access_proxy.go` with `haproxy.go`, added `httpGet` option + raw XSS test in `ops_test.go`; `go vet`, `go test -race`, `go test`, `unittest` pass (`< 14.8K`).
+
 ### ACT-273 -- Lot 4 PR-35a: Unified `haproxy.go` & Status Migration (`#919`)
 - **Date / Issue / Branch**: `2026-12-07T00:10Z` | `#919` | `refactor/issue-919-lot4-unified-haproxy`
 - **Request**: Introduce `pkg/webui/haproxy.go` and migrate `status.go` (`ops_access_proxy.go` in `PR-35b`).

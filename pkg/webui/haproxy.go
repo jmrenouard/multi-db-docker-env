@@ -25,6 +25,7 @@ type haProxyFetchOpts struct {
 	intPort                               int
 	isTLS, csvMode, useStatsFetcher       bool
 	useUnix, useWget                      bool
+	httpGet                               func(context.Context, string) (string, error)
 }
 
 func defaultHAHTTPGet(ctx context.Context, targetURL string) (string, error) {
@@ -56,7 +57,13 @@ func stripHTTPHeaders(raw string) string {
 
 // sanitizeHAProxyHTML strips script tags, inline event handlers, and javascript: URLs.
 func sanitizeHAProxyHTML(raw string) string {
-	s := haInlineEventRe.ReplaceAllString(haScriptTagRe.ReplaceAllString(raw, ""), " ")
+	s := haScriptTagRe.ReplaceAllString(raw, "")
+	s = haInlineEventRe.ReplaceAllStringFunc(s, func(m string) string {
+		if strings.HasPrefix(m, "/") {
+			return " "
+		}
+		return ""
+	})
 	return haJSURLRe.ReplaceAllString(s, `$1"#"`)
 }
 
@@ -84,8 +91,12 @@ func (s *Server) fetchHAProxy(ctx context.Context, opts haProxyFetchOpts) (strin
 		}
 		return b, true
 	}
+	httpFn := opts.httpGet
+	if httpFn == nil {
+		httpFn = haHTTPGet
+	}
 	if !opts.isTLS && opts.hostURL != "" {
-		if b, err := haHTTPGet(ctx, opts.hostURL); err == nil && valid(b) {
+		if b, err := httpFn(ctx, opts.hostURL); err == nil && valid(b) {
 			return b, "http", nil
 		} else if lastErr = err; err == nil {
 			lastErr = errors.New("invalid HAProxy response")

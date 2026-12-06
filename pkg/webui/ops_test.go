@@ -580,6 +580,13 @@ func TestOpsHardeningProxyOwnershipScriptsAndNoRootpass(t *testing.T) {
 	if r := opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/haproxy_innodb/raw", nil); r.Code != 200 || r.Body.String() != "<html><input type=\"checkbox\">OK</html>" {
 		t.Fatalf("script/event strip: %d %q", r.Code, r.Body.String())
 	}
+	opsHTTPGet = func(_ context.Context, _ string) (string, error) {
+		return `<html><a href="javascript:alert(1)">k</a><img/onload=alert(1)><script>unclosed`, nil
+	}
+	r2 := opsDoReq(t, h, http.MethodGet, "/api/ops/proxies/haproxy_innodb/raw", nil)
+	if b := strings.ToLower(r2.Body.String()); r2.Code != 200 || strings.Contains(b, "javascript:") || strings.Contains(b, "onload") || strings.Contains(b, "<script") || !strings.Contains(b, `href="#"`) {
+		t.Fatalf("raw xss strip: %d %q", r2.Code, r2.Body.String())
+	}
 }
 
 func TestOpsAccessBilingualHintsAndServerStoreIsolation(t *testing.T) {
