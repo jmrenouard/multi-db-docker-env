@@ -86,6 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-273 -- Lot 4 PR-35a: Unified `haproxy.go` & Status Migration (`#919`)
+- **Date / Issue / Branch**: `2026-12-07T00:10Z` | `#919` | `refactor/issue-919-lot4-unified-haproxy`
+- **Request**: Introduce `pkg/webui/haproxy.go` and migrate `status.go` (`ops_access_proxy.go` in `PR-35b`).
+- **Changes / Result**: Added `haproxy.go` (`fetchHAProxy`, `parseHAProxyCSV`, `sanitizeHAProxyHTML`), migrated `status.go`, added tests; `go test -race`, `go test`, `go vet`, `unittest` pass (`< 14.9K`).
+
 ### ACT-272 -- Lot 4 PR-34b: Migrate Catalog & Ops Job Stores to `jobStore` (`#917`)
 - **Date / Issue / Branch**: `2026-12-06T23:55Z` | `#917` | `refactor/issue-917-lot4-jobstore-migrate`
 - **Request**: Migrate `pkg/webui/catalog_admin.go` and `pkg/webui/ops_backup.go` onto `s.jobStore()`, remove legacy `catStore`/`opsStore` fields from `Server`, and enforce atomic restore conflict checks.

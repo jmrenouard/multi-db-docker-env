@@ -2,9 +2,6 @@ package webui
 
 import (
 	"context"
-	"encoding/csv"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -97,54 +94,6 @@ type NodeStatus struct {
 	Error            string   `json:"error"`
 }
 
-func httpFetch(ctx context.Context, targetURL string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := (&http.Client{Timeout: time.Second}).Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("stats HTTP %d", resp.StatusCode)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
-	return string(b), err
-}
-
-// fetchHAProxyPath tries direct HTTP then falls back to container socat via stdin.
-func (s *Server) fetchHAProxyPath(ctx context.Context, p string) (string, error) {
-	targetURL := s.cfg.StatsURL
-	if targetURL == "" || p == "/" {
-		targetURL = s.directStatsURL() + strings.TrimPrefix(p, "/")
-	}
-	fetcher := s.cfg.StatsFetcher
-	if fetcher == nil {
-		fetcher = httpFetch
-	}
-	if body, err := fetcher(ctx, targetURL); err == nil {
-		return body, nil
-	} else if s.cfg.StatsFetcher != nil {
-		return "", err
-	}
-	req := fmt.Sprintf("GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n", p)
-	out, se, code, err := s.cfg.Runner.Run(ctx, []byte(req), "docker", "exec", "-i", s.profile.ProxyContainer,
-		"socat", "-", fmt.Sprintf("TCP:127.0.0.1:%d", s.profile.StatsPort))
-	if err != nil || code != 0 {
-		return "", errors.New(errMsg(se, err))
-	}
-	raw := string(out)
-	if _, body, ok := strings.Cut(raw, "\r\n\r\n"); ok {
-		return body, nil
-	}
-	if _, body, ok := strings.Cut(raw, "\n\n"); ok {
-		return body, nil
-	}
-	return raw, nil
-}
-
 func (s *Server) handleHAProxyHTML(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -158,7 +107,7 @@ func (s *Server) handleHAProxyHTML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = io.WriteString(w, body)
+	_, _ = io.WriteString(w, sanitizeHAProxyHTML(body))
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -284,49 +233,4 @@ func parseNodeTelemetry(raw string, ns *NodeStatus) {
 			ns.Databases = append(ns.Databases, d)
 		}
 	}
-}
-
-func parseHAProxyCSV(raw string) ([]HAProxyFrontend, []HAProxyBackend, error) {
-	r := csv.NewReader(strings.NewReader(raw))
-	r.FieldsPerRecord = -1
-	rows, err := r.ReadAll()
-	if err != nil {
-		return nil, nil, err
-	}
-	var idx map[string]int
-	fe, be := []HAProxyFrontend{}, []HAProxyBackend{}
-	col := func(rec []string, k string) string {
-		if i, ok := idx[k]; ok && i < len(rec) {
-			return strings.TrimSpace(rec[i])
-		}
-		return ""
-	}
-	num := func(rec []string, k string) int64 { v, _ := strconv.ParseInt(col(rec, k), 10, 64); return v }
-	for _, rec := range rows {
-		if len(rec) < 2 {
-			continue
-		}
-		if idx == nil {
-			if strings.TrimSpace(strings.TrimPrefix(rec[0], "#")) == "pxname" {
-				idx = make(map[string]int, len(rec))
-				for i, h := range rec {
-					idx[strings.TrimSpace(strings.TrimPrefix(h, "#"))] = i
-				}
-			}
-			continue
-		}
-		px, sv := col(rec, "pxname"), col(rec, "svname")
-		if px == "" || sv == "" || sv == "BACKEND" {
-			continue
-		}
-		if sv == "FRONTEND" {
-			fe = append(fe, HAProxyFrontend{px, col(rec, "status"), num(rec, "scur"), num(rec, "smax"), num(rec, "stot"), num(rec, "bin"), num(rec, "bout")})
-		} else {
-			be = append(be, HAProxyBackend{px, sv, col(rec, "status"), col(rec, "check_status"), num(rec, "check_duration"), num(rec, "scur"), num(rec, "smax"), num(rec, "stot"), num(rec, "bin"), num(rec, "bout"), num(rec, "downtime")})
-		}
-	}
-	if idx == nil {
-		return nil, nil, errors.New("missing HAProxy CSV header")
-	}
-	return fe, be, nil
 }

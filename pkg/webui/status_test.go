@@ -3,6 +3,7 @@ package webui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -135,5 +136,58 @@ func TestAnnotateNodeProxyStatusAndHealthcheckKind(t *testing.T) {
 		if got := classifyContainerKind(name, name); got != "infra" {
 			t.Fatalf("classifyContainerKind(%q) = %q, want infra", name, got)
 		}
+	}
+}
+
+func TestHAProxySanitizeParseAndFallbackOrder(t *testing.T) {
+	c := sanitizeHAProxyHTML(`<a href="javascript:alert(1)" onclick='x()'>k</a><img/onload=alert(1)><SCRIPT>bad()`)
+	lc := strings.ToLower(c)
+	if strings.Contains(lc, "javascript:") || strings.Contains(lc, "onload") || strings.Contains(lc, "onclick") || strings.Contains(lc, "<script") || !strings.Contains(c, `href="#"`) {
+		t.Fatalf("sanitize: %q", c)
+	}
+	if _, _, err := parseHAProxyCSV("bad,hdr\n"); err == nil {
+		t.Fatal("want header err")
+	}
+	fe, be, err := parseHAProxyCSV("\n# pxname,svname,status,scur,smax,stot,bin,bout,downtime,check_status,check_duration\n" +
+		"rw,FRONTEND,OPEN,3,5,9,10,20,,,\nrw,BACKEND,UP,3,5,9,10,20,0,,\nrw,n1,UP,3,5,9,10,20,1,L7OK,7\n")
+	if err != nil || len(fe) != 1 || len(be) != 1 || fe[0].Status != "OPEN" || fe[0].SCur != 3 || be[0].CheckStatus != "L7OK" || be[0].CheckDurationMS != 7 {
+		t.Fatalf("csv: %+v %+v %v", fe, be, err)
+	}
+	orig := haHTTPGet
+	t.Cleanup(func() { haHTTPGet = orig })
+	mk := func(passOn string) (*Server, *[]string) {
+		var calls []string
+		return NewServer(Config{Env: "innodb", Runner: &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
+			j := strings.Join(a, " ")
+			calls = append(calls, j)
+			if passOn != "" && strings.Contains(j, passOn) {
+				return []byte("pxname,svname\nrw,n1\n"), nil, 0, nil
+			}
+			return nil, []byte("boom"), 1, errors.New("exit 1")
+		}}}), &calls
+	}
+	sSF := NewServer(Config{Env: "innodb", StatsFetcher: func(_ context.Context, _ string) (string, error) { return "sf", nil }})
+	if b, s, e := sSF.fetchHAProxy(context.Background(), haProxyFetchOpts{hostURL: "http://127.0.0.1:8407/", useStatsFetcher: true}); e != nil || s != "stats_fetcher" || b != "sf" {
+		t.Fatalf("sf: %q %q %v", b, s, e)
+	}
+	haHTTPGet = func(_ context.Context, _ string) (string, error) { return "http-ok", nil }
+	sHTTP, cHTTP := mk("")
+	if b, s, e := sHTTP.fetchHAProxy(context.Background(), haProxyFetchOpts{ctr: "hp", hostURL: "http://127.0.0.1:8407/", intPort: 8407, path: "/"}); e != nil || s != "http" || b != "http-ok" || len(*cHTTP) != 0 {
+		t.Fatalf("http: %q %q %v", b, s, e)
+	}
+	haHTTPGet = func(_ context.Context, _ string) (string, error) { return "", errors.New("http down") }
+	opts := haProxyFetchOpts{ctr: "hp", hostURL: "http://127.0.0.1:8407/;csv", intPort: 8407, path: "/;csv", csvMode: true, useUnix: true, useWget: true}
+	sUnix, _ := mk("UNIX-CONNECT:/tmp/haproxy.sock")
+	if _, s, e := sUnix.fetchHAProxy(context.Background(), opts); e != nil || s != "unix_socket" {
+		t.Fatalf("unix: %q %v", s, e)
+	}
+	sWget, calls := mk("wget")
+	if b, s, e := sWget.fetchHAProxy(context.Background(), opts); e != nil || s != "wget" || !strings.Contains(b, "pxname") || len(*calls) != 3 ||
+		!strings.Contains((*calls)[0], "TCP:127.0.0.1:8407") || !strings.Contains((*calls)[1], "UNIX-CONNECT:/tmp/haproxy.sock") || !strings.Contains((*calls)[2], "wget") {
+		t.Fatalf("wget: %q %q %v %v", b, s, e, *calls)
+	}
+	sFail, _ := mk("")
+	if _, _, e := sFail.fetchHAProxy(context.Background(), opts); e == nil || !strings.Contains(e.Error(), "boom") {
+		t.Fatalf("want boom: %v", e)
 	}
 }
