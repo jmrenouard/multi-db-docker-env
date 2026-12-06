@@ -251,34 +251,36 @@ func TestReport_EmptyData(t *testing.T) {
 
 func TestAggregateOffline_HTMLJSONAndSafety(t *testing.T) {
 	d, o := t.TempDir(), filepath.Join(t.TempDir(), "s.html")
+	w := func(n, s string) { _ = os.WriteFile(filepath.Join(d, n), []byte(s), 0644) }
 	_ = os.WriteFile(o, []byte("PASSED"), 0644)
 	_ = os.Symlink(o, filepath.Join(d, "esc.html"))
-	_ = os.WriteFile(filepath.Join(d, "c.html"), []byte(`<title><script>x</script></title>{status:'PASS'},{status:'PASS'},{status:'FAIL'}`), 0644)
-	_ = os.WriteFile(filepath.Join(d, "g.html"), []byte(`<title>Galera</title>`), 0644)
-	_ = os.WriteFile(filepath.Join(d, "g.json"), []byte(`{"passed":5,"failed":1}`), 0644)
-	_ = os.WriteFile(filepath.Join(d, "s.json"), []byte(`{"title":"Solo","summary":{"passed_steps":3,"failed_steps":1}}`), 0644)
-	_ = os.WriteFile(filepath.Join(d, "latest_aggregated_report.html"), []byte(`PASSED`), 0644)
-	_ = os.WriteFile(filepath.Join(d, "test_all_aggregated_20250101_000000.html"), []byte(`FAILED`), 0644)
+	w("c.html", `<title><script>x</script></title>{status:'PASS'},{status:'PASS'},{status:'FAIL'}`)
+	w("g.html", `<title>Galera</title>`)
+	w("g.json", `{"passed":5,"failed":1}`)
+	w("prior.json", `{"generated_at":"2026-01-01T00:00:00Z","suites":[{"title":"x"}]}`)
+	w("latest_aggregated_report.html", `PASSED`)
+	rH, rJ := NewReport("2"), NewReport("2")
+	rH.AddCluster(&dbclient.ClusterHealth{Name: "pg", Status: dbclient.StatusHealthy})
+	rH.AddStep(runner.StepResult{Name: "s1", Success: true})
+	rH.AddStep(runner.StepResult{Name: "s2", Success: false})
+	_ = rH.SaveHTML(filepath.Join(d, "tel.html"))
+	rJ.AddCluster(&dbclient.ClusterHealth{Name: "c1", Status: dbclient.StatusHealthy})
+	rJ.AddCluster(&dbclient.ClusterHealth{Name: "c2", Status: dbclient.StatusHealthy})
+	rJ.AddCluster(&dbclient.ClusterHealth{Name: "c3", Status: dbclient.StatusDegraded})
+	_ = rJ.SaveJSON(filepath.Join(d, "cl.json"))
 	j := filepath.Join(d, "out", "a.json")
 	res, err := AggregateOffline(d, "", j)
-	if err != nil || res.TotalPass != 10 || res.TotalFail != 3 || len(res.Suites) != 3 {
-		t.Fatalf("res: %+v err=%v", res, err)
-	}
+	if err != nil || res.TotalPass != 11 || res.TotalFail != 4 || len(res.Suites) != 4 { t.Fatalf("res:%+v %v", res, err) }
 	l, err := os.ReadFile(res.LatestHTML)
-	if err != nil || strings.Contains(string(l), "<script>x") || strings.Contains(string(l), "esc.html") {
-		t.Fatalf("html: %v", err)
+	if err != nil || strings.Contains(string(l), "<script>x") || strings.Contains(string(l), "esc.html") || strings.Contains(string(l), "prior.json") { t.Fatal(err) }
+	if ts, err := os.ReadFile(res.OutHTML); err != nil || string(ts) != string(l) { t.Fatal(err) }
+	if _, err := AggregateOffline(d, j, j); err == nil { t.Fatal("distinct") }
+	if sym := filepath.Join(d, "sym.json"); os.Symlink(o, sym) == nil {
+		if _, err := AggregateOffline(d, "", sym); err == nil { t.Fatal("symlink") }
 	}
-	if ts, err := os.ReadFile(res.OutHTML); err != nil || string(ts) != string(l) {
-		t.Fatalf("mismatch: %v", err)
-	}
-	if _, err := os.Stat(j); err != nil {
-		t.Fatalf("json: %v", err)
-	}
+	w("blk", "x")
+	if _, err := AggregateOffline(d, "", filepath.Join(d, "blk", "a.json")); err == nil { t.Fatal("save") }
 	c := filepath.Join(t.TempDir(), "c.html")
-	if _, err := AggregateOffline(filepath.Join(t.TempDir(), "none"), c, ""); err != nil {
-		t.Fatalf("override: %v", err)
-	}
-	if b, err := os.ReadFile(c); err != nil || !strings.Contains(string(b), "No individual reports found") {
-		t.Fatalf("placeholder: %v", err)
-	}
+	if _, err := AggregateOffline(filepath.Join(t.TempDir(), "none"), c, ""); err != nil { t.Fatal(err) }
+	if b, err := os.ReadFile(c); err != nil || !strings.Contains(string(b), "No individual reports found") { t.Fatal(err) }
 }
