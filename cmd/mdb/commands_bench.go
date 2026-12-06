@@ -22,11 +22,10 @@ type benchPlan struct {
 }
 
 var pgOptimizedBenchMap = map[string]string{
-	"postgres17": "pg17-standalone", "pg17-baseline": "pg17-standalone", "pg-streaming": "pg17-async-streaming",
-	"pg-logical": "pg17-logical", "pg-birep": "pg-birep", "postgres18": "pg18-standalone",
-	"pg18-streaming": "pg18-async-streaming", "pg18-logical": "pg18-logical", "pg18-birep": "pg18-birep",
-	"pgedge": "pgedge", "bucardo": "bucardo", "citus": "citus", "cockroach": "cockroach",
-	"yugabyte": "yugabyte", "yt-cluster": "yt-cluster",
+	"postgres17": "pg17-standalone", "pg-streaming": "pg17-async-streaming", "pg-logical": "pg17-logical",
+	"pg-birep": "pg-birep", "pg18-streaming": "pg18-async-streaming", "pg18-logical": "pg18-logical",
+	"pg18-birep": "pg18-birep", "pgedge": "pgedge", "bucardo": "bucardo", "citus": "citus",
+	"cockroach": "cockroach", "yugabyte": "yugabyte", "yt-cluster": "yt-cluster,yt-cluster-async",
 }
 
 func planBenchmark(env catalog.Environment) benchPlan {

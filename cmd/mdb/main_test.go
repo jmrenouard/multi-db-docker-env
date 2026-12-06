@@ -621,14 +621,15 @@ func TestBenchRouting(t *testing.T) {
 		{"mongo", "mongo-script", "", "MONGO_NODE1=mongo1"},
 		{"mongo8", "mongo-script", "", "MONGO_NODE1=mongo8_n1"},
 		{"postgres17", "pg-optimized-script", "pg17-standalone", ""},
-		{"pg17-baseline", "pg-optimized-script", "pg17-standalone", ""},
 		{"pg-birep", "pg-optimized-script", "pg-birep", ""},
-		{"postgres18", "pg-optimized-script", "pg18-standalone", ""},
 		{"pg18-streaming", "pg-optimized-script", "pg18-async-streaming", ""},
-		{"yt-cluster", "pg-optimized-script", "yt-cluster", ""},
+		{"yt-cluster", "pg-optimized-script", "yt-cluster,yt-cluster-async", ""},
+		{"postgres18", "pgbench", "", ""},
+		{"pg17-baseline", "pgbench", "", ""},
 		{"postgres15", "pgbench", "", ""},
 		{"postgres16", "pgbench", "", ""},
 		{"pgpool", "pgbench", "", ""},
+		{"patroni", "pgbench", "", ""},
 	} {
 		env, ok := cat.Lookup(tc.id)
 		if !ok {
@@ -659,7 +660,7 @@ func TestBenchRouting(t *testing.T) {
 			t.Fatalf("runBenchCmd %s: %v", id, err)
 		}
 	}
-	if len(benchCalls) != 2 || benchCalls[0] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies yt-cluster" || benchCalls[1] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies pg18-async-streaming" {
+	if len(benchCalls) != 2 || benchCalls[0] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies yt-cluster,yt-cluster-async" || benchCalls[1] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies pg18-async-streaming" {
 		t.Fatalf("unexpected benchCalls: %v", benchCalls)
 	}
 	if err := runBenchCmd(ctx, client, cat, []string{"mysql80"}); err == nil || !strings.Contains(err.Error(), "2026-04-30") {

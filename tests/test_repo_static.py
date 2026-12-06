@@ -441,7 +441,8 @@ grep -q "PositionalDir" "$tmp/out/custom.html"
         go_bench = (ROOT / "cmd" / "mdb" / "commands_bench.go").read_text(encoding="utf-8")
         m_go = re.search(r"(?ms)var pgOptimizedBenchMap = map\[string\]string\{\n(.*?)\n\}", go_bench)
         self.assertIsNotNone(m_go)
-        go_vals = set(re.findall(r':\s*"([^"]+)"', m_go.group(1)))
+        go_vals = [t for v in re.findall(r':\s*"([^"]+)"', m_go.group(1)) for t in v.split(",") if t]
+        self.assertGreater(len(go_vals), 0)
         self.assertEqual(sorted(v for v in go_vals if v not in spec_keys), [])
 
 
