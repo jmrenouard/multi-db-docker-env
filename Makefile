@@ -77,7 +77,7 @@ test-perf-mongo: ## Run performance benchmark suite on MongoDB ReplicaSet
 PG_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte pg18-streaming pg18-logical pg18-birep yt-cluster
 
 $(addprefix up-,$(PG_STACKS)): up-%:
-	docker compose -f docker-compose-$*.yml up -d $(if $(filter bucardo,$*),--build,)
+	@./mdb up $*
 $(addprefix down-,$(PG_STACKS)): down-%:
 	docker compose -f docker-compose-$*.yml down -v
 $(addprefix setup-,$(PG_STACKS)): setup-%:
@@ -176,9 +176,9 @@ inject: inject-employees ## Alias for inject-employees
 inject-employee: inject-employees ## Alias for inject-employees
 
 $(addprefix inject-,$(INJECT_DBS)): inject-%: ## Inject sample database into detected running environment
-	@if [ -n "$$(docker compose -f $(COMPOSE_GALERA) ps -q galera_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(COMPOSE_GALERA) ps --services --filter "status=running" | grep galera_01)" ]; then \
+	@if [ -n "$$(docker compose -f $(call Q,$(COMPOSE_GALERA)) ps -q galera_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(call Q,$(COMPOSE_GALERA)) ps --services --filter "status=running" | grep galera_01)" ]; then \
 		make inject-$(patsubst %s,%,$*)-galera; \
-	elif [ -n "$$(docker compose -f $(COMPOSE_REPLI) ps -q mariadb_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(COMPOSE_REPLI) ps --services --filter "status=running" | grep mariadb_01)" ]; then \
+	elif [ -n "$$(docker compose -f $(call Q,$(COMPOSE_REPLI)) ps -q mariadb_01 2>/dev/null)" ] && [ -n "$$(docker compose -f $(call Q,$(COMPOSE_REPLI)) ps --services --filter "status=running" | grep mariadb_01)" ]; then \
 		make inject-$(patsubst %s,%,$*)-repli; \
 	else \
 		DB_SERVICE=$$(docker compose ps --services --filter "status=running" | grep -v traefik | head -n 1); \
@@ -202,8 +202,8 @@ client: ## Start interactive database client on active DB
 
 # --- Data Injection ---
 inject-data: ## Inject sample database (Usage: make inject-data service=<svc> db=<employees|sakila>)
-	@[ -n "$(service)" ] && [ -n "$(db)" ] || { echo "❌ Error: 'service' and 'db' are required (make inject-data service=<svc> db=<employees|sakila>)." >&2; exit 1; }
-	@TEST_DB_DIR="$(TEST_DB_DIR)" ./mdb inject "$(db)" "$(service)"
+	@[ -n $(call Q,$(service)) ] && [ -n $(call Q,$(db)) ] || { echo "❌ Error: 'service' and 'db' are required (make inject-data service=<svc> db=<employees|sakila>)." >&2; exit 1; }
+	@TEST_DB_DIR="$(TEST_DB_DIR)" ./mdb inject $(call Q,$(db)) $(call Q,$(service))
 
 # --- Full Test Suite ---
 test-all: ## Run E2E verification across all standalone database profiles
@@ -228,7 +228,7 @@ test-all-report: ## Aggregate all individual HTML test reports into a consolidat
 	@bash ./scripts/aggregate_reports.sh
 
 test-failover: ## Run automated primary failover & resilience tests
-	@bash ./tests/test_failover.sh "${TARGET:-all}"
+	@bash ./tests/test_failover.sh $(call Q,$(or $(TARGET),all))
 
 test-backup-restore: ## Run backup and restore procedure verification tests
 	@bash ./tests/test_backup_restore.sh
@@ -292,11 +292,12 @@ COMPOSE_galera = $(COMPOSE_GALERA)
 COMPOSE_repli = $(COMPOSE_REPLI)
 
 ## Image Management
+Q = '$(subst ','\'',$(1))'
 build-image: ## Build the base mariadb_ssh image
 	docker build -t $(IMAGE_NAME) .
 
 $(addsuffix -images,$(IMAGE_OPS)): %-images: ## Manage E2E images via ./mdb images <build|pull|check> [TARGET]
-	@./mdb images $* $(if $(TARGET),"$(TARGET)",)
+	@./mdb images $* $(if $(TARGET),$(call Q,$(TARGET)),)
 
 install-client: ## Install MariaDB client on the host (Ubuntu/Debian)
 	sudo apt-get update && sudo apt-get install -y mariadb-client
@@ -306,30 +307,30 @@ up-galera: stop build-image gen-ssl down-repli ## Start Galera cluster
 	@./mdb up galera
 
 bootstrap-galera: stop build-image gen-ssl down-repli ## Bootstrap a NEW Galera cluster (Sequential)
-	MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d galera_01
+	MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(call Q,$(COMPOSE_GALERA)) up -d galera_01
 	@for n in "galera_01:3511" "galera_02:3512" "galera_03:3513"; do \
-		svc="$${n%:*}"; port="$${n#*:}"; [ "$$svc" != "galera_01" ] && docker compose -f $(COMPOSE_GALERA) up -d --no-recreate "$$svc"; \
+		svc="$${n%:*}"; port="$${n#*:}"; [ "$$svc" != "galera_01" ] && docker compose -f $(call Q,$(COMPOSE_GALERA)) up -d --no-recreate "$$svc"; \
 		until MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P "$$port" -u root -e "SHOW STATUS LIKE 'wsrep_local_state_comment'" 2>/dev/null | grep -q "Synced"; do sleep 2; done; \
 	done
-	docker compose -f $(COMPOSE_GALERA) up -d --no-recreate haproxy_galera
+	docker compose -f $(call Q,$(COMPOSE_GALERA)) up -d --no-recreate haproxy_galera
 
 up-repli: stop build-image gen-ssl down-galera ## Start Replication cluster
 	@./mdb up repli
 
 $(addprefix down-,$(MARIA_TOPOS)): down-%:
-	docker compose -f $(COMPOSE_$*) down
+	docker compose -f $(call Q,$(COMPOSE_$*)) down
 
 $(addprefix logs-,$(MARIA_TOPOS)): logs-%:
-	docker compose -f $(COMPOSE_$*) logs -f
+	docker compose -f $(call Q,$(COMPOSE_$*)) logs -f
 
 $(addprefix emergency-,$(MARIA_TOPOS)): emergency-%:
-	@if [ -z "$(NODE)" ]; then echo "❌ Error: NODE variable is required (e.g., make emergency-$* NODE=1)"; exit 1; fi
-	@if [ "$*" = "galera" ]; then \
-		SVC=$$(case "$(NODE)" in 2) echo galera_02;; 3) echo galera_03;; *) echo galera_01;; esac); \
-		docker compose -f $(COMPOSE_GALERA) down && MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(COMPOSE_GALERA) up -d $$SVC; \
+	@n=$(call Q,$(NODE)); [ -n "$$n" ] || { echo "❌ Error: NODE variable is required (e.g., make emergency-$* NODE=1)"; exit 1; }; \
+	if [ "$*" = "galera" ]; then \
+		SVC=$$(case "$$n" in 2) echo galera_02;; 3) echo galera_03;; *) echo galera_01;; esac); \
+		docker compose -f $(call Q,$(COMPOSE_GALERA)) down && MARIADB_GALERA_BOOTSTRAP=1 docker compose -f $(call Q,$(COMPOSE_GALERA)) up -d $$SVC; \
 	else \
-		SVC=$$(case "$(NODE)" in 2) echo mariadb_02;; 3) echo mariadb_03;; *) echo mariadb_01;; esac); \
-		docker compose -f $(COMPOSE_REPLI) down && docker compose -f $(COMPOSE_REPLI) up -d $$SVC; \
+		SVC=$$(case "$$n" in 2) echo mariadb_02;; 3) echo mariadb_03;; *) echo mariadb_01;; esac); \
+		docker compose -f $(call Q,$(COMPOSE_REPLI)) down && docker compose -f $(call Q,$(COMPOSE_REPLI)) up -d $$SVC; \
 	fi
 
 galera-up: up-galera ## Alias for up-galera
@@ -355,13 +356,13 @@ $(addprefix test-perf-,$(MARIA_TOPOS)): test-perf-%:
 
 ## Backup & Restore (Logical & Physical)
 $(addprefix backup-,$(MARIA_TOPOS)): backup-%:
-	@./mdb backup $* -- $(if $(DB),"$(DB)",)
+	@./mdb backup $* -- $(if $(DB),$(call Q,$(DB)),)
 $(addprefix restore-,$(MARIA_TOPOS)): restore-%:
-	@./mdb restore $* -- $(if $(FILE),"$(FILE)",)
+	@./mdb restore $* -- $(if $(FILE),$(call Q,$(FILE)),)
 $(addprefix backup-phys-,$(MARIA_TOPOS)): backup-phys-%:
 	@./mdb backup $* --physical
 $(addprefix restore-phys-,$(MARIA_TOPOS)): restore-phys-%:
-	@./mdb restore $* --physical -- $(if $(FILE),"$(FILE)",)
+	@./mdb restore $* --physical -- $(if $(FILE),$(call Q,$(FILE)),)
 
 ## Data Injection
 sync-test-db: ## Synchronize the test database submodule from remote master
@@ -372,11 +373,11 @@ sync-test-db: ## Synchronize the test database submodule from remote master
 $(addprefix inject-employee-,$(MARIA_TOPOS)): inject-employee-%: ## Inject employees.sql into MariaDB cluster
 	@echo ">> 💉 Injecting employees database into $*..."
 	@if [ "$*" = "galera" ] && [ "$${GITHUB_ACTIONS:-false}" = "true" ]; then \
-		docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_01 mariadb -u root -e "CREATE DATABASE IF NOT EXISTS employees; USE employees; CREATE TABLE IF NOT EXISTS departments (dept_no CHAR(4) PRIMARY KEY, dept_name VARCHAR(40) UNIQUE KEY); INSERT IGNORE INTO departments VALUES ('d001','Marketing'),('d002','Finance'),('d003','Human Resources'),('d004','Production');"; \
+		docker compose -f $(call Q,$(COMPOSE_GALERA)) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_01 mariadb -u root -e "CREATE DATABASE IF NOT EXISTS employees; USE employees; CREATE TABLE IF NOT EXISTS departments (dept_no CHAR(4) PRIMARY KEY, dept_name VARCHAR(40) UNIQUE KEY); INSERT IGNORE INTO departments VALUES ('d001','Marketing'),('d002','Finance'),('d003','Human Resources'),('d004','Production');"; \
 	elif [ "$*" = "galera" ]; then \
 		( [ -f $(TEST_DB_DIR)/employees/employees.sql ] || git submodule update --init --recursive $(TEST_DB_DIR) || git clone $(TEST_DB_REPO) $(TEST_DB_DIR) ) && \
-		docker compose -f $(COMPOSE_GALERA) cp $(TEST_DB_DIR)/employees galera_01:/var/backups/employees && \
-		docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" -w /var/backups/employees galera_01 sh -c "mariadb -u root < employees.sql"; \
+		docker compose -f $(call Q,$(COMPOSE_GALERA)) cp $(TEST_DB_DIR)/employees galera_01:/var/backups/employees && \
+		docker compose -f $(call Q,$(COMPOSE_GALERA)) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" -w /var/backups/employees galera_01 sh -c "mariadb -u root < employees.sql"; \
 	else \
 		cd $(TEST_DB_DIR)/employees && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root < employees.sql; \
 	fi
@@ -438,14 +439,14 @@ clean-data: clean-galera clean-repli clean-pg18 clean-ssl ## Remove ALL data, ba
 
 ## Logs & Troubleshooting
 define MARIA_LOG_EXEC
-	@if [ "$*" = "galera" ]; then \
-		SVC=$$(case "$(NODE)" in 2) echo galera_02;; 3) echo galera_03;; *) echo galera_01;; esac); \
-		HOST=$$(case "$(NODE)" in 2) echo galera02;; 3) echo galera03;; *) echo galera01;; esac); \
+	@n=$(call Q,$(NODE)); if [ "$*" = "galera" ]; then \
+		SVC=$$(case "$$n" in 2) echo galera_02;; 3) echo galera_03;; *) echo galera_01;; esac); \
+		HOST=$$(case "$$n" in 2) echo galera02;; 3) echo galera03;; *) echo galera01;; esac); \
 	else \
-		SVC=$$(case "$(NODE)" in 2) echo mariadb_02;; 3) echo mariadb_03;; *) echo mariadb_01;; esac); \
-		HOST=$$(case "$(NODE)" in 2) echo frm02;; 3) echo frm03;; *) echo frm01;; esac); \
+		SVC=$$(case "$$n" in 2) echo mariadb_02;; 3) echo mariadb_03;; *) echo mariadb_01;; esac); \
+		HOST=$$(case "$$n" in 2) echo frm02;; 3) echo frm03;; *) echo frm01;; esac); \
 	fi; \
-	docker compose -f $(COMPOSE_$*) exec $$SVC tail $(1) /var/lib/mysql/$$HOST$(2)
+	docker compose -f $(call Q,$(COMPOSE_$*)) exec $$SVC tail $(1) /var/lib/mysql/$$HOST$(2)
 endef
 $(addprefix logs-error-,$(MARIA_TOPOS)): logs-error-%:
 	$(call MARIA_LOG_EXEC,-n 100,.err)
@@ -457,7 +458,7 @@ $(addprefix follow-slow-,$(MARIA_TOPOS)): follow-slow-%:
 	$(call MARIA_LOG_EXEC,-f,-slow.log)
 
 $(addprefix check-,$(MARIA_TOPOS)): check-%: ## Check MariaDB cluster status and key variables (NODE=1|2|3)
-	@port=$$([ "$*" = "galera" ] && case "$(NODE)" in 2) echo 3512;; 3) echo 3513;; *) echo 3511;; esac || case "$(NODE)" in 2) echo 3412;; 3) echo 3413;; *) echo 3411;; esac); \
+	@n=$(call Q,$(NODE)); port=$$([ "$*" = "galera" ] && case "$$n" in 2) echo 3512;; 3) echo 3513;; *) echo 3511;; esac || case "$$n" in 2) echo 3412;; 3) echo 3413;; *) echo 3411;; esac); \
 	echo ">> 📊 $* Status (Node $${NODE:-1} @ port $$port)..."; \
 	if [ "$*" = "galera" ]; then \
 		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SELECT VARIABLE_NAME, VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME IN ('WSREP_CLUSTER_SIZE','WSREP_LOCAL_STATE_COMMENT','WSREP_CONNECTED','WSREP_READY'); SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'wsrep_slave_threads'; SHOW VARIABLES LIKE 'wsrep_provider_options';"; \
