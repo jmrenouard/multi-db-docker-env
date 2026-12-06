@@ -2,7 +2,6 @@ package webui
 
 import (
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,11 +24,9 @@ const (
 )
 
 var (
-	opsPortMapRe     = regexp.MustCompile(`(?:[0-9.]+|\[::\]):(\d+)->(\d+)/tcp`)
-	opsValidCtrRe    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
-	opsScriptTagRe   = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script\s*>`)
-	opsInlineEventRe = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')`)
-	opsHTTPGet       = defaultOpsHTTPGet
+	opsPortMapRe  = regexp.MustCompile(`(?:[0-9.]+|\[::\]):(\d+)->(\d+)/tcp`)
+	opsValidCtrRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	opsHTTPGet    = defaultOpsHTTPGet
 )
 
 // OpsProxyEndpoint describes a proxy connection endpoint for an environment.
@@ -419,16 +416,6 @@ func defaultOpsHTTPGet(ctx context.Context, rawURL string) (string, error) {
 	return string(b), err
 }
 
-func opsStripHTTPHeaders(raw string) string {
-	if i := strings.Index(raw, "\r\n\r\n"); i >= 0 {
-		return raw[i+4:]
-	}
-	if i := strings.Index(raw, "\n\n"); i >= 0 {
-		return raw[i+2:]
-	}
-	return raw
-}
-
 // opsAllProxyContainers returns the allowlist of known catalog proxy containers mapped to proxy type.
 func opsAllProxyContainers() map[string]string {
 	out := map[string]string{"traefik-db-proxy": "traefik"}
@@ -486,72 +473,28 @@ func (s *Server) opsFetchHAProxy(ctx context.Context, ctr string, hostPort, intP
 	if csvMode {
 		path += ";csv"
 	}
+	hostURL := ""
 	if !isTLS && hostPort > 0 {
-		if body, err := opsHTTPGet(ctx, fmt.Sprintf("http://127.0.0.1:%d%s", hostPort, path)); err == nil && body != "" {
-			if !csvMode || strings.Contains(body, "pxname") {
-				return body, "http", nil
-			}
-		}
+		hostURL = fmt.Sprintf("http://127.0.0.1:%d%s", hostPort, path)
 	}
-	if !isTLS && intPort > 0 {
-		req := fmt.Sprintf("GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n", path)
-		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte(req), "docker", "exec", "-i", ctr, "socat", "-", fmt.Sprintf("TCP:127.0.0.1:%d", intPort)); err == nil && code == 0 {
-			body := opsStripHTTPHeaders(string(out))
-			if body != "" && (!csvMode || strings.Contains(body, "pxname")) {
-				return body, "socat", nil
-			}
-		}
-	}
-	if csvMode {
-		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte("show stat\n"), "docker", "exec", "-i", ctr, "socat", "-", "UNIX-CONNECT:/tmp/haproxy.sock"); err == nil && code == 0 && strings.Contains(string(out), "pxname") {
-			return string(out), "unix_socket", nil
-		}
-	}
-	if !isTLS && intPort > 0 {
-		cmd := fmt.Sprintf("wget -qO- 'http://127.0.0.1:%d%s'\n", intPort, path)
-		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte(cmd), "docker", "exec", "-i", ctr, "sh"); err == nil && code == 0 && len(out) > 0 {
-			if !csvMode || strings.Contains(string(out), "pxname") {
-				return string(out), "wget", nil
-			}
-		}
-	}
-	return "", "", errors.New("HAProxy stats unreachable")
+	return s.fetchHAProxy(ctx, haProxyFetchOpts{
+		ctr: ctr, hostURL: hostURL, intPort: intPort, path: path,
+		isTLS: isTLS, csvMode: csvMode, useUnix: csvMode, useWget: true, httpGet: opsHTTPGet,
+	})
 }
 
 func opsParseHAProxyCSV(raw string) ([]OpsProxyStat, []OpsProxyStat) {
-	r := csv.NewReader(strings.NewReader(raw))
-	r.FieldsPerRecord = -1
-	rows, err := r.ReadAll()
-	if err != nil || len(rows) < 2 {
+	feRows, beRows, err := parseHAProxyCSV(raw)
+	if err != nil {
 		return []OpsProxyStat{}, []OpsProxyStat{}
 	}
-	idx := map[string]int{}
-	for i, h := range rows[0] {
-		idx[strings.TrimSpace(strings.TrimPrefix(h, "# "))] = i
+	fe := make([]OpsProxyStat, len(feRows))
+	for i, f := range feRows {
+		fe[i] = OpsProxyStat{PxName: f.Name, SvName: "FRONTEND", Status: f.Status, SCur: f.SCur, SMax: f.SMax, STot: f.STot, Bin: f.Bin, Bout: f.Bout}
 	}
-	getStr := func(row []string, k string) string {
-		if i, ok := idx[k]; ok && i < len(row) {
-			return strings.TrimSpace(row[i])
-		}
-		return ""
-	}
-	getInt := func(row []string, k string) int64 {
-		v, _ := strconv.ParseInt(getStr(row, k), 10, 64)
-		return v
-	}
-	fe, be := []OpsProxyStat{}, []OpsProxyStat{}
-	for _, row := range rows[1:] {
-		px, sv := getStr(row, "pxname"), getStr(row, "svname")
-		if px == "" || sv == "" || sv == "BACKEND" {
-			continue
-		}
-		st := OpsProxyStat{px, sv, getStr(row, "status"), getStr(row, "check_status"),
-			getInt(row, "scur"), getInt(row, "smax"), getInt(row, "stot"), getInt(row, "bin"), getInt(row, "bout"), getInt(row, "downtime")}
-		if sv == "FRONTEND" {
-			fe = append(fe, st)
-		} else {
-			be = append(be, st)
-		}
+	be := make([]OpsProxyStat, len(beRows))
+	for i, b := range beRows {
+		be[i] = OpsProxyStat{PxName: b.Proxy, SvName: b.Server, Status: b.Status, CheckStatus: b.CheckStatus, SCur: b.SCur, SMax: b.SMax, STot: b.STot, Bin: b.Bin, Bout: b.Bout, Downtime: b.DowntimeSec}
 	}
 	return fe, be
 }
@@ -708,8 +651,7 @@ func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
 			opsErr(w, http.StatusBadGateway, s.redact(err.Error()))
 			return
 		}
-		raw = opsScriptTagRe.ReplaceAllString(raw, "")
-		raw = opsInlineEventRe.ReplaceAllString(raw, "")
+		raw = sanitizeHAProxyHTML(raw)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, raw)

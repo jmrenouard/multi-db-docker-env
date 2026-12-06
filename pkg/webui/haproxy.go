@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"regexp"
@@ -16,7 +17,7 @@ import (
 var (
 	haScriptTagRe   = regexp.MustCompile(`(?is)<script\b[^>]*>(?:.*?</script\s*>|.*$)`)
 	haInlineEventRe = regexp.MustCompile(`(?is)([\s/]+)on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
-	haJSURLRe       = regexp.MustCompile(`(?is)((?:href|src|action|formaction)\s*=\s*)(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s>]+)`)
+	haURLAttrRe     = regexp.MustCompile(`(?is)((?:href|src|action|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 	haHTTPGet       = defaultHAHTTPGet
 )
 
@@ -25,6 +26,7 @@ type haProxyFetchOpts struct {
 	intPort                               int
 	isTLS, csvMode, useStatsFetcher       bool
 	useUnix, useWget                      bool
+	httpGet                               func(context.Context, string) (string, error)
 }
 
 func defaultHAHTTPGet(ctx context.Context, targetURL string) (string, error) {
@@ -54,10 +56,31 @@ func stripHTTPHeaders(raw string) string {
 	return raw
 }
 
-// sanitizeHAProxyHTML strips script tags, inline event handlers, and javascript: URLs.
+// sanitizeHAProxyHTML strips script tags, inline event handlers, and active URL schemes.
 func sanitizeHAProxyHTML(raw string) string {
-	s := haInlineEventRe.ReplaceAllString(haScriptTagRe.ReplaceAllString(raw, ""), " ")
-	return haJSURLRe.ReplaceAllString(s, `$1"#"`)
+	s := haScriptTagRe.ReplaceAllString(raw, "")
+	s = haInlineEventRe.ReplaceAllStringFunc(s, func(m string) string {
+		if strings.HasPrefix(m, "/") {
+			return " "
+		}
+		return ""
+	})
+	return haURLAttrRe.ReplaceAllStringFunc(s, func(m string) string {
+		sub := haURLAttrRe.FindStringSubmatch(m)
+		if len(sub) < 5 {
+			return m
+		}
+		norm := strings.Map(func(r rune) rune {
+			if r <= ' ' {
+				return -1
+			}
+			return r
+		}, strings.ToLower(html.UnescapeString(sub[2]+sub[3]+sub[4])))
+		if strings.HasPrefix(norm, "javascript:") || strings.HasPrefix(norm, "vbscript:") || strings.HasPrefix(norm, "data:text/html") {
+			return sub[1] + `"#"`
+		}
+		return m
+	})
 }
 
 // fetchHAProxy retrieves stats via StatsFetcher, HTTP, socat TCP, unix socket, or wget.
@@ -84,8 +107,12 @@ func (s *Server) fetchHAProxy(ctx context.Context, opts haProxyFetchOpts) (strin
 		}
 		return b, true
 	}
+	httpFn := opts.httpGet
+	if httpFn == nil {
+		httpFn = haHTTPGet
+	}
 	if !opts.isTLS && opts.hostURL != "" {
-		if b, err := haHTTPGet(ctx, opts.hostURL); err == nil && valid(b) {
+		if b, err := httpFn(ctx, opts.hostURL); err == nil && valid(b) {
 			return b, "http", nil
 		} else if lastErr = err; err == nil {
 			lastErr = errors.New("invalid HAProxy response")
