@@ -148,23 +148,30 @@ func (p *PKIEngine) SaveCombinedPEM(dir, name string, certPEM, keyPEM []byte, pe
 	return writeSecure(filepath.Join(dir, name), append(append([]byte{}, certPEM...), keyPEM...), perm)
 }
 
-func (p *PKIEngine) VerifyCertBytes(caPEM, certPEM []byte) error {
+func (p *PKIEngine) verifyCertBytes(caPEM, certPEM []byte) (*x509.Certificate, error) {
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(caPEM) {
-		return errors.New("invalid CA")
+		return nil, errors.New("invalid CA")
 	}
 	block, _ := pem.Decode(certPEM)
 	if block == nil {
-		return errors.New("failed decoding PEM")
+		return nil, errors.New("failed decoding PEM")
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = cert.Verify(x509.VerifyOptions{
+	if _, err := cert.Verify(x509.VerifyOptions{
 		Roots:     roots,
 		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return cert, nil
+}
+
+func (p *PKIEngine) VerifyCertBytes(caPEM, certPEM []byte) error {
+	_, err := p.verifyCertBytes(caPEM, certPEM)
 	return err
 }
 
@@ -175,7 +182,7 @@ type topoSpec struct {
 
 var (
 	allTopos    = []string{"mariadb", "innodb", "innodb97", "mongo", "mongo8", "patroni", "pgpool"}
-	mariadbSpec = topoSpec{"", "MariaDB", "ca-cert.pem", "server-cert.pem", "client-cert.pem", "", []string{"localhost", "mariadb", "galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03"}}
+	mariadbSpec = topoSpec{"", "MariaDB", "ca-cert.pem", "server-cert.pem", "client-cert.pem", "", []string{"localhost", "mariadb", "galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03", "haproxy_galera", "haproxy_repli"}}
 	topoMap     = map[string]topoSpec{
 		"mariadb": mariadbSpec, "galera": mariadbSpec, "repli": mariadbSpec,
 		"innodb":  {"innodb", "MySQL-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql1", "mysql2", "mysql3", "mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"}},
@@ -281,8 +288,20 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if err := p.VerifyCertBytes(ca, leaf); err != nil {
+		cert, err := p.verifyCertBytes(ca, leaf)
+		if err != nil {
 			return false, err
+		}
+		if c == spec.srvCert {
+			have := make(map[string]bool, len(cert.DNSNames))
+			for _, d := range cert.DNSNames {
+				have[d] = true
+			}
+			for _, req := range spec.dns {
+				if !have[req] {
+					return false, fmt.Errorf("%s missing required SAN %q", c, req)
+				}
+			}
 		}
 	}
 	return true, nil

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/pki"
 )
 
 func withTempDir(t *testing.T) {
@@ -113,6 +114,23 @@ func TestGaleraAndRepli_BuildAndReadiness(t *testing.T) {
 	}
 	if !filesExist("ssl/ca-cert.pem", "ssl/server-cert.pem", "ssl/client-cert.pem") {
 		t.Fatal("expected galera certs auto-generated")
+	}
+	// Overwrite with stale cert missing haproxy_galera and confirm EnsureCerts regenerates it.
+	eng := pki.NewPKIEngine("ssl")
+	ca, _ := eng.GenerateCA(pki.CertSpec{Name: "MariaDB"})
+	staleSrv, _ := eng.GenerateSignedCert(pki.CertSpec{Name: "MariaDB-Server", DNSNames: []string{"localhost"}}, ca)
+	cli, _ := eng.GenerateSignedCert(pki.CertSpec{Name: "MariaDB-Client", IsClient: true}, ca)
+	_ = eng.SaveKeyPair("ssl", "ca-cert.pem", "ca-key.pem", ca, 0600)
+	_ = eng.SaveKeyPair("ssl", "server-cert.pem", "server-key.pem", staleSrv, 0600)
+	_ = eng.SaveKeyPair("ssl", "client-cert.pem", "client-key.pem", cli, 0600)
+	if ok, _ := eng.VerifyTopologyCerts("galera"); ok {
+		t.Fatal("expected stale cert missing SANs to fail VerifyTopologyCerts")
+	}
+	if err := galera.EnsureCerts(ctx, client); err != nil {
+		t.Fatalf("EnsureCerts stale regen: %v", err)
+	}
+	if ok, err := eng.VerifyTopologyCerts("galera"); !ok || err != nil {
+		t.Fatalf("expected EnsureCerts to regenerate valid certs, got ok=%v err=%v", ok, err)
 	}
 	joinCalls := func() string {
 		var lines []string

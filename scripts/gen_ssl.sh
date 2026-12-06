@@ -20,7 +20,15 @@ check_certificates() {
     [ -f "$SSL_DIR/client-cert.pem" ] && \
     [ -f "$SSL_DIR/client-key.pem" ] && \
     openssl verify -CAfile "$SSL_DIR/ca-cert.pem" "$SSL_DIR/server-cert.pem" >/dev/null 2>&1 && \
-    openssl verify -CAfile "$SSL_DIR/ca-cert.pem" "$SSL_DIR/client-cert.pem" >/dev/null 2>&1
+    openssl verify -CAfile "$SSL_DIR/ca-cert.pem" "$SSL_DIR/client-cert.pem" >/dev/null 2>&1 || return 1
+    local san_ext
+    if ! san_ext="$(openssl x509 -noout -ext subjectAltName -in "$SSL_DIR/server-cert.pem" 2>/dev/null)"; then
+        return 1
+    fi
+    if ! printf '%s\n' "$san_ext" | grep -Eq '(^|[[:space:],])DNS:haproxy_galera([[:space:],]|$)' || \
+       ! printf '%s\n' "$san_ext" | grep -Eq '(^|[[:space:],])DNS:haproxy_repli([[:space:],]|$)'; then
+        return 1
+    fi
 }
 
 if [ "${1:-}" != "--force" ] && check_certificates; then
@@ -41,4 +49,4 @@ can_run_mdb() {
 if can_run_mdb; then
     exec "$ROOT_DIR/mdb" pki gen mariadb "$@"
 fi
-exec bash "$(dirname "$0")/gen_pki.sh" --dir "$SSL_DIR" --cn "MariaDB" --san "DNS:localhost,DNS:mariadb,DNS:galera_01,DNS:galera_02,DNS:galera_03,DNS:mariadb_01,DNS:mariadb_02,DNS:mariadb_03,IP:127.0.0.1" "$@"
+exec bash "$(dirname "$0")/gen_pki.sh" --dir "$SSL_DIR" --cn "MariaDB" --san "DNS:localhost,DNS:mariadb,DNS:galera_01,DNS:galera_02,DNS:galera_03,DNS:mariadb_01,DNS:mariadb_02,DNS:mariadb_03,DNS:haproxy_galera,DNS:haproxy_repli,IP:127.0.0.1" "$@"

@@ -1238,6 +1238,13 @@
 - **Applied Change / Fix**: Pod URI, `InsecureTLS`, `mysqlTLSFlags`, `engine_exec.go` CA, tests (`PR-H2`: SANs).
 - **Result & Non-Regression Test**: `go test`, `test_config.sh`, `unittest` pass.
 
+### RCA-167 -- Missing `haproxy_galera`/`haproxy_repli` SANs & Stale Cert Skip (`#907`)
+- **Date / Linked Action**: `2026-12-06` (`ACT-267` / `#907`)
+- **Observed Symptom**: Routed MariaDB clients via `haproxy_galera`/`haproxy_repli` failed `--ssl-verify-server-cert`, and existing certs on disk skipped regeneration without `--force`.
+- **Root Cause Analysis**: `mariadbSpec.dns` and `scripts/gen_ssl.sh` omitted HAProxy SANs, while `VerifyTopologyCerts`, `EnsureCerts`, and `check_certificates` only checked file presence/CA signature without verifying required SANs.
+- **Applied Change / Fix**: Added `haproxy_galera`/`haproxy_repli` SANs (`pkg/pki/cert.go`, `scripts/gen_ssl.sh`), added `spec.dns` SAN checks in `VerifyTopologyCerts` + `check_certificates`, switched `EnsureCerts` to `VerifyTopologyCerts`, and added regression tests in `cert_test.go`, `topology_test.go`, and `main_test.go`.
+- **Result & Non-Regression Test**: `go test -count=1 ./...`, `bash -n scripts/gen_ssl.sh`, `test_config.sh`, `test_security_ssl.sh`, and `unittest` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

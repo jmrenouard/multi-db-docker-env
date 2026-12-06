@@ -86,6 +86,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-267 -- Fix PR-H2: Add `haproxy_galera` & `haproxy_repli` SANs and Stale-Cert Regen (`#907`)
+- **Timestamp / Issue / Branch**: `2026-12-06T21:25Z` | `#907` | `fix/issue-907-mariadb-haproxy-sans`
+- **Request**: Add `haproxy_galera` and `haproxy_repli` SANs to MariaDB certs and auto-regenerate stale certs missing required SANs without `--force`.
+- **Changes**: Updated `mariadbSpec.dns` and `VerifyTopologyCerts` SAN verification (`pkg/pki/cert.go`), `EnsureCerts` (`pkg/topology/topology.go`), `check_certificates` + `--san` (`scripts/gen_ssl.sh`), and regression tests (`pkg/pki/cert_test.go`, `pkg/topology/topology_test.go`, `cmd/mdb/main_test.go`); logged `RCA-167`.
+- **Result**: `go test -count=1 ./...`, `wsl bash -n scripts/gen_ssl.sh`, `test_config.sh`, `test_security_ssl.sh`, and `unittest` pass (`< 15K` diff).
+
 ### ACT-266 -- Fix PR-H: `client_cmd.go` & `engine_exec.go` TLS (`#905`)
 - **Timestamp / Issue / Branch**: `2026-12-06T21:05Z` | `#905` | `fix/issue-905-client-cmd-tls-hardening`
 - **Request**: Fix `#847` & `#906` (`client_cmd.go`, `engine_exec.go`; SANs -> `PR-H2`).

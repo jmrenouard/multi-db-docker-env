@@ -278,14 +278,15 @@ func (b *BaseTopology) EnsureCerts(ctx context.Context, client *docker.Client) e
 		}
 		return nil
 	}
-	paths, pkiTarget := b.requiredCerts, b.name
-	if mapped := requiredCertPaths(b.requiredCerts[0]); len(mapped) > 0 {
-		paths, pkiTarget = mapped, b.requiredCerts[0]
+	pkiTarget := b.name
+	if len(requiredCertPaths(b.requiredCerts[0])) > 0 {
+		pkiTarget = b.requiredCerts[0]
 	}
-	if filesExist(paths...) {
+	engine := pki.NewPKIEngine("ssl")
+	if ok, err := engine.VerifyTopologyCerts(pkiTarget); ok && err == nil {
 		return nil
 	}
-	return pki.NewPKIEngine("ssl").GenerateTopologyCerts(pkiTarget)
+	return engine.GenerateTopologyCerts(pkiTarget)
 }
 
 func (b *BaseTopology) waitBeforeSetup(ctx context.Context, client *docker.Client) error {
