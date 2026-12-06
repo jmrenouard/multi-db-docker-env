@@ -1231,6 +1231,13 @@
 - **Applied Change / Fix**: Quoted `inject-employee-%` (`$(CG)`), `inject-%` (`"$$DB_SERVICE"`), and `check-%` (`$${n:-1}`); preserved custom `synchronous_standby_names` via `MODE_EXPLICIT` in `setup_streaming.sh`; added `BUCARDO_WAS_STOPPED` + `EXIT`/`INT`/`TERM` trap cleared after `bucardo status sync_mm` in `setup_bucardo.sh`; added stubbed-`docker` behavioral tests in `tests/test_repo_static.py`.
 - **Result & Non-Regression Test**: `wsl make -n`, `bash -n`, `test_config.sh`, `go test`, and `unittest` pass.
 
+### RCA-166 -- `client_cmd.go` TLS Verification & `mongosh` Pod URI (`#905`)
+- **Date / Linked Action**: `2026-12-06` (`ACT-266` / `#905`)
+- **Observed Symptom**: `mongosh` pod mode used bare positional `DefaultDB`; routed MySQL/MariaDB omitted TLS/CA; host CLI/DSN omitted `VERIFY_CA`/`--ssl-verify-server-cert`; MongoDB TLS without CA bypassed cert checks.
+- **Root Cause Analysis**: Missing URI formatting for pod DB, missing `mysqlTLSFlags`, and default `--tlsAllowInvalidCertificates` fallback.
+- **Applied Change / Fix**: Used `mongodb://127.0.0.1:<port>/<db>?tls=true&directConnection=true`, gated bypass via `InsecureTLS`, added `mysqlTLSFlags`, wired CA in `commands_ops.go`, expanded `client_cmd_test.go`.
+- **Result & Non-Regression Test**: `go test -count=1 ./...`, `test_config.sh`, `unittest` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

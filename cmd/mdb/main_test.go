@@ -396,7 +396,7 @@ func TestClientMyCnfAndDoctor(t *testing.T) {
 		{"postgres", "postgres17", "postgres-17", "psql -U postgres"},
 		{"postgres", "pgpool", "pgpool", "psql -h 127.0.0.1 -p 9999 -U postgres"},
 		{"postgres", "pgpool", "pg_node1", "psql -U postgres"},
-		{"mongodb", "mongo8", "mongo8_n1", "mongosh --tls --tlsAllowInvalidCertificates --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem"},
+		{"mongodb", "mongo8", "mongo8_n1", "mongosh --tls --tlsCAFile /etc/ssl/mongo/ca.pem --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem"},
 		{"mariadb", "galera", "galera_01", "command -v mariadb"},
 		{"mysql", "mysql97", "mysql-9.7", "command -v mariadb"},
 		{"cockroachdb", "cockroach", "crdb_node1", "/cockroach/cockroach sql"},
