@@ -3,6 +3,7 @@ package webui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -135,5 +136,55 @@ func TestAnnotateNodeProxyStatusAndHealthcheckKind(t *testing.T) {
 		if got := classifyContainerKind(name, name); got != "infra" {
 			t.Fatalf("classifyContainerKind(%q) = %q, want infra", name, got)
 		}
+	}
+}
+
+func TestHAProxySanitizeParseAndFallbackOrder(t *testing.T) {
+	dirty := `<div onload="alert(1)" onclick='x()' onmouseover=y()>ok</div><SCRIPT>bad()</script>`
+	if clean := sanitizeHAProxyHTML(dirty); clean != `<div>ok</div>` {
+		t.Fatalf("sanitize mismatch: %q", clean)
+	}
+	if _, _, err := parseHAProxyCSV("not_haproxy,col2\n"); err == nil {
+		t.Fatal("expected missing header error")
+	}
+	fe, be, err := parseHAProxyCSV("\n# pxname,svname,status,scur,smax,stot,bin,bout,downtime,check_status,check_duration\n" +
+		"rw,FRONTEND,OPEN,1,2,3,4,5,,,\nrw,BACKEND,UP,1,2,3,4,5,0,,\nrw,n1,UP,1,2,3,4,5,0,L7OK,2\n")
+	if err != nil || len(fe) != 1 || len(be) != 1 || fe[0].Name != "rw" || be[0].Server != "n1" {
+		t.Fatalf("parse mismatch: fe=%+v be=%+v err=%v", fe, be, err)
+	}
+
+	origHTTP := opsHTTPGet
+	t.Cleanup(func() { opsHTTPGet = origHTTP })
+	httpErr := errors.New("http down")
+	opsHTTPGet = func(_ context.Context, _ string) (string, error) { return "", httpErr }
+
+	// Step 1: StatsFetcher short-circuits when enabled.
+	s := NewServer(Config{Env: "innodb", StatsFetcher: func(_ context.Context, _ string) (string, error) { return "sf", nil }})
+	if body, src, err := s.fetchHAProxy(context.Background(), haProxyFetchOpts{hostURL: "http://127.0.0.1:8407/", useStatsFetcher: true}); err != nil || src != "stats_fetcher" || body != "sf" {
+		t.Fatalf("stats_fetcher: body=%q src=%q err=%v", body, src, err)
+	}
+	// Step 2: Direct HTTP wins when healthy.
+	opsHTTPGet = func(_ context.Context, _ string) (string, error) { return "http-ok", nil }
+	s2 := NewServer(Config{Env: "innodb", Runner: &mockRunner{fn: func(_ context.Context, _ []byte, _ string, _ ...string) ([]byte, []byte, int, error) {
+		t.Fatal("unexpected runner call when HTTP succeeds")
+		return nil, nil, 1, nil
+	}}})
+	if body, src, err := s2.fetchHAProxy(context.Background(), haProxyFetchOpts{ctr: "hp", hostURL: "http://127.0.0.1:8407/", intPort: 8407, path: "/"}); err != nil || src != "http" || body != "http-ok" {
+		t.Fatalf("http: body=%q src=%q err=%v", body, src, err)
+	}
+	// Step 3->5: HTTP fails -> socat fails -> unix_socket -> wget fallback.
+	opsHTTPGet = func(_ context.Context, _ string) (string, error) { return "", httpErr }
+	var calls []string
+	s3 := NewServer(Config{Env: "innodb", Runner: &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
+		j := strings.Join(a, " ")
+		calls = append(calls, j)
+		if strings.Contains(j, "sh") {
+			return []byte("pxname,svname\nrw,n1\n"), nil, 0, nil
+		}
+		return nil, []byte("fail"), 1, errors.New("exit 1")
+	}}})
+	body, src, err := s3.fetchHAProxy(context.Background(), haProxyFetchOpts{ctr: "hp", hostURL: "http://127.0.0.1:8407/;csv", intPort: 8407, path: "/;csv", csvMode: true, useUnix: true, useWget: true})
+	if err != nil || src != "wget" || !strings.Contains(body, "pxname") || len(calls) != 3 {
+		t.Fatalf("fallback: body=%q src=%q err=%v calls=%v", body, src, err, calls)
 	}
 }
