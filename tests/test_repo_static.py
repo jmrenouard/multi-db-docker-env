@@ -398,6 +398,29 @@ fi
         msg = proc.stdout.decode("utf-8", errors="replace") + proc.stderr.decode("utf-8", errors="replace")
         self.assertEqual(proc.returncode, 0, msg)
 
+    def test_aggregate_reports_delegates_from_outside_repo_root(self):
+        script = (ROOT / "scripts" / "aggregate_reports.sh").read_text(encoding="utf-8")
+        self.assertIn('report --aggregate --reports-dir "$REPORT_DIR"', script)
+        self.assertIn('REPORT_DIR="$(cd "$REPORT_DIR" && pwd)"', script)
+        bash = shutil.which("bash")
+        if not bash:
+            return
+        harness = rb'''
+set -euo pipefail
+repo="$(pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/rel_reports"
+printf "<title>OutsideCwd</title>status: 'PASS'" > "$tmp/rel_reports/sample.html"
+(cd "$tmp" && REPORT_DIR="rel_reports" bash "$repo/scripts/aggregate_reports.sh")
+latest="$tmp/rel_reports/latest_aggregated_report.html"
+[ -f "$latest" ]
+grep -q "OutsideCwd" "$latest"
+'''
+        proc = subprocess.run([bash, "-s"], input=harness, cwd=ROOT, capture_output=True, check=False)
+        msg = proc.stdout.decode("utf-8", errors="replace") + proc.stderr.decode("utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, msg)
+
 
 if __name__ == "__main__":
     unittest.main()

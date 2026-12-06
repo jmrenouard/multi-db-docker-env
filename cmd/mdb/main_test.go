@@ -786,4 +786,10 @@ func TestRunReportCmd_AggregateOffline(t *testing.T) {
 	if ok, err := runReportAggregateCmd([]string{"--aggregate", "--reports-dir", d, "--html", filepath.Join("out", "r.html")}, &out, &eb); !ok || err != nil { t.Fatal(err) }
 	if _, err := os.Stat(filepath.Join(base, "out", "r.html")); err != nil { t.Fatal(err) }
 	if ok, err := runReportAggregateCmd([]string{"galera"}, &out, &eb); ok || err != nil { t.Fatalf("%v %v", ok, err) }
+	for _, h := range []string{"-h", "--help"} {
+		eb.Reset()
+		if ok, err := runReportAggregateCmd([]string{h}, &out, &eb); !ok || err != nil || !strings.Contains(eb.String(), "-aggregate") {
+			t.Fatalf("help %s: ok=%v err=%v stderr=%s", h, ok, err, eb.String())
+		}
+	}
 }

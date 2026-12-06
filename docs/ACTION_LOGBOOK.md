@@ -86,6 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-269 -- Lot 3 PR-32b: Shell/Makefile Report Delegation & `-h` Polish (`#911`)
+- **Date / Issue / Branch**: `2026-12-06T22:06Z` | `#911` | `chore/issue-911-lot3-report-wrapper`
+- **Request**: Delegate `scripts/aggregate_reports.sh` and `Makefile` `test-all-report` to `./mdb report --aggregate`, resolve `REPORT_DIR` from caller cwd, and exit 0 on `mdb report -h/--help`.
+- **Changes / Result**: Updated `scripts/aggregate_reports.sh`, `Makefile`, `cmd/mdb/main.go`, `cmd/mdb/main_test.go`, `tests/test_repo_static.py`; `go test`, `bash -n`, `make -n`, `test_config.sh`, `unittest` pass (`< 14.8K`).
+
 ### ACT-268 -- Lot 3 PR-32a: Offline `--aggregate` (`#909`)
 - **Date / Issue / Branch**: `2026-12-06T21:50Z` | `#909` | `feat/issue-909-lot3-report-delegation`
 - **Request**: Offline `--aggregate`/`--reports-dir` in `./mdb report` (`PR-32b` next).
