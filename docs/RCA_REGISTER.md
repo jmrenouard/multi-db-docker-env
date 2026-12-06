@@ -1217,6 +1217,13 @@
 - **Applied Change / Fix**: Replaced `sed` with `sql_escape()`, `NO_BACKSLASH_ESCAPES` session clearing, and `awk` `ENVIRON` prefix injection; removed `|| true` in `show_slave_status`; checked strict `Master_Host` and `SET GLOBAL read_only = ON;` with explicit stderr errors; added canonical/private/stale-safe `mkdir` locking with explicit `EXIT`/`INT`/`TERM` traps; and expanded `tests/test_repo_static.py`.
 - **Result & Non-Regression Test**: `bash -n scripts/setup_repli.sh`, `test_config.sh`, `go test -count=1 ./...`, and `unittest` (`133` OK, `6` skipped) pass.
 
+### RCA-164 -- `Makefile` `up-bucardo` Bypass & Quoting (`#900`)
+- **Date / Linked Action**: `2026-12-06` (`ACT-264` / `#900`)
+- **Observed Symptom**: `PG_STACKS` `up-%` skipped `./mdb up $*`; `Makefile` vars unquoted/double-quoted.
+- **Root Cause Analysis**: Inline `docker compose up -d` skipped `BucardoTopology.Up`; unquoted vars allowed `$()`.
+- **Applied Change / Fix**: Routed `up-%` to `./mdb up $*`, `Q`/`CG`/`CR`/`CQ` (`inject-employee-%` -> `PR-G2`), `test_repo_static.py`.
+- **Result & Non-Regression Test**: `make -n`, `test_config.sh`, `go test`, `unittest` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

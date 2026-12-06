@@ -337,6 +337,17 @@ grep -q "mariadb-dump" "$tmp/force.log"
                 for node in nodes:
                     self.assertGreaterEqual(cfg.count(f"server {node} {node}:3306"), 2)
 
+    def test_makefile_pg_stacks_quoting(self):
+        mk = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(mk, r"(?ms)up-%:\n\t@?\./mdb up \$\*")
+        for s in ("Q = '$(subst ','\\'',$(1))'", "./mdb inject $(call Q,$(db)) $(call Q,$(service))", 'logs -f "$$DB_SERVICE"'):
+            self.assertIn(s, mk)
+        for k, v in (("CG", "COMPOSE_GALERA"), ("CR", "COMPOSE_REPLI"), ("CQ", "COMPOSE_$*")):
+            self.assertIn(f"{k} = $(call Q,$({v}))", mk)
+        s = re.sub(r"\$\(if \$\(\w+\),|\$\(call Q,\$\((?:or \$\()?[\w$*]+(?:\),all)?\)\)", "", mk)
+        for v in ("COMPOSE_$*", "TARGET", "DB", "FILE", "NODE", "service", "db"):
+            self.assertNotIn(f"$({v})", s, v)
+
 
 if __name__ == "__main__":
     unittest.main()
