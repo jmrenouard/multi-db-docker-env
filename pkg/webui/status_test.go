@@ -191,3 +191,25 @@ func TestHAProxySanitizeParseAndFallbackOrder(t *testing.T) {
 		t.Fatalf("want boom: %v", e)
 	}
 }
+
+func TestStatusMultiEnvQueryParamAndValidation(t *testing.T) {
+	r := &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
+		if strings.Contains(strings.Join(a, " "), "ps -a") {
+			return []byte("postgres-18\tpostgres:18\trunning\tUp 2m\t0.0.0.0:5432->5432/tcp\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n"), nil, 0, nil
+		}
+		return []byte("18.1\tf\t2\tappdb\n"), nil, 0, nil
+	}}
+	h := NewServer(Config{Env: "innodb", Runner: r}).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status?env=postgres18", nil))
+	var sr StatusResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &sr)
+	if rec.Code != 200 || sr.Env != "postgres18" || sr.Engine != "postgres" || len(sr.Nodes) != 1 || !sr.Nodes[0].Reachable || len(sr.Targets) != 1 {
+		t.Fatalf("postgres18 status: code=%d %+v", rec.Code, sr)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status?env=unknown", nil))
+	if rec.Code != 400 {
+		t.Fatalf("unknown env: want 400, got %d", rec.Code)
+	}
+}
