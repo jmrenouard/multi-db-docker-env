@@ -23,7 +23,8 @@ import (
 const opsJobTimeout = 10 * time.Minute
 
 var (
-	opsBackupDir   = "backups"
+	errOpsRestoreBusy = errors.New("restore already running")
+	opsBackupDir      = "backups"
 	opsStreamExec  = defaultOpsStreamExec
 	opsRemove      = os.Remove
 	opsValidFileRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.(sql|archive|gz)$`)
@@ -96,12 +97,24 @@ func opsJobToDTO(e jobEntry) OpsJob {
 	return OpsJob{ID: e.ID, Kind: e.Kind, Env: e.Env, Engine: e.Engine, Database: e.Database, Filename: e.Filename, Container: e.Container, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, SizeBytes: e.SizeBytes, Logs: e.Logs, Error: e.Error}
 }
 
-func (st *opsJobStore) create(kind, env, engine, db, file, ctr string) *OpsJob {
-	e, _ := st.store.create("ops", nil, func(cur *jobEntry) {
+func (st *opsJobStore) create(kind, env, engine, db, file, ctr string) (*OpsJob, error) {
+	var conflict func(*jobEntry) error
+	if kind == "restore" {
+		conflict = func(cur *jobEntry) error {
+			if cur.Kind == "restore" && cur.Env == env && cur.Status == "running" {
+				return fmt.Errorf("%w for %s", errOpsRestoreBusy, env)
+			}
+			return nil
+		}
+	}
+	e, err := st.store.create("ops", conflict, func(cur *jobEntry) {
 		cur.Kind, cur.Env, cur.Engine, cur.Database, cur.Filename, cur.Container = kind, env, engine, db, file, ctr
 	})
+	if err != nil {
+		return nil, err
+	}
 	dto := opsJobToDTO(e)
-	return &dto
+	return &dto, nil
 }
 
 func (st *opsJobStore) log(id, line string) {
@@ -414,7 +427,11 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 		ext = "archive"
 	}
 	filename := opsUniqueBackupName(env.ID, ext)
-	job := s.opsJobs().create("backup", env.ID, env.Engine, db, filename, ctr)
+	job, err := s.opsJobs().create("backup", env.ID, env.Engine, db, filename, ctr)
+	if err != nil {
+		opsErr(w, http.StatusConflict, err.Error())
+		return
+	}
 	go s.runOpsBackupJob(job.ID, env, ctr, db, filename)
 	writeJSON(w, http.StatusAccepted, job)
 }
@@ -611,7 +628,15 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 		opsErr(w, http.StatusConflict, err.Error())
 		return
 	}
-	job := s.opsJobs().create("restore", env.ID, env.Engine, db, req.Filename, ctr)
+	job, err := s.opsJobs().create("restore", env.ID, env.Engine, db, req.Filename, ctr)
+	if err != nil {
+		if errors.Is(err, errOpsRestoreBusy) {
+			opsErr(w, http.StatusConflict, err.Error())
+			return
+		}
+		opsErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	go s.runOpsRestoreJob(job.ID, env, ctr, db, req.Filename, fullPath)
 	writeJSON(w, http.StatusAccepted, job)
 }
