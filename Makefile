@@ -111,15 +111,15 @@ $(addsuffix -status,$(PG_STACKS)): %-status:
 	esac
 
 bench-pg-multimaster: ## Run sequential empirical benchmarks across 8 PostgreSQL topologies
-	@bash ./scripts/bench_pg_multimaster.sh
+	@bash ./scripts/bench_pg_optimized_runner.sh --topologies pg17-standalone,pg17-sync-streaming,pg-birep,pgedge,bucardo,citus,yugabyte,cockroach
 test-pg-extended: ## Run sequential extended empirical test matrix (T11-T18) across 10 PG topologies
 	@bash ./scripts/test_pg_extended_matrix.sh
 bench-pg-v2: ## Run sequential V2 empirical benchmark suite (Suites A-H, WAN & concurrency sweeps)
-	@bash ./scripts/bench_pg_v2_runner.sh
+	@bash ./scripts/bench_pg_optimized_runner.sh --topologies pg17-standalone,pg17-async-streaming,pg17-sync-streaming,pg17-logical,pg-birep,pgedge,bucardo,citus,yugabyte,cockroach
 bench-pg18: ## Run sequential empirical benchmarks across all 5 PG 18.6 topologies
-	@bash ./scripts/bench_pg18_runner.sh
+	@bash ./scripts/bench_pg_optimized_runner.sh --topologies pg18-standalone,pg18-async-streaming,pg18-sync-streaming,pg18-logical,pg18-birep
 bench-yt-cluster: ## Run sequential empirical benchmarks on YT Cluster 1.21.3 (sync-2PC & async)
-	@bash ./scripts/bench_yt_runner.sh
+	@bash ./scripts/bench_pg_optimized_runner.sh --topologies yt-cluster,yt-cluster-async
 bench-pg-optimized: ## Run sequential production-tuned benchmarks across 18 PG topologies
 	@bash ./scripts/bench_pg_optimized_runner.sh
 clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-down ## Stop and remove all PG 18 / YT Cluster stacks and volumes

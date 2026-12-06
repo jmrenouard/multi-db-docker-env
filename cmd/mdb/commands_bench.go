@@ -21,15 +21,12 @@ type benchPlan struct {
 	Env                            []string
 }
 
-var (
-	pgV2BenchMap = map[string]string{
-		"postgres17": "pg17-standalone", "pg-streaming": "pg17-async-streaming", "pg-logical": "pg17-logical",
-		"pg-birep": "pg-birep", "pgedge": "pgedge", "bucardo": "bucardo", "citus": "citus", "cockroach": "cockroach", "yugabyte": "yugabyte",
-	}
-	pg18BenchMap = map[string]string{
-		"pg18-streaming": "pg18-async-streaming", "pg18-logical": "pg18-logical", "pg18-birep": "pg18-birep",
-	}
-)
+var pgOptimizedBenchMap = map[string]string{
+	"postgres17": "pg17-standalone", "pg-streaming": "pg17-async-streaming", "pg-logical": "pg17-logical",
+	"pg-birep": "pg-birep", "pg18-streaming": "pg18-async-streaming", "pg18-logical": "pg18-logical",
+	"pg18-birep": "pg18-birep", "pgedge": "pgedge", "bucardo": "bucardo", "citus": "citus",
+	"cockroach": "cockroach", "yugabyte": "yugabyte", "yt-cluster": "yt-cluster,yt-cluster-async",
+}
 
 func planBenchmark(env catalog.Environment) benchPlan {
 	switch {
@@ -41,12 +38,9 @@ func planBenchmark(env catalog.Environment) benchPlan {
 			node = "mongo1"
 		}
 		return benchPlan{Strategy: "mongo-script", Script: "./tests/test_perf_mongo.sh", Env: []string{"MONGO_NODE1=" + node}, Message: fmt.Sprintf("Routing MongoDB benchmark for %s via ./tests/test_perf_mongo.sh", env.ID)}
-	case env.ID == "yt-cluster":
-		return benchPlan{Strategy: "yt-script", Script: "./scripts/bench_yt_runner.sh", Message: "Routing YT Cluster benchmark via ./scripts/bench_yt_runner.sh"}
-	case pg18BenchMap[env.ID] != "":
-		return benchPlan{Strategy: "pg18-script", Script: "./scripts/bench_pg18_runner.sh", Arg: pg18BenchMap[env.ID], Message: fmt.Sprintf("Routing PG 18 benchmark for %s (%s)", env.ID, pg18BenchMap[env.ID])}
-	case pgV2BenchMap[env.ID] != "":
-		return benchPlan{Strategy: "pg-v2-script", Script: "./scripts/bench_pg_v2_runner.sh", Arg: pgV2BenchMap[env.ID], Message: fmt.Sprintf("Routing PostgreSQL V2 benchmark for %s (%s)", env.ID, pgV2BenchMap[env.ID])}
+	case pgOptimizedBenchMap[env.ID] != "":
+		arg := pgOptimizedBenchMap[env.ID]
+		return benchPlan{Strategy: "pg-optimized-script", Script: "./scripts/bench_pg_optimized_runner.sh", Arg: arg, Message: fmt.Sprintf("Routing PG benchmark for %s (%s) via ./scripts/bench_pg_optimized_runner.sh", env.ID, arg)}
 	default:
 		return benchPlan{Strategy: "pgbench", Message: fmt.Sprintf("Running container pgbench against %s (%s)", env.ID, env.Container)}
 	}
@@ -141,12 +135,8 @@ func runBenchCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalo
 			return err
 		}
 		return streamCommand(ctx, plan.Env, nil, os.Stdout, os.Stderr, "bash", plan.Script, "light", "run")
-	case "pg18-script", "pg-v2-script", "yt-script":
-		sArgs := []string{plan.Script}
-		if plan.Arg != "" {
-			sArgs = append(sArgs, plan.Arg)
-		}
-		return streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "bash", sArgs...)
+	case "pg-optimized-script":
+		return streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "bash", plan.Script, "--topologies", plan.Arg)
 	default:
 		ctr, _, _ := resolveEnvContainer(ctx, client, cat, env.ID)
 		pass := loadPasswordWarn(os.Stderr)

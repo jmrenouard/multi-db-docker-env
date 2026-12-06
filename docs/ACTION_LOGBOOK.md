@@ -86,6 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-270 -- Lot 3 PR-33: Unify PG/YT Benchmark Routing (`#913`)
+- **Date / Issue / Branch**: `2026-12-06T22:31Z` | `#913` | `refactor/issue-913-lot3-bench-routing`
+- **Request**: Route `mdb bench` and `Makefile` `bench-pg*`/`bench-yt-cluster` to `scripts/bench_pg_optimized_runner.sh --topologies ...`, keeping `postgres15`/`postgres16`/`postgres18`/`pg17-baseline`/`pgpool`/`patroni` on `pgbench` and `yt-cluster` on `yt-cluster,yt-cluster-async`.
+- **Changes / Result**: Consolidated `pgOptimizedBenchMap` in `cmd/mdb/commands_bench.go`, updated `Makefile`, `TestBenchRouting` (`cmd/mdb/main_test.go`), `test_bench_makefile_and_mdb_topologies_match_optimized_spec` (`tests/test_repo_static.py`); `go test`, `test_config.sh`, `unittest` pass (`< 14.8K`).
+
 ### ACT-269 -- Lot 3 PR-32b: Shell/Makefile Report Delegation & `-h` Polish (`#911`)
 - **Date / Issue / Branch**: `2026-12-06T22:16Z` | `#911` | `chore/issue-911-lot3-report-wrapper`
 - **Request**: Delegate `scripts/aggregate_reports.sh` and `Makefile` `test-all-report` to `./mdb report --aggregate`, resolve relative paths from caller cwd, skip `bin/mdb.exe` under WSL, and exit 0 on `-h/--help`.

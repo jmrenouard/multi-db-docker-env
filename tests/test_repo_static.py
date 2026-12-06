@@ -426,6 +426,25 @@ grep -q "PositionalDir" "$tmp/out/custom.html"
         msg = proc.stdout.decode("utf-8", errors="replace") + proc.stderr.decode("utf-8", errors="replace")
         self.assertEqual(proc.returncode, 0, msg)
 
+    def test_bench_makefile_and_mdb_topologies_match_optimized_spec(self):
+        opt = (ROOT / "scripts" / "bench_pg_optimized_runner.sh").read_text(encoding="utf-8")
+        spec_m = re.search(r"(?ms)^SPEC = \{\n(.*?)\n\}", opt)
+        self.assertIsNotNone(spec_m)
+        spec_keys = set(re.findall(r'^    "([^"]+)":', spec_m.group(1), re.M))
+        mk = (ROOT / "Makefile").read_text(encoding="utf-8")
+        for target in ("bench-pg-multimaster", "bench-pg-v2", "bench-pg18", "bench-yt-cluster"):
+            m = re.search(rf"(?m)^{target}:.*\n\t@bash \./scripts/bench_pg_optimized_runner\.sh --topologies ([A-Za-z0-9_,-]+)$", mk)
+            self.assertIsNotNone(m, f"{target} must route to bench_pg_optimized_runner.sh --topologies")
+            topos = [t for t in m.group(1).split(",") if t]
+            self.assertGreater(len(topos), 0)
+            self.assertEqual([t for t in topos if t not in spec_keys], [], target)
+        go_bench = (ROOT / "cmd" / "mdb" / "commands_bench.go").read_text(encoding="utf-8")
+        m_go = re.search(r"(?ms)var pgOptimizedBenchMap = map\[string\]string\{\n(.*?)\n\}", go_bench)
+        self.assertIsNotNone(m_go)
+        go_vals = [t for v in re.findall(r':\s*"([^"]+)"', m_go.group(1)) for t in v.split(",") if t]
+        self.assertGreater(len(go_vals), 0)
+        self.assertEqual(sorted(v for v in go_vals if v not in spec_keys), [])
+
 
 if __name__ == "__main__":
     unittest.main()
