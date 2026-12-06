@@ -154,6 +154,35 @@ func TestPKIEngine_SANDNSNames(t *testing.T) {
 	}
 }
 
+func TestPKIEngine_VerifyRejectsMissingSAN(t *testing.T) {
+	d := t.TempDir()
+	e := NewPKIEngine(d)
+	ca, err := e.GenerateCA(CertSpec{Name: "MariaDB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.SaveKeyPair(d, "ca-cert.pem", "ca-key.pem", ca, 0600); err != nil {
+		t.Fatal(err)
+	}
+	staleSrv, err := e.GenerateSignedCert(CertSpec{Name: "MariaDB-Server", DNSNames: []string{"localhost", "mariadb"}}, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.SaveKeyPair(d, "server-cert.pem", "server-key.pem", staleSrv, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cli, err := e.GenerateSignedCert(CertSpec{Name: "MariaDB-Client", IsClient: true}, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.SaveKeyPair(d, "client-cert.pem", "client-key.pem", cli, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("mariadb"); ok || err == nil || !strings.Contains(err.Error(), "missing required SAN") {
+		t.Fatalf("expected missing required SAN error, got ok=%v err=%v", ok, err)
+	}
+}
+
 func TestPKIEngine_ChownValidation(t *testing.T) {
 	e := NewPKIEngine(t.TempDir())
 	_, _ = e.GenerateTopologyCerts("pgpool"), e.GenerateTopologyCerts("mariadb")

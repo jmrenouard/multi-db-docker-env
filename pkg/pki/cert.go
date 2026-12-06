@@ -148,23 +148,30 @@ func (p *PKIEngine) SaveCombinedPEM(dir, name string, certPEM, keyPEM []byte, pe
 	return writeSecure(filepath.Join(dir, name), append(append([]byte{}, certPEM...), keyPEM...), perm)
 }
 
-func (p *PKIEngine) VerifyCertBytes(caPEM, certPEM []byte) error {
+func (p *PKIEngine) verifyCertBytes(caPEM, certPEM []byte) (*x509.Certificate, error) {
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(caPEM) {
-		return errors.New("invalid CA")
+		return nil, errors.New("invalid CA")
 	}
 	block, _ := pem.Decode(certPEM)
 	if block == nil {
-		return errors.New("failed decoding PEM")
+		return nil, errors.New("failed decoding PEM")
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = cert.Verify(x509.VerifyOptions{
+	if _, err := cert.Verify(x509.VerifyOptions{
 		Roots:     roots,
 		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return cert, nil
+}
+
+func (p *PKIEngine) VerifyCertBytes(caPEM, certPEM []byte) error {
+	_, err := p.verifyCertBytes(caPEM, certPEM)
 	return err
 }
 
@@ -281,8 +288,20 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if err := p.VerifyCertBytes(ca, leaf); err != nil {
+		cert, err := p.verifyCertBytes(ca, leaf)
+		if err != nil {
 			return false, err
+		}
+		if c == spec.srvCert {
+			have := make(map[string]bool, len(cert.DNSNames))
+			for _, d := range cert.DNSNames {
+				have[d] = true
+			}
+			for _, req := range spec.dns {
+				if !have[req] {
+					return false, fmt.Errorf("%s missing required SAN %q", c, req)
+				}
+			}
 		}
 	}
 	return true, nil

@@ -18,6 +18,7 @@ import (
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/config"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/pki"
 )
 
 func TestDefaultAndResolveContainer(t *testing.T) {
@@ -183,6 +184,37 @@ func TestMain_InProcessSubcommands(t *testing.T) {
 	var pkiBuf bytes.Buffer
 	if err := runPKICmd([]string{"gen", "galera", "--dir", sslDir}, &pkiBuf); err != nil || !strings.Contains(pkiBuf.String(), "already valid") {
 		t.Fatalf("expected valid-cert skip for pki gen without --force, got %q, %v", pkiBuf.String(), err)
+	}
+	// Stale cert missing required SANs must trigger regeneration without --force.
+	staleEng := pki.NewPKIEngine(sslDir)
+	ca, err := staleEng.GenerateCA(pki.CertSpec{Name: "MariaDB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleSrv, err := staleEng.GenerateSignedCert(pki.CertSpec{Name: "MariaDB-Server", DNSNames: []string{"localhost", "mariadb"}}, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleCli, err := staleEng.GenerateSignedCert(pki.CertSpec{Name: "MariaDB-Client", IsClient: true}, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := staleEng.SaveKeyPair(sslDir, "ca-cert.pem", "ca-key.pem", ca, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := staleEng.SaveKeyPair(sslDir, "server-cert.pem", "server-key.pem", staleSrv, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := staleEng.SaveKeyPair(sslDir, "client-cert.pem", "client-key.pem", staleCli, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pkiBuf.Reset()
+	if err := runPKICmd([]string{"gen", "galera", "--dir", sslDir}, &pkiBuf); err != nil || !strings.Contains(pkiBuf.String(), "Certificates for galera generated") {
+		t.Fatalf("expected stale cert regeneration without --force, got %q, %v", pkiBuf.String(), err)
+	}
+	pkiBuf.Reset()
+	if err := runPKICmd([]string{"verify", "galera", "--dir", sslDir}, &pkiBuf); err != nil {
+		t.Fatalf("expected verify to succeed after regeneration, got %v", err)
 	}
 	pkiBuf.Reset()
 	owner := "999:999"
