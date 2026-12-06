@@ -4,14 +4,6 @@
 
 set -euo pipefail
 
-REPORT_DIR="${REPORT_DIR:-./reports}"
-if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
-    REPORT_DIR="$1"
-    shift
-fi
-mkdir -p "$REPORT_DIR"
-REPORT_DIR="$(cd "$REPORT_DIR" && pwd)"
-
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 can_run_mdb() {
     [ -x "$ROOT_DIR/mdb" ] || return 1
@@ -21,10 +13,87 @@ can_run_mdb() {
     [ -x "$ROOT_DIR/bin/mdb" ] && [ -z "$(find "$ROOT_DIR/cmd" "$ROOT_DIR/pkg" -name '*.go' -newer "$ROOT_DIR/bin/mdb" 2>/dev/null | head -n 1)" ] && [ ! "$ROOT_DIR/go.mod" -nt "$ROOT_DIR/bin/mdb" ]
 }
 
-if [ -x "$ROOT_DIR/bin/mdb.exe" ] && [ -z "$(find "$ROOT_DIR/cmd" "$ROOT_DIR/pkg" -name '*.go' -newer "$ROOT_DIR/bin/mdb.exe" 2>/dev/null | head -n 1)" ] && [ ! "$ROOT_DIR/go.mod" -nt "$ROOT_DIR/bin/mdb.exe" ]; then
-    exec "$ROOT_DIR/bin/mdb.exe" report --aggregate --reports-dir "$REPORT_DIR" "$@"
-elif can_run_mdb; then
-    exec "$ROOT_DIR/mdb" report --aggregate --reports-dir "$REPORT_DIR" "$@"
+for arg in "$@"; do
+    if [ "$arg" = "-h" ] || [ "$arg" = "--help" ]; then
+        if can_run_mdb; then
+            exec "$ROOT_DIR/mdb" report "$@"
+        fi
+        echo "Usage: $0 [reports-dir] [--reports-dir <dir>] [--html <path>] [--json <path>]"
+        exit 0
+    fi
+done
+
+abs_path() {
+    local p="$1"
+    if [ -d "$p" ]; then
+        (cd "$p" && pwd)
+        return
+    fi
+    case "$p" in
+        /*) printf '%s\n' "$p" ;;
+        *)
+            local d b prefix=""
+            d="$(dirname "$p")"
+            b="$(basename "$p")"
+            while [ ! -d "$d" ] && [ "$d" != "." ] && [ "$d" != "/" ]; do
+                prefix="$(basename "$d")/${prefix}"
+                d="$(dirname "$d")"
+            done
+            printf '%s/%s%s\n' "$(cd "$d" && pwd)" "$prefix" "$b"
+            ;;
+    esac
+}
+
+REPORT_DIR="${REPORT_DIR:-./reports}"
+if [ "$#" -gt 0 ] && [[ "$1" != -* ]]; then
+    REPORT_DIR="$1"
+    shift
+fi
+
+ARGS=()
+HAS_REPORTS_DIR=0
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --reports-dir)
+            [ "$#" -ge 2 ] || { echo "Error: --reports-dir requires a value" >&2; exit 1; }
+            REPORT_DIR="$2"
+            ARGS+=("--reports-dir" "$(abs_path "$2")")
+            HAS_REPORTS_DIR=1
+            shift 2
+            ;;
+        --reports-dir=*)
+            val="${1#--reports-dir=}"
+            REPORT_DIR="$val"
+            ARGS+=("--reports-dir=$(abs_path "$val")")
+            HAS_REPORTS_DIR=1
+            shift
+            ;;
+        --html|--json)
+            [ "$#" -ge 2 ] || { echo "Error: $1 requires a value" >&2; exit 1; }
+            ARGS+=("$1" "$(abs_path "$2")")
+            shift 2
+            ;;
+        --html=*|--json=*)
+            flag="${1%%=*}"
+            val="${1#*=}"
+            ARGS+=("${flag}=$(abs_path "$val")")
+            shift
+            ;;
+        *)
+            ARGS+=("$1")
+            shift
+            ;;
+    esac
+done
+
+mkdir -p "$REPORT_DIR"
+REPORT_DIR="$(cd "$REPORT_DIR" && pwd)"
+if [ "$HAS_REPORTS_DIR" -eq 0 ]; then
+    ARGS=("--reports-dir" "$REPORT_DIR" "${ARGS[@]}")
+fi
+
+if can_run_mdb; then
+    exec "$ROOT_DIR/mdb" report --aggregate "${ARGS[@]}"
 fi
 
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")

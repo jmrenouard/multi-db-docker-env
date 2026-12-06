@@ -1245,6 +1245,13 @@
 - **Applied Change / Fix**: Added `haproxy_galera`/`haproxy_repli` SANs (`pkg/pki/cert.go`, `scripts/gen_ssl.sh`), added `spec.dns` SAN checks in `VerifyTopologyCerts` + `check_certificates`, switched `EnsureCerts` to `VerifyTopologyCerts`, and added regression tests in `cert_test.go`, `topology_test.go`, and `main_test.go`.
 - **Result & Non-Regression Test**: `go test -count=1 ./...`, `bash -n scripts/gen_ssl.sh`, `test_config.sh`, `test_security_ssl.sh`, and `unittest` pass.
 
+### RCA-168 -- WSL `bin/mdb.exe` POSIX Path Mismatch & Relative Flag Resolution (`#911`)
+- **Date / Linked Action**: `2026-12-06` (`ACT-269` / `#911`)
+- **Observed Symptom**: Executing `bin/mdb.exe` under WSL passed POSIX `/tmp/...` paths to a Windows binary, `-h` created `./reports`, and relative `--html`/`--json`/`--reports-dir` flags broke after `./mdb` switched to `$ROOT_DIR`.
+- **Root Cause Analysis**: `scripts/aggregate_reports.sh` preferred `bin/mdb.exe` on `/mnt/c/...`, called `mkdir -p "$REPORT_DIR"` before checking `-h`/`--help`, and forwarded unnormalized flag paths.
+- **Applied Change / Fix**: Removed `bin/mdb.exe` selection in favor of `can_run_mdb`, forwarded `-h`/`--help` before `mkdir -p`, normalized relative `--reports-dir`/`--html`/`--json` values against caller `$PWD`, and tested both in `tests/test_repo_static.py`.
+- **Result & Non-Regression Test**: `go test -count=1 ./...`, `bash -n scripts/aggregate_reports.sh`, `test_config.sh`, and `unittest` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
