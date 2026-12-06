@@ -127,6 +127,9 @@ func newMultiEngineMock(t *testing.T) *catMockRunner {
 			return nil, []byte("exec: \"mariadb\": executable file not found"), 127, errors.New("exit 127")
 		}
 		if strings.Contains(joined, "mongosh") {
+			if !strings.Contains(joined, "--tlsCAFile /etc/ssl/mongo/ca.pem") {
+				t.Fatalf("missing mongo CA: %s", joined)
+			}
 			if strings.Contains(in, "rs.stepDown") {
 				return []byte("{ ok: 1 }\n"), nil, 0, nil
 			}

@@ -260,11 +260,17 @@ func matchEnvContainers(env catalog.Environment, all []catContainer) []catContai
 
 // buildEngineExecArgs returns docker exec args with zero shell and zero semicolons.
 func (s *Server) buildEngineExecArgs(engine, container, db string, header, commands bool, workDir string) []string {
+	tls, ca := engineFamily(engine) == "mongodb", ""
+	if tls {
+		ca = "/etc/ssl/mongo/ca.pem"
+	}
 	return catalog.BuildClientCommand(catalog.ClientCmdOptions{
 		Engine:    engine,
 		Container: container,
 		DefaultDB: db,
 		Password:  s.cfg.Password,
+		TLS:       tls,
+		CACert:    ca,
 		IsPod:     true,
 		Batch:     true,
 		Header:    header,

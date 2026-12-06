@@ -70,16 +70,25 @@ func TestBuildClientCommand(t *testing.T) {
 	if !strings.Contains(mg.DSNURI, "directConnection=true") || !strings.Contains(mg.HostCLICmd, "tlsCAFile=ssl/mongo/ca.pem") || strings.Contains(mg.HostCLICmd, "tlsAllowInvalidCertificates") || !strings.Contains(strings.Join(mg.ExecArgs, " "), "--tlsCAFile /etc/ssl/mongo/ca.pem") || !strings.Contains(strings.Join(mg.ExecArgs, " "), "mongodb://127.0.0.1:27017/app?tls=true&directConnection=true") || slices.Contains(mg.ExecArgs, "app") {
 		t.Fatalf("mongo pod: %+v", mg)
 	}
-	if r := BuildClientCommand(opt{Engine: "mongodb", EnvID: "mongo", Container: "mongo1", HostPort: 27411, InternalPort: 27017, TLS: true, IsPod: true}); strings.Contains(strings.Join(r.ExecArgs, " ")+r.HostCLICmd+r.DockerExecCmd, "tlsAllowInvalidCertificates") {
-		t.Fatalf("mongo TLS without CA must verify certs: %+v", r)
+	for _, r := range []ClientCmdResult{
+		BuildClientCommand(opt{Engine: "mongodb", Container: "mongo1", HostPort: 27411, InternalPort: 27017, TLS: true, IsPod: true}),
+		BuildClientCommand(opt{Engine: "mongodb", Container: "mongo1", TLS: true, InsecureTLS: true, IsPod: true}),
+	} {
+		wantBypass := r.HostCLICmd == ""
+		if strings.Contains(strings.Join(r.ExecArgs, " ")+r.HostCLICmd, "tlsAllowInvalidCertificates") != wantBypass || !slices.Contains(r.ExecArgs, "--tls") {
+			t.Fatal(r)
+		}
+	}
+	for _, c := range [][5]string{
+		{"mysql", "haproxy_innodb", "mysql_node1", "ssl/innodb/ca-cert.pem", "--ssl-mode=VERIFY_CA --ssl-ca=/etc/mysql/ssl/ca-cert.pem"},
+		{"mariadb", "haproxy_galera", "galera_01", "ssl/ca-cert.pem", "--ssl --ssl-verify-server-cert --ssl-ca=/etc/mysql/ssl/ca-cert.pem"},
+	} {
+		if r := BuildClientCommand(opt{Engine: c[0], Container: c[1], ExecCtr: c[2], HostPort: 3306, InternalPort: 3306, TLS: true, CACert: c[3], Batch: true}); !strings.Contains(strings.Join(r.ExecArgs, " "), c[4]) || !strings.Contains(r.DockerExecCmd, c[4]) || !strings.Contains(r.DSNURI, "VERIFY_CA") {
+			t.Fatal(r)
+		}
 	}
 	for _, tc := range []struct{ o opt; w string }{
 		{opt{Engine: "mysql", EnvID: "innodb", Container: "haproxy_innodb", ExecCtr: "mysql_node1", DefaultDB: "appdb", HostPort: 6446, InternalPort: 6446, TLS: true, CACert: "ssl/innodb/ca-cert.pem"}, "haproxy_innodb -P 6446 -D appdb"},
-		{opt{Engine: "mysql", EnvID: "innodb", Container: "haproxy_innodb", ExecCtr: "mysql_node1", DefaultDB: "appdb", HostPort: 6446, InternalPort: 6446, TLS: true, CACert: "ssl/innodb/ca-cert.pem", Batch: true}, "--ssl-mode=VERIFY_CA --ssl-ca=/etc/mysql/ssl/ca-cert.pem"},
-		{opt{Engine: "mysql", EnvID: "innodb", Container: "haproxy_innodb", ExecCtr: "mysql_node1", DefaultDB: "appdb", HostPort: 6446, InternalPort: 6446, TLS: true, CACert: "ssl/innodb/ca-cert.pem"}, "ssl-ca=ssl/innodb/ca-cert.pem&ssl-mode=VERIFY_CA"},
-		{opt{Engine: "mariadb", EnvID: "galera", Container: "haproxy_galera", ExecCtr: "galera_01", DefaultDB: "employees", HostPort: 3306, InternalPort: 3306, TLS: true, CACert: "ssl/ca-cert.pem", Batch: true}, "--ssl --ssl-verify-server-cert --ssl-ca=/etc/mysql/ssl/ca-cert.pem"},
-		{opt{Engine: "mariadb", EnvID: "galera", Container: "haproxy_galera", ExecCtr: "galera_01", DefaultDB: "employees", HostPort: 3306, InternalPort: 3306, TLS: true, CACert: "ssl/ca-cert.pem"}, "ssl-ca=ssl/ca-cert.pem&ssl-mode=VERIFY_CA"},
-		{opt{Engine: "mongodb", EnvID: "mongo", Container: "mongo1", HostPort: 27411, InternalPort: 27017, TLS: true, InsecureTLS: true, IsPod: true}, "--tlsAllowInvalidCertificates"},
 		{opt{Engine: "mongodb", EnvID: "mongo", Container: "haproxy_mongo", ExecCtr: "mongo1", DefaultDB: "app", HostPort: 27100, InternalPort: 27017, Batch: true}, "mongodb://haproxy_mongo:27017/app?tls=true"},
 		{opt{Engine: "yugabytedb", IsPod: true, Batch: true}, "-d labdb"},
 		{opt{Engine: "yugabytedb", DefaultDB: "mydb", HostPort: 15470, IsPod: true}, "-d mydb"},

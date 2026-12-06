@@ -158,11 +158,11 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		}
 		if !opts.IsPod && ctr != "" && ctr != execCtr {
 			uri := fmt.Sprintf("mongodb://%s:%d/%s?tls=true", ctr, intPort, opts.DefaultDB)
-			cmdArgs = append([]string{res.Binary, uri}, strings.Fields(tlsFlags)...)
+			cmdArgs = append([]string{res.Binary, uri}, strings.Split(tlsFlags, " ")...)
 		} else if podURI != "" {
-			cmdArgs = append([]string{res.Binary, podURI}, strings.Fields(tlsFlags)...)
+			cmdArgs = append([]string{res.Binary, podURI}, strings.Split(tlsFlags, " ")...)
 		} else {
-			cmdArgs = append([]string{res.Binary, "--tls"}, strings.Fields(tlsFlags)...)
+			cmdArgs = append([]string{res.Binary, "--tls"}, strings.Split(tlsFlags, " ")...)
 		}
 		if opts.Batch {
 			cmdArgs = append(cmdArgs, "--quiet")
@@ -176,10 +176,9 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 				res.DSNURI += "&directConnection=true"
 			}
 			if opts.InsecureTLS && (!opts.TLS || opts.CACert == "") {
-				res.HostCLICmd = fmt.Sprintf(`mongosh "%s&tlsAllowInvalidCertificates=true"`, res.DSNURI)
-			} else {
-				res.HostCLICmd = fmt.Sprintf(`mongosh "%s"`, res.DSNURI)
+				res.DSNURI += "&tlsAllowInvalidCertificates=true"
 			}
+			res.HostCLICmd = fmt.Sprintf(`mongosh "%s"`, res.DSNURI)
 		}
 		if opts.IsPod && podURI != "" {
 			res.DockerExecCmd = fmt.Sprintf(`docker exec -it %s mongosh "%s" %s`, ctr, podURI, tlsFlags)
@@ -232,13 +231,13 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		if fam == "mariadb" {
 			res.Binary = "mariadb"
 		}
+		// Pod exec uses Unix socket; TLS applies to routed TCP/host CLI.
 		var routedTLS []string
 		if !opts.IsPod && ctr != "" && ctr != execCtr && opts.TLS {
-			ctrCA := ""
+			routedTLS = mysqlTLSFlags(fam, "")
 			if opts.CACert != "" {
-				ctrCA = "/etc/mysql/ssl/ca-cert.pem"
+				routedTLS = mysqlTLSFlags(fam, "/etc/mysql/ssl/ca-cert.pem")
 			}
-			routedTLS = mysqlTLSFlags(fam, ctrCA)
 		}
 		if opts.Batch {
 			cmdArgs = []string{res.Binary, "--batch", "-uroot", "--connect-timeout=5"}
@@ -273,11 +272,9 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		}
 		if opts.HostPort > 0 {
 			res.HostCLICmd = fmt.Sprintf(`%s -h %s -P %d -u root -p"$DB_ROOT_PASSWORD"%s`, res.Binary, host, opts.HostPort, dbFlag)
-			if opts.TLS {
-				res.HostCLICmd += " " + strings.Join(mysqlTLSFlags(fam, opts.CACert), " ")
-			}
 			res.DSNURI = fmt.Sprintf("%s://root:$DB_ROOT_PASSWORD@%s:%d/%s", res.Binary, host, opts.HostPort, opts.DefaultDB)
 			if opts.TLS {
+				res.HostCLICmd += " " + strings.Join(mysqlTLSFlags(fam, opts.CACert), " ")
 				if opts.CACert != "" {
 					res.DSNURI += "?ssl-ca=" + opts.CACert + "&ssl-mode=VERIFY_CA"
 				} else {
@@ -289,11 +286,7 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		if opts.IsPod {
 			res.DockerExecCmd = fmt.Sprintf("%s%s %s -uroot%s", myDex, ctr, res.Binary, dbFlag)
 		} else {
-			tlsSuffix := ""
-			if len(routedTLS) > 0 {
-				tlsSuffix = " " + strings.Join(routedTLS, " ")
-			}
-			res.DockerExecCmd = fmt.Sprintf("%s%s %s -h %s -P %d -uroot%s%s", myDex, execCtr, res.Binary, ctr, intPort, dbFlag, tlsSuffix)
+			res.DockerExecCmd = fmt.Sprintf("%s%s %s -h %s -P %d -uroot%s%s", myDex, execCtr, res.Binary, ctr, intPort, dbFlag, strings.TrimRight(" "+strings.Join(routedTLS, " "), " "))
 		}
 	}
 

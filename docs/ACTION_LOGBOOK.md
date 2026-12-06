@@ -86,11 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
-### ACT-266 -- Fix PR-H: `pkg/catalog/client_cmd.go` TLS & `mongosh` URI (`#905`)
-- **Timestamp / Issue / Branch**: `2026-12-06T20:48Z` | `#905` | `fix/issue-905-client-cmd-tls-hardening`
-- **Request**: Remediate Sourcery `#847` High findings in `pkg/catalog/client_cmd.go`.
-- **Changes**: Fixed pod `mongosh` URI, gated `--tlsAllowInvalidCertificates` via `InsecureTLS`, added `mysqlTLSFlags` (`VERIFY_CA`/`--ssl-verify-server-cert` + routed `/etc/mysql/ssl/ca-cert.pem`), updated `commands_ops.go` & tests, logged `RCA-166`.
-- **Result**: `go test -count=1 ./...`, `test_config.sh`, `unittest` pass (`<15K`).
+### ACT-266 -- Fix PR-H: `client_cmd.go` & `engine_exec.go` TLS (`#905`)
+- **Timestamp / Issue / Branch**: `2026-12-06T21:05Z` | `#905` | `fix/issue-905-client-cmd-tls-hardening`
+- **Request**: Fix `#847` & `#906` (`client_cmd.go`, `engine_exec.go`; SANs -> `PR-H2`).
+- **Changes**: `mongosh` URI, `InsecureTLS`, `mysqlTLSFlags`, `commands_ops.go`, `engine_exec.go`, tests, `RCA-166`.
+- **Result**: `go test`, `test_config.sh`, `unittest` pass (`<14.9K`).
 
 ### ACT-265 -- Fix PR-G2: Complete `Makefile` Quoting & Harden PG Streaming/Bucardo Setup (`#902`)
 - **Timestamp / Issue / Branch**: `2026-12-06T20:32Z` | `#902` | `fix/issue-902-makefile-quoting-and-pg-setup`
