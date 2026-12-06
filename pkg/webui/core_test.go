@@ -101,20 +101,3 @@ func TestDetectEnvOriginGuardAndRedaction(t *testing.T) {
 		t.Fatalf("localhost origin must pass, got %d", rec.Code)
 	}
 }
-
-func TestNewServerAndDetectEnvMultiCatalog(t *testing.T) {
-	srv := NewServer(Config{Env: "patroni"})
-	if srv.profile.Env != "patroni" || srv.profile.ProxyContainer != "haproxy-patroni" || len(srv.profile.Nodes) != 3 {
-		t.Fatalf("patroni profile mismatch: %+v", srv.profile)
-	}
-	r := &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
-		j := strings.Join(a, " ")
-		if strings.Contains(j, "-a --format") {
-			return []byte("postgres-18\tpostgres:18\trunning\tUp 5m\t0.0.0.0:5432->5432/tcp\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n"), nil, 0, nil
-		}
-		return []byte("postgres-18\n"), nil, 0, nil
-	}}
-	if got := DetectEnv(context.Background(), r); got != "postgres18" {
-		t.Fatalf("DetectEnv: got %s, want postgres18", got)
-	}
-}

@@ -86,10 +86,10 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
-### ACT-275 -- Lot 4 PR-36a: Multi-Env `NewServer` & `/api/status?env=<id>` (`#923`)
+### ACT-275 -- Lot 4 PR-36a: Multi-Env `/api/status?env=<id>` (`#923`)
 - **Date / Issue / Branch**: `2026-12-07T00:40Z` | `#923` | `feat/issue-923-lot4-multienv-status-query`
-- **Request**: Support active catalog environments in `NewServer`/`DetectEnv` and `/api/status?env=<id>` (unified `/api/query` follows in `PR-36b`).
-- **Changes / Result**: Updated `server.go`, `status.go`, `core_test.go`, `status_test.go`; `go vet`, `go test -race`, `go test`, `unittest` pass (`< 14.8K`).
+- **Request**: Support active catalog environments in `/api/status?env=<id>` (multi-env `NewServer`/`DetectEnv` + unified `/api/query` follow in `PR-36b`).
+- **Changes / Result**: Updated `status.go` (cross-env InnoDB, non-zero ports, `infra` filter, `502` ps err, non-HAProxy proxy) and `status_test.go`; `go vet`, `go test -race`, `go test` pass (`< 14.8K`).
 
 ### ACT-274 -- Lot 4 PR-35b: Migrate `ops_access_proxy.go` onto `haproxy.go` (`#921`)
 - **Date / Issue / Branch**: `2026-12-07T00:26Z` | `#921` | `refactor/issue-921-lot4-ops-haproxy`

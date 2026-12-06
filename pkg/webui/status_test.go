@@ -193,23 +193,41 @@ func TestHAProxySanitizeParseAndFallbackOrder(t *testing.T) {
 }
 
 func TestStatusMultiEnvQueryParamAndValidation(t *testing.T) {
+	var pgExec string
 	r := &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
-		if strings.Contains(strings.Join(a, " "), "ps -a") {
-			return []byte("postgres-18\tpostgres:18\trunning\tUp 2m\t0.0.0.0:5432->5432/tcp\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n"), nil, 0, nil
+		j := strings.Join(a, " ")
+		if strings.Contains(j, "ps -a") {
+			return []byte("postgres-18\tpostgres:18\trunning\tUp 2m\t0.0.0.0:5432->5432/tcp\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n" +
+				"etcd1\tetcd\trunning\tUp 2m\t\tcom.docker.compose.service=etcd1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
+				"node1\tpatroni\trunning\tUp 2m\t0.0.0.0:15432->5432/tcp\tcom.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
+				"haproxy-patroni\thaproxy\trunning\tUp 2m\t\tcom.docker.compose.service=haproxy-patroni,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n"), nil, 0, nil
+		}
+		if strings.Contains(j, "postgres-18") {
+			pgExec = j
 		}
 		return []byte("18.1\tf\t2\tappdb\n"), nil, 0, nil
 	}}
 	h := NewServer(Config{Env: "innodb", Runner: r}).Handler()
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status?env=postgres18", nil))
-	var sr StatusResponse
-	_ = json.Unmarshal(rec.Body.Bytes(), &sr)
-	if rec.Code != 200 || sr.Env != "postgres18" || sr.Engine != "postgres" || len(sr.Nodes) != 1 || !sr.Nodes[0].Reachable || len(sr.Targets) != 1 {
-		t.Fatalf("postgres18 status: code=%d %+v", rec.Code, sr)
+	get := func(u string, out *StatusResponse) int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, u, nil))
+		if out != nil {
+			*out = StatusResponse{}
+			_ = json.Unmarshal(rec.Body.Bytes(), out)
+		}
+		return rec.Code
 	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status?env=unknown", nil))
-	if rec.Code != 400 {
-		t.Fatalf("unknown env: want 400, got %d", rec.Code)
+	var sr StatusResponse
+	if c := get("/api/status?env=postgres18", &sr); c != 200 || sr.Env != "postgres18" || sr.Engine != "postgres" || len(sr.Nodes) != 1 || sr.Nodes[0].HostPort != 5432 || len(sr.Targets) != 1 || sr.Targets[0].Port != 5432 || !strings.Contains(pgExec, "postgres-18") || !strings.Contains(pgExec, "psql") {
+		t.Fatalf("pg18: %d %+v exec=%q", c, sr, pgExec)
+	}
+	if c := get("/api/status?env=patroni", &sr); c != 200 || len(sr.Nodes) != 1 || sr.Nodes[0].Container != "node1" || sr.Nodes[0].HostPort != 15432 || sr.Targets[0].Port != 15432 || sr.Proxy.DirectStatsURL == "" {
+		t.Fatalf("patroni: %d %+v", c, sr)
+	}
+	if c := get("/api/status?env=innodb97", &sr); c != 200 || sr.Env != "innodb97" || sr.Proxy.Container != "haproxy_innodb97" {
+		t.Fatalf("innodb97: %d %+v", c, sr)
+	}
+	if c := get("/api/status?env=unknown", nil); c != 400 {
+		t.Fatalf("unknown: want 400 got %d", c)
 	}
 }
