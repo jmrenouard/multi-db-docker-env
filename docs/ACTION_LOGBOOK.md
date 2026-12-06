@@ -86,10 +86,10 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
-### ACT-273 -- Lot 4 PR-35a: Introduce Unified `haproxy.go` & Migrate Status Handler (`#919`)
+### ACT-273 -- Lot 4 PR-35a: Unified `haproxy.go` & Status Migration (`#919`)
 - **Date / Issue / Branch**: `2026-12-07T00:10Z` | `#919` | `refactor/issue-919-lot4-unified-haproxy`
-- **Request**: Introduce `pkg/webui/haproxy.go` (`fetchHAProxy`, `stripHTTPHeaders`, `parseHAProxyCSV`, `sanitizeHAProxyHTML`) and migrate `status.go` (`ops_access_proxy.go` follows in `PR-35b`).
-- **Changes / Result**: Added `pkg/webui/haproxy.go` and `TestHAProxySanitizeParseAndFallbackOrder`, migrated `status.go` (including `/haproxy-stats` sanitization); `go test -race`, `go test`, and `unittest` pass (`< 14.8K`).
+- **Request**: Introduce `pkg/webui/haproxy.go` and migrate `status.go` (`ops_access_proxy.go` in `PR-35b`).
+- **Changes / Result**: Added `haproxy.go` (`fetchHAProxy`, `parseHAProxyCSV`, `sanitizeHAProxyHTML`), migrated `status.go`, added tests; `go test -race`, `go test`, `go vet`, `unittest` pass (`< 14.9K`).
 
 ### ACT-272 -- Lot 4 PR-34b: Migrate Catalog & Ops Job Stores to `jobStore` (`#917`)
 - **Date / Issue / Branch**: `2026-12-06T23:55Z` | `#917` | `refactor/issue-917-lot4-jobstore-migrate`

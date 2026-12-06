@@ -5,26 +5,43 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var (
-	haScriptTagRe   = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script\s*>`)
-	haInlineEventRe = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
+	haScriptTagRe   = regexp.MustCompile(`(?is)<script\b[^>]*>(?:.*?</script\s*>|.*$)`)
+	haInlineEventRe = regexp.MustCompile(`(?is)([\s/]+)on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
+	haJSURLRe       = regexp.MustCompile(`(?is)((?:href|src|action|formaction)\s*=\s*)(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s>]+)`)
+	haHTTPGet       = defaultHAHTTPGet
 )
 
 type haProxyFetchOpts struct {
-	ctr             string
-	hostURL         string
-	intPort         int
-	path            string
-	isTLS           bool
-	csvMode         bool
-	useStatsFetcher bool
-	useUnix         bool
-	useWget         bool
+	ctr, hostURL, path                    string
+	intPort                               int
+	isTLS, csvMode, useStatsFetcher       bool
+	useUnix, useWget                      bool
+}
+
+func defaultHAHTTPGet(ctx context.Context, targetURL string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := (&http.Client{Timeout: time.Second}).Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("stats HTTP %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+	return string(b), err
 }
 
 func stripHTTPHeaders(raw string) string {
@@ -37,57 +54,75 @@ func stripHTTPHeaders(raw string) string {
 	return raw
 }
 
-// sanitizeHAProxyHTML strips script tags and inline event handlers before serving proxy HTML.
+// sanitizeHAProxyHTML strips script tags, inline event handlers, and javascript: URLs.
 func sanitizeHAProxyHTML(raw string) string {
-	return haInlineEventRe.ReplaceAllString(haScriptTagRe.ReplaceAllString(raw, ""), "")
+	s := haInlineEventRe.ReplaceAllString(haScriptTagRe.ReplaceAllString(raw, ""), " ")
+	return haJSURLRe.ReplaceAllString(s, `$1"#"`)
 }
 
-// fetchHAProxy retrieves stats via StatsFetcher, direct HTTP, container socat, unix socket, or wget.
+// fetchHAProxy retrieves stats via StatsFetcher, HTTP, socat TCP, unix socket, or wget.
 func (s *Server) fetchHAProxy(ctx context.Context, opts haProxyFetchOpts) (string, string, error) {
 	if opts.useStatsFetcher && s.cfg.StatsFetcher != nil {
-		body, err := s.cfg.StatsFetcher(ctx, opts.hostURL)
-		return body, "stats_fetcher", err
+		b, err := s.cfg.StatsFetcher(ctx, opts.hostURL)
+		return b, "stats_fetcher", err
 	}
-	valid := func(body string) bool {
-		return body != "" && (!opts.csvMode || strings.Contains(body, "pxname"))
+	valid := func(b string) bool { return b != "" && (!opts.csvMode || strings.Contains(b, "pxname")) }
+	var lastErr error
+	tryCmd := func(stdin []byte, strip, wantCSV bool, args ...string) (string, bool) {
+		out, se, code, err := s.cfg.Runner.Run(ctx, stdin, "docker", args...)
+		if err != nil || code != 0 {
+			lastErr = errors.New(errMsg(se, err))
+			return "", false
+		}
+		b := string(out)
+		if strip {
+			b = stripHTTPHeaders(b)
+		}
+		if (wantCSV && !strings.Contains(b, "pxname")) || (!wantCSV && !valid(b)) {
+			lastErr = errors.New("invalid HAProxy response")
+			return "", false
+		}
+		return b, true
 	}
 	if !opts.isTLS && opts.hostURL != "" {
-		if body, err := opsHTTPGet(ctx, opts.hostURL); err == nil && valid(body) {
-			return body, "http", nil
+		if b, err := haHTTPGet(ctx, opts.hostURL); err == nil && valid(b) {
+			return b, "http", nil
+		} else if lastErr = err; err == nil {
+			lastErr = errors.New("invalid HAProxy response")
 		}
 	}
 	if !opts.isTLS && opts.intPort > 0 && opts.ctr != "" {
 		req := fmt.Sprintf("GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n", opts.path)
-		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte(req), "docker", "exec", "-i", opts.ctr, "socat", "-", fmt.Sprintf("TCP:127.0.0.1:%d", opts.intPort)); err == nil && code == 0 {
-			if body := stripHTTPHeaders(string(out)); valid(body) {
-				return body, "socat", nil
-			}
+		if b, ok := tryCmd([]byte(req), true, false, "exec", "-i", opts.ctr, "socat", "-", fmt.Sprintf("TCP:127.0.0.1:%d", opts.intPort)); ok {
+			return b, "socat", nil
 		}
 	}
 	if opts.useUnix && opts.csvMode && opts.ctr != "" {
-		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte("show stat\n"), "docker", "exec", "-i", opts.ctr, "socat", "-", "UNIX-CONNECT:/tmp/haproxy.sock"); err == nil && code == 0 && strings.Contains(string(out), "pxname") {
-			return string(out), "unix_socket", nil
+		if b, ok := tryCmd([]byte("show stat\n"), false, true, "exec", "-i", opts.ctr, "socat", "-", "UNIX-CONNECT:/tmp/haproxy.sock"); ok {
+			return b, "unix_socket", nil
 		}
 	}
 	if !opts.isTLS && opts.useWget && opts.intPort > 0 && opts.ctr != "" {
-		cmd := fmt.Sprintf("wget -qO- 'http://127.0.0.1:%d%s'\n", opts.intPort, opts.path)
-		if out, _, code, err := s.cfg.Runner.Run(ctx, []byte(cmd), "docker", "exec", "-i", opts.ctr, "sh"); err == nil && code == 0 && valid(string(out)) {
-			return string(out), "wget", nil
+		if b, ok := tryCmd(nil, false, false, "exec", opts.ctr, "wget", "-qO-", fmt.Sprintf("http://127.0.0.1:%d%s", opts.intPort, opts.path)); ok {
+			return b, "wget", nil
 		}
+	}
+	if lastErr != nil {
+		return "", "", fmt.Errorf("HAProxy stats unreachable: %w", lastErr)
 	}
 	return "", "", errors.New("HAProxy stats unreachable")
 }
 
 func (s *Server) fetchHAProxyPath(ctx context.Context, p string) (string, error) {
-	targetURL := s.cfg.StatsURL
-	if targetURL == "" || p == "/" {
-		targetURL = s.directStatsURL() + strings.TrimPrefix(p, "/")
+	u := s.cfg.StatsURL
+	if u == "" || p == "/" {
+		u = s.directStatsURL() + strings.TrimPrefix(p, "/")
 	}
-	body, _, err := s.fetchHAProxy(ctx, haProxyFetchOpts{
-		ctr: s.profile.ProxyContainer, hostURL: targetURL, intPort: s.profile.StatsPort,
+	b, _, err := s.fetchHAProxy(ctx, haProxyFetchOpts{
+		ctr: s.profile.ProxyContainer, hostURL: u, intPort: s.profile.StatsPort,
 		path: p, csvMode: p == "/;csv", useStatsFetcher: true, useUnix: p == "/;csv", useWget: true,
 	})
-	return body, err
+	return b, err
 }
 
 func parseHAProxyCSV(raw string) ([]HAProxyFrontend, []HAProxyBackend, error) {
