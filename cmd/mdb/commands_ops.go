@@ -26,6 +26,11 @@ func buildClientCommand(engine, envID, container, defaultDB, pass string) ([]str
 		Password:  pass,
 		IsPod:     true,
 	}
+	// Pod MySQL/MariaDB uses Unix socket; TLS/CA applies to MongoDB/routed TCP.
+	if env, ok := catalog.Lookup(envID); ok && len(env.RequiredCerts) > 0 {
+		opts.TLS = true
+		opts.CACert = catalog.ResolveCACert(env)
+	}
 	if strings.HasPrefix(strings.ToLower(container), "haproxy") {
 		opts.IsPod = false
 		if strings.EqualFold(envID, "pgpool") || strings.Contains(strings.ToLower(container), "pgpool") {

@@ -1231,6 +1231,13 @@
 - **Applied Change / Fix**: Quoted `inject-employee-%` (`$(CG)`), `inject-%` (`"$$DB_SERVICE"`), and `check-%` (`$${n:-1}`); preserved custom `synchronous_standby_names` via `MODE_EXPLICIT` in `setup_streaming.sh`; added `BUCARDO_WAS_STOPPED` + `EXIT`/`INT`/`TERM` trap cleared after `bucardo status sync_mm` in `setup_bucardo.sh`; added stubbed-`docker` behavioral tests in `tests/test_repo_static.py`.
 - **Result & Non-Regression Test**: `wsl make -n`, `bash -n`, `test_config.sh`, `go test`, and `unittest` pass.
 
+### RCA-166 -- `client_cmd.go` & `engine_exec.go` TLS (`#905`)
+- **Date / Linked Action**: `2026-12-06` (`ACT-266` / `#905`)
+- **Observed Symptom**: `mongosh` pod used bare DB; routed MySQL/MariaDB & `engine_exec.go` lacked TLS/CA; host omitted `VERIFY_CA`.
+- **Root Cause Analysis**: Missing pod URI, `mysqlTLSFlags`, `InsecureTLS`, and Mongo CA in `buildEngineExecArgs`.
+- **Applied Change / Fix**: Pod URI, `InsecureTLS`, `mysqlTLSFlags`, `engine_exec.go` CA, tests (`PR-H2`: SANs).
+- **Result & Non-Regression Test**: `go test`, `test_config.sh`, `unittest` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
