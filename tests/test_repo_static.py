@@ -340,13 +340,63 @@ grep -q "mariadb-dump" "$tmp/force.log"
     def test_makefile_pg_stacks_quoting(self):
         mk = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(mk, r"(?ms)up-%:\n\t@?\./mdb up \$\*")
-        for s in ("Q = '$(subst ','\\'',$(1))'", "./mdb inject $(call Q,$(db)) $(call Q,$(service))", 'logs -f "$$DB_SERVICE"'):
+        for s in ("Q = '$(subst ','\\'',$(1))'", "./mdb inject $(call Q,$(db)) $(call Q,$(service))", 'logs -f "$$DB_SERVICE"', 'service="$$DB_SERVICE"'):
             self.assertIn(s, mk)
         for k, v in (("CG", "COMPOSE_GALERA"), ("CR", "COMPOSE_REPLI"), ("CQ", "COMPOSE_$*")):
             self.assertIn(f"{k} = $(call Q,$({v}))", mk)
-        s = re.sub(r"\$\(if \$\(\w+\),|\$\(call Q,\$\((?:or \$\()?[\w$*]+(?:\),all)?\)\)", "", mk)
-        for v in ("COMPOSE_$*", "TARGET", "DB", "FILE", "NODE", "service", "db"):
+        s = re.sub(r"COMPOSE_(?:galera|repli) = \$\(COMPOSE_(?:GALERA|REPLI)\)|\$\(if \$\(\w+\),|\$\(call Q,\$\((?:or \$\()?[\w$*]+(?:\),all)?\)\)", "", mk)
+        for v in ("COMPOSE_GALERA", "COMPOSE_REPLI", "COMPOSE_$*", "TARGET", "DB", "FILE", "NODE", "service", "db"):
             self.assertNotIn(f"$({v})", s, v)
+
+    def test_pg_streaming_preserves_sync_and_bucardo_err_trap(self):
+        st = (ROOT / "scripts" / "pg_common" / "setup_streaming.sh").read_text(encoding="utf-8")
+        self.assertIn("SHOW synchronous_standby_names;", st)
+        bc = (ROOT / "scripts" / "bucardo" / "setup_bucardo.sh").read_text(encoding="utf-8")
+        self.assertIn("trap cleanup_bucardo EXIT", bc)
+        bash = shutil.which("bash")
+        if not bash:
+            return
+        harness = rb'''
+set -euo pipefail
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+cat > "$tmp/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "${STUB_LOG:?}"
+case "$*" in
+  *"SELECT 1;"*) echo 1 ;;
+  *"pg_is_in_recovery()"*) [[ "$*" == *" pri "* ]] && echo f || echo t ;;
+  *"count(*) FROM pg_stat_replication"*|*"information_schema.tables"*) echo 1 ;;
+  *"SHOW synchronous_standby_names;"*) echo "${STUB_SYNC_NAME:-}" ;;
+  *"SELECT sync_state FROM pg_stat_replication"*) echo "${STUB_WANT_STATE:-async}" ;;
+  *"pg_replication_slots"*) echo t ;;
+  *"bucardo list dbs"*) echo "Database: db1" ;;
+  *"bucardo list dbgroup"*) echo "dbgroup: grp_mm" ;;
+  *"bucardo list sync"*) echo 'Sync "sync_mm"' ;;
+  *"test -f /var/run/bucardo/bucardo.mcp.pid"*) exit 1 ;;
+  *"bucardo status sync_mm"*) [ "${STUB_FAIL_STATUS:-0}" = "1" ] && exit 1 || exit 0 ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$tmp/docker"
+export PATH="$tmp:$PATH" PG_LABEL=pgtest PRI=pri STB=stb SLOT=slot
+STUB_SYNC_NAME="custom_sync" STUB_WANT_STATE=sync STUB_LOG="$tmp/s1.log" bash ./scripts/pg_common/setup_streaming.sh | grep -q "mode=sync sync_state=sync"
+if grep -q "ALTER SYSTEM SET synchronous_standby_names" "$tmp/s1.log"; then
+  echo "Unexpected overwrite of custom synchronous_standby_names" >&2; exit 1
+fi
+grep -q "pg_reload_conf" "$tmp/s1.log"
+STUB_SYNC_NAME="" STUB_WANT_STATE=async STUB_LOG="$tmp/s2.log" bash ./scripts/pg_common/setup_streaming.sh | grep -q "mode=async sync_state=async"
+grep -q "ALTER SYSTEM SET synchronous_standby_names = '';" "$tmp/s2.log"
+PG_STREAM_MODE=sync STUB_WANT_STATE=sync STUB_LOG="$tmp/s3.log" bash ./scripts/pg_common/setup_streaming.sh >/dev/null
+grep -q "ALTER SYSTEM SET synchronous_standby_names = 'stb';" "$tmp/s3.log"
+if STUB_FAIL_STATUS=1 STUB_LOG="$tmp/b1.log" bash ./scripts/bucardo/setup_bucardo.sh >/dev/null 2>&1; then
+  echo "Expected setup_bucardo.sh to fail when bucardo status fails" >&2; exit 1
+fi
+[ "$(grep -c "bucardo start" "$tmp/b1.log")" -eq 2 ]
+'''
+        proc = subprocess.run([bash, "-s"], input=harness, cwd=ROOT, capture_output=True, check=False)
+        msg = proc.stdout.decode("utf-8", errors="replace") + proc.stderr.decode("utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, msg)
 
 
 if __name__ == "__main__":

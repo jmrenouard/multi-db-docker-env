@@ -183,7 +183,7 @@ $(addprefix inject-,$(INJECT_DBS)): inject-%: ## Inject sample database into det
 	else \
 		DB_SERVICE=$$(docker compose ps --services --filter "status=running" | grep -v traefik | head -n 1); \
 		[ -n "$$DB_SERVICE" ] || { printf "\033[1;31m❌ Error: No running environment detected for injection.\033[0m\n"; exit 1; }; \
-		make inject-data service=$$DB_SERVICE db=$*; \
+		make inject-data service="$$DB_SERVICE" db=$*; \
 	fi
 
 # --- Management Commands ---
@@ -376,11 +376,11 @@ sync-test-db: ## Synchronize the test database submodule from remote master
 $(addprefix inject-employee-,$(MARIA_TOPOS)): inject-employee-%: ## Inject employees.sql into MariaDB cluster
 	@echo ">> 💉 Injecting employees database into $*..."
 	@if [ "$*" = "galera" ] && [ "$${GITHUB_ACTIONS:-false}" = "true" ]; then \
-		docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_01 mariadb -u root -e "CREATE DATABASE IF NOT EXISTS employees; USE employees; CREATE TABLE IF NOT EXISTS departments (dept_no CHAR(4) PRIMARY KEY, dept_name VARCHAR(40) UNIQUE KEY); INSERT IGNORE INTO departments VALUES ('d001','Marketing'),('d002','Finance'),('d003','Human Resources'),('d004','Production');"; \
+		docker compose -f $(CG) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_01 mariadb -u root -e "CREATE DATABASE IF NOT EXISTS employees; USE employees; CREATE TABLE IF NOT EXISTS departments (dept_no CHAR(4) PRIMARY KEY, dept_name VARCHAR(40) UNIQUE KEY); INSERT IGNORE INTO departments VALUES ('d001','Marketing'),('d002','Finance'),('d003','Human Resources'),('d004','Production');"; \
 	elif [ "$*" = "galera" ]; then \
 		( [ -f $(TEST_DB_DIR)/employees/employees.sql ] || git submodule update --init --recursive $(TEST_DB_DIR) || git clone $(TEST_DB_REPO) $(TEST_DB_DIR) ) && \
-		docker compose -f $(COMPOSE_GALERA) cp $(TEST_DB_DIR)/employees galera_01:/var/backups/employees && \
-		docker compose -f $(COMPOSE_GALERA) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" -w /var/backups/employees galera_01 sh -c "mariadb -u root < employees.sql"; \
+		docker compose -f $(CG) cp $(TEST_DB_DIR)/employees galera_01:/var/backups/employees && \
+		docker compose -f $(CG) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" -w /var/backups/employees galera_01 sh -c "mariadb -u root < employees.sql"; \
 	else \
 		cd $(TEST_DB_DIR)/employees && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root < employees.sql; \
 	fi
@@ -462,7 +462,7 @@ $(addprefix follow-slow-,$(MARIA_TOPOS)): follow-slow-%:
 
 $(addprefix check-,$(MARIA_TOPOS)): check-%: ## Check MariaDB cluster status and key variables (NODE=1|2|3)
 	@n=$(call Q,$(NODE)); port=$$([ "$*" = "galera" ] && case "$$n" in 2) echo 3512;; 3) echo 3513;; *) echo 3511;; esac || case "$$n" in 2) echo 3412;; 3) echo 3413;; *) echo 3411;; esac); \
-	echo ">> 📊 $* Status (Node $${NODE:-1} @ port $$port)..."; \
+	echo ">> 📊 $* Status (Node $${n:-1} @ port $$port)..."; \
 	if [ "$*" = "galera" ]; then \
 		MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root -e "SELECT VARIABLE_NAME, VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME IN ('WSREP_CLUSTER_SIZE','WSREP_LOCAL_STATE_COMMENT','WSREP_CONNECTED','WSREP_READY'); SHOW VARIABLES LIKE 'innodb_buffer_pool_size'; SHOW VARIABLES LIKE 'wsrep_slave_threads'; SHOW VARIABLES LIKE 'wsrep_provider_options';"; \
 	else \

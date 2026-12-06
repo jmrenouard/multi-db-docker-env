@@ -72,6 +72,18 @@ if ! docker exec bucardo_daemon bucardo list sync | grep -q "Sync \"sync_mm\""; 
     docker exec bucardo_daemon bucardo add sync sync_mm dbs=grp_mm tables=public.accounts conflict_strategy=bucardo_latest
 fi
 
+BUCARDO_WAS_STOPPED=0
+cleanup_bucardo() {
+    if [ "${BUCARDO_WAS_STOPPED:-0}" = "1" ]; then
+        BUCARDO_WAS_STOPPED=0
+        docker exec bucardo_daemon bucardo start >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup_bucardo EXIT
+trap 'cleanup_bucardo; exit 130' INT
+trap 'cleanup_bucardo; exit 143' TERM
+
+BUCARDO_WAS_STOPPED=1
 docker exec bucardo_daemon bucardo stop >/dev/null 2>&1 || true
 i=0
 while docker exec bucardo_daemon test -f /var/run/bucardo/bucardo.mcp.pid && [ "$i" -lt 15 ]; do
@@ -84,4 +96,5 @@ fi
 docker exec bucardo_daemon bucardo start
 sleep 2
 docker exec bucardo_daemon bucardo status sync_mm
+BUCARDO_WAS_STOPPED=0
 echo "[OK] Bucardo multi-master sync_mm started"
