@@ -620,11 +620,15 @@ func TestBenchRouting(t *testing.T) {
 		{"galera", "sysbench", "", ""},
 		{"mongo", "mongo-script", "", "MONGO_NODE1=mongo1"},
 		{"mongo8", "mongo-script", "", "MONGO_NODE1=mongo8_n1"},
-		{"postgres17", "pg-v2-script", "pg17-standalone", ""},
-		{"pg-birep", "pg-v2-script", "pg-birep", ""},
-		{"pg18-streaming", "pg18-script", "pg18-async-streaming", ""},
-		{"yt-cluster", "yt-script", "", ""},
-		{"postgres18", "pgbench", "", ""},
+		{"postgres17", "pg-optimized-script", "pg17-standalone", ""},
+		{"pg17-baseline", "pg-optimized-script", "pg17-standalone", ""},
+		{"pg-birep", "pg-optimized-script", "pg-birep", ""},
+		{"postgres18", "pg-optimized-script", "pg18-standalone", ""},
+		{"pg18-streaming", "pg-optimized-script", "pg18-async-streaming", ""},
+		{"yt-cluster", "pg-optimized-script", "yt-cluster", ""},
+		{"postgres15", "pgbench", "", ""},
+		{"postgres16", "pgbench", "", ""},
+		{"pgpool", "pgbench", "", ""},
 	} {
 		env, ok := cat.Lookup(tc.id)
 		if !ok {
@@ -634,12 +638,30 @@ func TestBenchRouting(t *testing.T) {
 		if p.Strategy != tc.wantStrat || p.Arg != tc.wantArg {
 			t.Fatalf("%s: got %s/%s, want %s/%s", tc.id, p.Strategy, p.Arg, tc.wantStrat, tc.wantArg)
 		}
+		if p.Strategy == "pg-optimized-script" && p.Script != "./scripts/bench_pg_optimized_runner.sh" {
+			t.Fatalf("%s: unexpected script %s", tc.id, p.Script)
+		}
 		if tc.wantEnv != "" && (len(p.Env) == 0 || p.Env[0] != tc.wantEnv) {
 			t.Fatalf("%s: got env %v, want %s", tc.id, p.Env, tc.wantEnv)
 		}
 	}
 
 	client, ctx := docker.NewClientWithRunner(&docker.MockCommandRunner{}), context.Background()
+	origStream := streamCommand
+	defer func() { streamCommand = origStream }()
+	var benchCalls []string
+	streamCommand = func(_ context.Context, _ []string, _ io.Reader, _, _ io.Writer, name string, args ...string) error {
+		benchCalls = append(benchCalls, name+" "+strings.Join(args, " "))
+		return nil
+	}
+	for _, id := range []string{"yt-cluster", "pg18-streaming"} {
+		if err := runBenchCmd(ctx, client, cat, []string{id}); err != nil {
+			t.Fatalf("runBenchCmd %s: %v", id, err)
+		}
+	}
+	if len(benchCalls) != 2 || benchCalls[0] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies yt-cluster" || benchCalls[1] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies pg18-async-streaming" {
+		t.Fatalf("unexpected benchCalls: %v", benchCalls)
+	}
 	if err := runBenchCmd(ctx, client, cat, []string{"mysql80"}); err == nil || !strings.Contains(err.Error(), "2026-04-30") {
 		t.Fatalf("expected EOL error for mysql80 bench, got %v", err)
 	}
