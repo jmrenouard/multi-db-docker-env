@@ -87,10 +87,10 @@
 ## 2. Completed Actions (`COMPLETED`)
 
 ### ACT-264 -- Fix PR-G: `up-bucardo` & `Makefile` Quoting (`#900`)
-- **Timestamp / Issue / Branch**: `2026-12-06T20:05Z` | `#900` | `fix/issue-900-makefile-bucardo-quoting`
-- **Request**: Route `up-%` via `./mdb up $*` and single-quote `Makefile` vars (`#881`/`#885`).
-- **Changes**: Routed `up-%` to `@./mdb up $*`, added `Q` quoting in `Makefile`, `test_repo_static.py`, `RCA-164`.
-- **Result**: `make -n`, `test_config.sh`, `go test`, `unittest` pass (`<15K`).
+- **Timestamp / Issue / Branch**: `2026-12-06T20:18Z` | `#900` | `fix/issue-900-makefile-bucardo-quoting`
+- **Request**: Route `up-%` via `./mdb up $*`; quote `Makefile` vars (`#881`/`#885`/`#901`).
+- **Changes**: Routed `up-%` to `./mdb up $*`; added `Q`/`CG`/`CR`/`CQ` (`inject-employee-%` -> `PR-G2`); `test_repo_static.py`, `RCA-164`.
+- **Result**: `make -n`, `test_config.sh`, `go test`, `unittest` pass (`<14.9K`).
 
 ### ACT-263 -- Fix PR-F: Harden `scripts/setup_repli.sh` SQL Escaping, Error Handling & Lock (`#898`)
 - **Timestamp / Issue / Branch**: `2026-12-04T21:16Z` | `#898` | `fix/issue-898-setup-repli-hardening`

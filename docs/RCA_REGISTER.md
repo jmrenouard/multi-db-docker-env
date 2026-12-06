@@ -1219,9 +1219,9 @@
 
 ### RCA-164 -- `Makefile` `up-bucardo` Bypass & Quoting (`#900`)
 - **Date / Linked Action**: `2026-12-06` (`ACT-264` / `#900`)
-- **Observed Symptom**: `PG_STACKS` `up-%` skipped `./mdb up $*`; `Makefile` vars were unquoted or double-quoted.
-- **Root Cause Analysis**: Inline `docker compose up -d` skipped `BucardoTopology.Up`; double quotes allowed `$()` substitution.
-- **Applied Change / Fix**: Routed `up-%` to `@./mdb up $*`, added `Q` quoting macro, added `test_repo_static.py` check.
+- **Observed Symptom**: `PG_STACKS` `up-%` skipped `./mdb up $*`; `Makefile` vars unquoted/double-quoted.
+- **Root Cause Analysis**: Inline `docker compose up -d` skipped `BucardoTopology.Up`; unquoted vars allowed `$()`.
+- **Applied Change / Fix**: Routed `up-%` to `./mdb up $*`, `Q`/`CG`/`CR`/`CQ` (`inject-employee-%` -> `PR-G2`), `test_repo_static.py`.
 - **Result & Non-Regression Test**: `make -n`, `test_config.sh`, `go test`, `unittest` pass.
 
 ---
