@@ -118,7 +118,7 @@
 
   const st = {
     tab: 'gr', env: (mdb().env || ($('adm-env-badge') && $('adm-env-badge').textContent.trim()) || 'innodb'),
-    engine: '', isGR: true, isMySQL: true, supportsKill: true,
+    engine: '', isGR: true, isMySQL: true, supportsKill: true, varsSupported: true,
     nodes: [], gr: null, proc: [], schemas: [], selSch: '',
     users: [], vars: [], allow: [], seq: 0, busy: false, pending: null
   };
@@ -283,7 +283,7 @@
     const changed = next !== st.env;
     if (changed) {
       st.seq++;
-      st.gr = null; st.proc = []; st.schemas = []; st.users = []; st.vars = []; st.nodes = []; st.selSch = '';
+      st.gr = null; st.proc = []; st.schemas = []; st.users = []; st.vars = []; st.nodes = []; st.selSch = ''; st.varsSupported = true;
       for (const sel of root.querySelectorAll('.adm-nsel')) sel.replaceChildren();
       for (const id of ['adm-gr-pills', 'adm-gr-mode', 'adm-gr-body', 'adm-proc-body', 'adm-sch-body', 'adm-tbl-body', 'adm-usr-body', 'adm-var-body']) {
         if ($(id)) $(id).replaceChildren();
@@ -407,7 +407,7 @@
       qMsg: low ? (errMsg || t('q_risk')) : '', reqForce: low,
       run: async (force) => {
         try {
-          await postAct('/api/admin/gr/action', { action: 'stop_gr', target: m.id, confirm: true, force: !!force }, loadGr, true);
+          await postAct('/api/admin/gr/action', { env: st.env, action: 'stop_gr', target: m.id, confirm: true, force: !!force }, loadGr, true);
           return false;
         } catch (e) {
           if (e.status === 409 && e.data && e.data.quorum_warning) {
@@ -446,7 +446,7 @@
     if (d.single_primary_mode) {
       modeBox.replaceChildren(btn('pri', t('to_multi'), () => askConfirm({
         title: t('to_multi'), msg: t('cfm_multi'),
-        run: () => postAct('/api/admin/gr/action', { action: 'mode_multi_primary', confirm: true }, loadGr, true)
+        run: () => postAct('/api/admin/gr/action', { env: st.env, action: 'mode_multi_primary', confirm: true }, loadGr, true)
       }), t('tip_mode')));
     } else {
       const sel = h('select', 'sel', null, { 'data-tip': 'Select which ONLINE member becomes the sole PRIMARY in Single-Primary mode' });
@@ -455,7 +455,7 @@
       }
       modeBox.replaceChildren(sel, btn('pri', t('to_single'), () => askConfirm({
         title: t('to_single'), msg: t('cfm_single'),
-        run: () => postAct('/api/admin/gr/action', { action: 'mode_single_primary', member_uuid: sel.value || '', confirm: true }, loadGr, true)
+        run: () => postAct('/api/admin/gr/action', { env: st.env, action: 'mode_single_primary', member_uuid: sel.value || '', confirm: true }, loadGr, true)
       }), t('tip_mode')));
     }
 
@@ -471,7 +471,7 @@
       if (d.single_primary_mode && m.member_state === 'ONLINE' && m.member_role !== 'PRIMARY' && m.member_id) {
         wrap.append(btn('pri', t('promote'), () => askConfirm({
           title: t('promote') + ' · ' + m.id, msg: t('cfm_prom'),
-          run: () => postAct('/api/admin/gr/action', { action: 'switch_primary', target: m.id, member_uuid: m.member_id, confirm: true }, loadGr, true)
+          run: () => postAct('/api/admin/gr/action', { env: st.env, action: 'switch_primary', target: m.id, member_uuid: m.member_id, confirm: true }, loadGr, true)
         }), t('tip_prom')));
       }
       if (m.member_state === 'ONLINE' || m.member_state === 'RECOVERING') {
@@ -479,12 +479,12 @@
       } else if (d.online_members === 0) {
         wrap.append(btn('pri', t('boot_gr'), () => askConfirm({
           title: t('boot_gr') + ' · ' + m.id, msg: t('cfm_boot'),
-          run: () => postAct('/api/admin/gr/action', { action: 'start_gr', target: m.id, bootstrap: true, confirm: true }, loadGr, true)
+          run: () => postAct('/api/admin/gr/action', { env: st.env, action: 'start_gr', target: m.id, bootstrap: true, confirm: true }, loadGr, true)
         }), t('tip_boot')));
       } else {
         wrap.append(btn('', t('start_gr'), () => askConfirm({
           title: t('start_gr') + ' · ' + m.id, msg: t('cfm_start'),
-          run: () => postAct('/api/admin/gr/action', { action: 'start_gr', target: m.id, confirm: true }, loadGr, true)
+          run: () => postAct('/api/admin/gr/action', { env: st.env, action: 'start_gr', target: m.id, confirm: true }, loadGr, true)
         }), t('tip_start')));
       }
       act.append(wrap);
@@ -509,28 +509,39 @@
   // Tab 2: Processlist & Sessions
   function loadProc() {
     const target = $('adm-proc-node').value;
-    if (target) return load('/api/admin/processlist?target=' + encodeURIComponent(target), (d) => { st.proc = d.threads || []; renderProc(); });
+    const q = '?' + envQ() + (target ? '&target=' + encodeURIComponent(target) : '');
+    return load('/api/admin/processlist' + q, (d) => {
+      st.proc = d.threads || [];
+      st.supportsKill = d.supports_kill !== false;
+      if (d.engine) syncEnv(d.env, '', d.engine);
+      if (!st.nodes.length && (d.target || d.container)) syncNodes([d.target || d.container]);
+      renderProc();
+    });
   }
 
   function renderProc() {
     if (st.tab !== 'proc') return;
-    const target = $('adm-proc-node').value;
+    const target = $('adm-proc-node').value || (st.nodes && st.nodes[0]) || '';
     $('adm-proc-cnt').textContent = String(st.proc.length);
     renderRows($('adm-proc-body'), 9, st.proc, (p) => {
       const tr = document.createElement('tr');
       const act = document.createElement('td');
-      const wrap = h('div', 'adm-row');
-      wrap.append(
-        btn('', t('kill_q'), () => askConfirm({
-          title: t('kill_q') + ' #' + p.id, msg: t('cfm_kill') + ' (' + target + ')',
-          run: () => postAct('/api/admin/kill', { target, thread_id: p.id, mode: 'query' }, loadProc)
-        }), t('tip_kq')),
-        btn('adm-danger', t('kill_c'), () => askConfirm({
-          title: t('kill_c') + ' #' + p.id, msg: t('cfm_kill') + ' (' + target + ')',
-          run: () => postAct('/api/admin/kill', { target, thread_id: p.id, mode: 'connection' }, loadProc)
-        }), t('tip_kc'))
-      );
-      act.append(wrap);
+      if (st.supportsKill) {
+        const wrap = h('div', 'adm-row');
+        wrap.append(
+          btn('', t('kill_q'), () => askConfirm({
+            title: t('kill_q') + ' #' + p.id, msg: t('cfm_kill') + ' (' + target + ')',
+            run: () => postAct('/api/admin/kill', { env: st.env, target, thread_id: p.id, pid: p.id, mode: 'query' }, loadProc)
+          }), t('tip_kq')),
+          btn('adm-danger', t('kill_c'), () => askConfirm({
+            title: t('kill_c') + ' #' + p.id, msg: t('cfm_kill') + ' (' + target + ')',
+            run: () => postAct('/api/admin/kill', { env: st.env, target, thread_id: p.id, pid: p.id, mode: 'connection' }, loadProc)
+          }), t('tip_kc'))
+        );
+        act.append(wrap);
+      } else {
+        act.append(h('span', 'badge mut', t('ro_only')));
+      }
       tr.append(
         h('td', 'num adm-mono', p.id), h('td', 'adm-mono', p.user || '-'),
         h('td', 'adm-mono', p.host || '-', p.host ? { 'data-tip': p.host } : null),
@@ -548,9 +559,11 @@
   // Tab 3: Schemas & Tables
   function loadSchemas() {
     const target = $('adm-sch-node').value;
-    if (!target) return;
-    return load('/api/admin/schemas?target=' + encodeURIComponent(target), (d) => {
+    const q = '?' + envQ() + (target ? '&target=' + encodeURIComponent(target) : '');
+    return load('/api/admin/schemas' + q, (d) => {
       st.schemas = d.schemas || [];
+      if (d.engine) syncEnv(d.env, '', d.engine);
+      if (!st.nodes.length && (d.target || d.container)) syncNodes([d.target || d.container]);
       const dlFrag = document.createDocumentFragment();
       dlFrag.append(h('option', '', '', { value: '*' }));
       for (const s of st.schemas.filter((x) => !x.system && !SYS_DBS.has(x.name))) {
@@ -576,14 +589,14 @@
       tdN.append(h('span', 'adm-mono', s.name, s.charset ? { 'data-tip': 'Default charset: ' + s.charset } : null));
       if (isSys) tdN.append(' ', h('span', 'badge mut', 'SYS', { 'data-tip': t('tip_sys_db') }));
       const act = document.createElement('td');
-      if (isSys) {
-        act.append(h('span', 'badge mut', t('locked'), { 'data-tip': t('tip_sys_db') }));
+      if (isSys || !st.isMySQL) {
+        act.append(h('span', 'badge mut', isSys ? t('locked') : t('ro_only'), isSys ? { 'data-tip': t('tip_sys_db') } : null));
       } else {
         act.append(btn('adm-danger', t('drop'), (ev) => {
           ev.stopPropagation();
           askConfirm({
             title: t('drop') + ' · ' + s.name, msg: t('cfm_drop_db'),
-            run: () => postAct('/api/admin/schemas', { action: 'drop', name: s.name, confirm: true }, loadSchemas, true)
+            run: () => postAct('/api/admin/schemas', { env: st.env, target: $('adm-sch-node').value, action: 'drop', name: s.name, confirm: true }, loadSchemas, true)
           });
         }, t('tip_drop_db')));
       }
@@ -615,7 +628,7 @@
     setErr('');
     try {
       st.selSch = name;
-      await postAct('/api/admin/schemas', { action: 'create', name, charset: $('adm-sch-cs').value, confirm: true }, loadSchemas, true);
+      await postAct('/api/admin/schemas', { env: st.env, target: $('adm-sch-node').value, action: 'create', name, charset: $('adm-sch-cs').value, confirm: true }, loadSchemas, true);
       inp.value = '';
     } catch (e) { setErr(e.message); toast(e.message, 'err'); } finally { st.busy = false; }
   });
@@ -623,7 +636,13 @@
   // Tab 4: Users & Privileges
   function loadUsers() {
     const target = $('adm-usr-node').value;
-    if (target) return load('/api/admin/users?target=' + encodeURIComponent(target), (d) => { st.users = d.users || []; renderUsers(); });
+    const q = '?' + envQ() + (target ? '&target=' + encodeURIComponent(target) : '');
+    return load('/api/admin/users' + q, (d) => {
+      st.users = d.users || [];
+      if (d.engine) syncEnv(d.env, '', d.engine);
+      if (!st.nodes.length && (d.target || d.container)) syncNodes([d.target || d.container]);
+      renderUsers();
+    });
   }
 
   function renderUsers() {
@@ -633,19 +652,19 @@
       const tr = document.createElement('tr');
       const prot = !!(u.protected || u.user === 'root' || u.user === 'repl_user' || String(u.user || '').startsWith('mysql.'));
       const act = document.createElement('td');
-      if (prot) {
-        act.append(h('span', 'badge mut', t('sys'), { 'data-tip': t('tip_sys_u') }));
+      if (prot || !st.isMySQL) {
+        act.append(h('span', 'badge mut', prot ? t('sys') : t('ro_only'), prot ? { 'data-tip': t('tip_sys_u') } : null));
       } else {
         const nextAct = u.account_locked ? 'unlock' : 'lock';
         const wrap = h('div', 'adm-row');
         wrap.append(
           btn('', t(nextAct), () => askConfirm({
             title: t(nextAct) + ' · ' + u.user + '@' + u.host, msg: t('cfm_lock_u'),
-            run: () => postAct('/api/admin/users', { action: nextAct, user: u.user, host: u.host, confirm: true }, loadUsers)
+            run: () => postAct('/api/admin/users', { env: st.env, target: $('adm-usr-node').value, action: nextAct, user: u.user, host: u.host, confirm: true }, loadUsers)
           }), t('tip_lock')),
           btn('adm-danger', t('drop'), () => askConfirm({
             title: t('drop') + ' · ' + u.user + '@' + u.host, msg: t('cfm_drop_u'),
-            run: () => postAct('/api/admin/users', { action: 'drop', user: u.user, host: u.host, confirm: true }, loadUsers)
+            run: () => postAct('/api/admin/users', { env: st.env, target: $('adm-usr-node').value, action: 'drop', user: u.user, host: u.host, confirm: true }, loadUsers)
           }), t('tip_drop_u'))
         );
         act.append(wrap);
@@ -668,7 +687,7 @@
     setErr('');
     try {
       await postAct('/api/admin/users', {
-        action: 'create', user: $('adm-u-name').value.trim(), host: $('adm-u-host').value.trim() || '%',
+        env: st.env, target: $('adm-usr-node').value, action: 'create', user: $('adm-u-name').value.trim(), host: $('adm-u-host').value.trim() || '%',
         password: $('adm-u-pass').value, role: $('adm-u-role').value, schema: $('adm-u-sch').value.trim() || '*', confirm: true
       }, loadUsers);
       $('adm-u-pass').value = '';
@@ -678,11 +697,15 @@
 
   // Tab 5: Variables & Live Tuning
   function loadVars() {
+    if (!st.isMySQL) { st.varsSupported = false; syncCapabilities(); renderVars(); return Promise.resolve(); }
     const target = $('adm-var-node').value;
-    if (!target) return;
-    const q = '?target=' + encodeURIComponent(target) + '&prefix=' + encodeURIComponent($('adm-var-pre').value);
+    const q = '?' + envQ() + '&prefix=' + encodeURIComponent($('adm-var-pre').value) + (target ? '&target=' + encodeURIComponent(target) : '');
     return load('/api/admin/variables' + q, (d) => {
+      st.varsSupported = d.supported !== false;
+      if (d.engine) syncEnv(d.env, '', d.engine);
+      if (!st.varsSupported) { st.vars = []; renderVars(); return; }
       st.vars = d.variables || [];
+      if (!st.nodes.length && d.target) syncNodes([d.target]);
       if (Array.isArray(d.allowlist) && d.allowlist.length) {
         st.allow = d.allowlist;
         const sel = $('adm-tune-name');
@@ -722,6 +745,10 @@
 
   function renderVars() {
     if (st.tab !== 'vars') return;
+    const sup = st.isMySQL && st.varsSupported !== false;
+    if ($('adm-var-split')) $('adm-var-split').hidden = !sup;
+    if ($('adm-var-unsup')) $('adm-var-unsup').hidden = sup;
+    if (!sup) return;
     const q = $('adm-var-q').value.trim().toLowerCase();
     const rows = q ? st.vars.filter((v) => v.name.toLowerCase().includes(q) || String(v.value).toLowerCase().includes(q)) : st.vars;
     $('adm-var-cnt').textContent = String(rows.length);

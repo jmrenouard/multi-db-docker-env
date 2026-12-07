@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-286 -- Lot 4 PR-39b: Admin Tab `?env=`, `POST` `env`/`target` & Row Guards (`#941`)
+- **Meta**: `2026-12-07` | `#941` | `feat/issue-941-lot4-admin-ui-tabs` | `Processlist`/`Schemas`/`Users`/`Variables`/`GR` multi-env wiring & row capability guards; checks pass (`< 14.8K`).
+
 ### ACT-285 -- Lot 4 PR-39a: Adaptive Admin Sync & Capabilities (`#941`)
 - **Meta**: `2026-12-07` | `#941` | `feat/issue-941-lot4-admin-ui-multienv` (`PR-39b` next) | checks pass (`< 14.8K`).
 
