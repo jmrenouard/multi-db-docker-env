@@ -105,10 +105,11 @@
     return node;
   }
 
-  function clear(node) { node.replaceChildren(); }
+  function clear(node) { if (node) node.replaceChildren(); }
 
   function setErr(id, msg) {
     const box = $(id);
+    if (!box) return;
     box.textContent = msg || '';
     box.hidden = !msg;
   }
@@ -350,15 +351,14 @@
   }
 
   function switchWsTab(tab, autoLoad = true) {
+    if (tab !== 'nodes' && tab !== 'logs') tab = 'nodes';
     state.wsTab = tab;
     root.querySelectorAll('.cat-tab').forEach((b) => b.classList.toggle('on', b.dataset.wtab === tab));
-    ['nodes', 'console', 'admin', 'datasets', 'logs'].forEach((t) => {
+    ['nodes', 'logs'].forEach((t) => {
       if ($('cat-pane-' + t)) $('cat-pane-' + t).hidden = t !== tab;
     });
     if (!autoLoad || !state.wsData) return;
-    if (tab === 'admin') loadAdmin();
-    else if (tab === 'datasets') loadDatasets();
-    else if (tab === 'logs') loadLogs();
+    if (tab === 'logs') loadLogs();
   }
 
   openWorkspace = async function (envId, tab, container) {
@@ -479,9 +479,9 @@
       if (isUp) {
         if (n.kind === 'node') {
           acts.appendChild(mkBtn(tr('query'), 'pri', TIPS.query, () => {
-            state.qTarget = n.container;
-            renderConsole(ws);
-            switchWsTab('console', false);
+            window.dispatchEvent(new CustomEvent('mdb:open-sql', {
+              detail: { env: state.wsEnv, container: n.container, target: n.container },
+            }));
           }));
         }
         acts.appendChild(confirmBtn(tr('restart'), '', TIPS.nodeRestart, () => runNodeAction(n.container, 'restart')));
@@ -594,6 +594,7 @@
   }
 
   renderConsole = function (ws) {
+    if (!$('cat-q-tabs')) return;
     const targets = getTargets(ws);
     if (!targets.length) {
       clear($('cat-q-tabs'));
@@ -744,7 +745,7 @@
   };
 
   loadAdmin = async function () {
-    if (!state.wsEnv) return;
+    if (!state.wsEnv || !$('cat-adm-ctr')) return;
     const ctr = $('cat-adm-ctr').value;
     setErr('cat-ws-err', '');
     try {
@@ -772,6 +773,7 @@
 
   renderDatasetsData = function (res) {
     const grid = $('cat-ds-grid');
+    if (!grid) return;
     const empty = $('cat-ds-empty');
     clear(grid);
     empty.hidden = true;

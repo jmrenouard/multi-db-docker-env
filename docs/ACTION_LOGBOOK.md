@@ -87,7 +87,7 @@
 ## 2. Completed Actions (`COMPLETED`)
 
 ### ACT-287 -- Lot 4 PR-40a: 2-Tab Solutions Markup & `ops.js` Routing (`#944`)
-- **Meta**: `2026-12-07` | `#944` | `refactor/issue-944-lot4-solutions-2tab-ops` (`PR-40b` next for `catalog.js` slimming); checks pass (`< 14.8K`).
+- **Meta**: `2026-12-07` | `#944` | `refactor/issue-944-lot4-solutions-2tab-ops` (`PR-40b` next) | null-safe `clear`/`setErr`/`switchWsTab`, node `Query` -> `mdb:open-sql`; checks pass (`< 14.5K`).
 
 ### ACT-286 -- Lot 4 PR-39b: Admin Tab `?env=`, `POST` `env`/`target` & Row Guards (`#941`)
 - **Meta**: `2026-12-07` | `#941` | `feat/issue-941-lot4-admin-ui-tabs` | `Processlist`/`Schemas`/`Users`/`Variables`/`GR` multi-env wiring & row capability guards; checks pass (`< 14.8K`).
