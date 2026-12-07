@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-289 -- Lot 4 PR-40c: Remove Dead Catalog Admin/Datasets JS & i18n (`#944`)
+- **Meta**: `2026-12-07` | `#944` | `refactor/issue-944-lot4-catalog-cleanup` (`PR-40d` next for `catalog.css`) | removed dead `catalog.js` Admin/Datasets code + unused i18n keys; checks pass (`< 14.8K`).
+
 ### ACT-288 -- Lot 4 PR-40b: Wire Quick Actions & Remove Console Code (`#944`)
 - **Meta**: `2026-12-07` | `#944` | `refactor/issue-944-lot4-catalog-slim` (`PR-40c` next for Admin/Datasets/CSS cleanup); checks pass (`< 14.8K`).
 

@@ -16,15 +16,10 @@
     close: 'Fermer', kpiTotal: 'Solutions', kpiRunning: 'En cours', kpiContainers: 'Conteneurs actifs',
     kpiEngines: 'Moteurs', all: 'Tous', standalone: 'Autonome', cluster: 'Cluster',
     runningOnly: 'Actifs uniquement', refresh: 'Actualiser', empty: 'Aucune solution ne correspond aux filtres.',
-    back: '\u2190 Catalogue', grAdmin: 'Admin GR', sqlWb: 'Workbench SQL', admView: 'Admin', dsView: 'Bases Test', tabNodes: 'Nœuds & Télémétrie', tabConsole: 'Console Requêtes',
-    tabAdmin: 'Sessions & Admin', tabDatasets: 'Bases Test (test_db)', tabLogs: 'Logs Direct',
-    db: 'Base', run: 'Exécuter', test: 'Tester', node: 'Conteneur', sessions: 'Sessions actives', databases: 'Bases & Tailles',
-    users: 'Utilisateurs & Rôles', tail: 'Lignes',
+    back: '\u2190 Catalogue', grAdmin: 'Admin GR', sqlWb: 'Workbench SQL', admView: 'Admin', dsView: 'Bases Test',
+    tabNodes: 'Nœuds & Télémétrie', tabLogs: 'Logs Direct', test: 'Tester', node: 'Conteneur', tail: 'Lignes',
     helpCatalog: 'Pilotez les 32 environnements sur 7 moteurs : démarrer, stopper (volumes conservés), redémarrer, supprimer (volumes purgés), tester ou administrer.',
     helpNodes: 'État temps réel par conteneur, version, rôle et ports. Démarrez/stoppez/redémarrez un pod ou lancez un switchover HA.',
-    helpConsole: 'Choisissez un onglet conteneur pour exécuter SQL ou mongosh via stdin (timeout 15s). Ctrl+Enter pour lancer.',
-    helpAdmin: 'Consultez les sessions actives, annulez ou tuez un backend (MySQL, MariaDB, Percona, PostgreSQL), bases et rôles.',
-    helpDatasets: 'Découvrez et injectez les jeux test_db (Sakila, Employees, Sirene) sur MySQL, MariaDB, Percona ou PostgreSQL.',
     helpLogs: 'Affichez les logs stdout/stderr masqués de chaque conteneur avec limite de lignes.',
   };
 
@@ -33,21 +28,17 @@
     en: {
       start: 'Start', stop: 'Stop', restart: 'Restart', del: 'Delete', test: 'Test', manage: 'Manage',
       query: 'Query', promote: 'Promote', switchover: 'Switchover', confirm: 'Confirm', cancel: 'Cancel',
-      running: 'RUNNING', stopped: 'STOPPED', killQ: 'Kill Query', killC: 'Kill Conn',
-      inject: 'Inject', reinject: 'Re-inject', installed: 'INSTALLED', available: 'AVAILABLE', missing: 'MISSING',
-      noNodes: 'No containers found for this environment.', noRows: 'No entries.',
-      dsUnsupported: 'Test DB injection is supported for MySQL, MariaDB, Percona, and PostgreSQL solutions.',
-      searchPh: 'Search ID, engine, port...', rows: 'rows', truncated: 'truncated',
+      running: 'RUNNING', stopped: 'STOPPED',
+      noNodes: 'No containers found for this environment.',
+      searchPh: 'Search ID, engine, port...',
       standalone: 'standalone', ctr: 'ctr',
     },
     fr: {
       start: 'Démarrer', stop: 'Stopper', restart: 'Redémarrer', del: 'Supprimer', test: 'Tester', manage: 'Gérer',
       query: 'Requête', promote: 'Promouvoir', switchover: 'Switchover', confirm: 'Confirmer', cancel: 'Annuler',
-      running: 'ACTIF', stopped: 'ARRÊTÉ', killQ: 'Kill Req', killC: 'Kill Conn',
-      inject: 'Injecter', reinject: 'Réinjecter', installed: 'INSTALLÉ', available: 'DISPONIBLE', missing: 'ABSENT',
-      noNodes: 'Aucun conteneur détecté pour cet environnement.', noRows: 'Aucune entrée.',
-      dsUnsupported: "L'injection test_db est supportée sur MySQL, MariaDB, Percona et PostgreSQL.",
-      searchPh: 'Filtrer par ID, moteur, port...', rows: 'lignes', truncated: 'tronqué',
+      running: 'ACTIF', stopped: 'ARRÊTÉ',
+      noNodes: 'Aucun conteneur détecté pour cet environnement.',
+      searchPh: 'Filtrer par ID, moteur, port...',
       standalone: 'Autonome', ctr: 'ctn',
     },
   };
@@ -58,8 +49,7 @@
     gr: 'Open MySQL Group Replication Admin tab', switchover: 'Trigger HA primary switchover',
     nodeStart: 'Start this container', nodeStop: 'Stop this container',
     nodeRestart: 'Restart this container', query: 'Open query console for this container',
-    promote: 'Promote this node to primary', killQ: 'Cancel active statement',
-    killC: 'Terminate client backend', inject: 'Inject test_db dataset asynchronously',
+    promote: 'Promote this node to primary',
   };
   const tr = (k) => (DYN[lang()] && DYN[lang()][k]) || DYN.en[k] || k;
 
@@ -77,7 +67,6 @@
     wsEnv: null,
     wsData: null,
     wsTab: 'nodes',
-    dsData: null,
   };
 
   // Safe DOM construction helpers (zero innerHTML).
@@ -302,10 +291,7 @@
       stopJobPoll();
       toast(job.env + ' ' + job.action + ': ' + job.status, job.status === 'succeeded' ? 'ok' : 'err');
       loadCatalog(false);
-      if (state.wsEnv === job.env) {
-        await loadWorkspaceStatus();
-        if (state.wsTab === 'datasets') loadDatasets();
-      }
+      if (state.wsEnv === job.env) await loadWorkspaceStatus();
       if (M().refreshStatus) M().refreshStatus();
     } catch (err) {
       stopJobPoll();
@@ -332,10 +318,6 @@
 
   // --- Universal Multi-Engine Solution Workspace & Nodes Telemetry ---
 
-  let loadAdmin = () => {};
-  let renderAdminData = () => {};
-  let loadDatasets = () => {};
-  let renderDatasetsData = () => {};
   let loadLogs = () => {};
 
   function getTargets(ws) {
@@ -359,7 +341,6 @@
   openWorkspace = async function (envId, tab) {
     state.wsEnv = envId;
     state.wsData = null;
-    state.dsData = null;
     $('cat-log-out').textContent = '';
     setErr('cat-ws-err', '');
     $('cat-browser').hidden = true;
@@ -411,14 +392,12 @@
     const targets = getTargets(ws);
     const targetOpts = targets.map((t) => ({ value: t.container, label: t.label || t.container }));
     const allOpts = (ws.nodes || []).map((n) => ({ value: n.container, label: n.container + (n.kind ? ' [' + n.kind + ']' : '') }));
-    if ($('cat-ds-ctr')) fillSelect($('cat-ds-ctr'), targetOpts.length ? targetOpts : allOpts);
     fillSelect($('cat-log-ctr'), allOpts.length ? allOpts : targetOpts);
   }
 
   onLangWorkspace = function () {
     if (!state.wsData) return;
     renderWorkspace();
-    if (state.dsData) renderDatasetsData(state.dsData);
   };
 
   function renderNodes(ws) {
@@ -540,165 +519,7 @@
   });
   root.querySelectorAll('.cat-tab').forEach((b) => b.addEventListener('click', () => switchWsTab(b.dataset.wtab)));
 
-  // --- Admin Snapshot, Test DBs & Live Logs ---
-
-  function mkTable(headers, rows, emptyMsg, headerTips) {
-    if (!rows || !rows.length) return el('div', { cls: 'cat-mut', text: emptyMsg || tr('noRows') });
-    const thead = el('thead', null, el('tr', null, ...headers.map((h) => el('th', { text: h, tip: headerTips && headerTips[h] }))));
-    const tbody = el('tbody', null, ...rows.map((r) => el('tr', null, ...r.map((cell) => {
-      if (cell === null) return el('td', null, el('span', { cls: 'cat-mut', text: 'NULL' }));
-      return el('td', { cls: 'cat-num' }, cell === undefined ? '' : cell);
-    }))));
-    return el('table', { cls: 'tbl' }, thead, tbody);
-  }
-
-  renderAdminData = function (res) {
-    if (!res) return;
-    const ctr = res.container || $('cat-adm-ctr').value;
-    const replBox = $('cat-adm-repl');
-    clear(replBox);
-    const replEntries = res.replication ? Object.entries(res.replication).filter(([, v]) => v != null && String(v).trim() !== '') : [];
-    replBox.hidden = !replEntries.length;
-    if (replEntries.length) {
-      const row = el('div', { cls: 'cat-row' }, el('span', { cls: 'cat-kicker', text: 'Replication' }));
-      replEntries.forEach(([k, v]) => row.appendChild(el('span', { cls: 'badge cyan cat-mono', tip: 'Live replication metric reported by this container', text: k + '=' + v })));
-      replBox.appendChild(row);
-    }
-
-    const sessHeaders = ['PID', 'User', 'Host', 'DB', 'Cmd', 'Time(s)', 'State', 'Query'];
-    const sessTips = {
-      PID: 'Backend thread or process identifier',
-      User: 'Authenticated database user',
-      Host: 'Client network address or container',
-      DB: 'Selected database or schema',
-      Cmd: 'Current session command or activity type',
-      'Time(s)': 'Elapsed duration in seconds',
-      State: 'Execution state reported by the database engine',
-      Query: 'Currently executing query text',
-      Actions: 'Cancel active statement or terminate connection',
-    };
-    if (res.supports_kill) sessHeaders.push('Actions');
-    const sessRows = (res.sessions || []).map((s) => {
-      const row = [s.id, s.user, s.host, s.db, s.command, s.time_sec, s.state, s.info];
-      if (res.supports_kill) {
-        const pid = Number(s.id);
-        const cell = el('div', { cls: 'cat-row' });
-        if (Number.isInteger(pid) && pid > 0) {
-          cell.append(
-            mkBtn(tr('killQ'), 'cat-btn-warn', TIPS.killQ, () => killSession(ctr, pid, 'query')),
-            confirmBtn(tr('killC'), 'cat-btn-err', TIPS.killC, () => killSession(ctr, pid, 'connection')),
-          );
-        }
-        row.push(cell);
-      }
-      return row;
-    });
-    clear($('cat-adm-sess'));
-    $('cat-adm-sess').appendChild(mkTable(sessHeaders, sessRows, null, sessTips));
-
-    clear($('cat-adm-dbs'));
-    $('cat-adm-dbs').appendChild(mkTable(['Database', 'Size (MB)', 'Tables'], (res.databases || []).map((d) => [d.name, d.size_mb, d.tables]), null, {
-      Database: 'Database or schema name',
-      'Size (MB)': 'Total estimated storage size in megabytes',
-      Tables: 'Number of tables or collections',
-    }));
-
-    clear($('cat-adm-users'));
-    $('cat-adm-users').appendChild(mkTable(['User', 'Role'], (res.users || []).map((u) => [u.name, u.role]), null, {
-      User: 'Database user or login identifier',
-      Role: 'Assigned role, host scope, or superuser flags',
-    }));
-  };
-
-  loadAdmin = async function () {
-    if (!state.wsEnv || !$('cat-adm-ctr')) return;
-    const ctr = $('cat-adm-ctr').value;
-    setErr('cat-ws-err', '');
-    try {
-      const q = ctr ? '?container=' + encodeURIComponent(ctr) : '';
-      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/admin' + q);
-      state.admData = res;
-      if (res.error) setErr('cat-ws-err', res.error);
-      renderAdminData(res);
-    } catch (err) {
-      setErr('cat-ws-err', err.message || 'Failed to load admin snapshot');
-    }
-  };
-
-  async function killSession(container, pid, mode) {
-    try {
-      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/admin/kill', {
-        method: 'POST', body: { container, pid, mode },
-      });
-      toast(res.message || ('Kill ' + mode + ' #' + pid), res.ok ? 'ok' : 'err');
-      loadAdmin();
-    } catch (err) {
-      toast(err.message || 'Kill failed', 'err');
-    }
-  }
-
-  renderDatasetsData = function (res) {
-    const grid = $('cat-ds-grid');
-    if (!grid) return;
-    const empty = $('cat-ds-empty');
-    clear(grid);
-    empty.hidden = true;
-    if (!res) return;
-    if (!res.supported) {
-      empty.textContent = tr('dsUnsupported');
-      empty.hidden = false;
-      return;
-    }
-    const list = res.datasets || [];
-    if (!list.length) {
-      empty.textContent = tr('noRows');
-      empty.hidden = false;
-      return;
-    }
-    list.forEach((d) => {
-      const stCls = d.installed ? 'grn' : d.available ? 'cyan' : 'mut';
-      const stTxt = d.installed ? tr('installed') : d.available ? tr('available') : tr('missing');
-      const acts = el('div', { cls: 'cat-sol-act' });
-      if (d.available) {
-        acts.appendChild(d.installed
-          ? confirmBtn(tr('reinject'), 'cat-btn-warn', TIPS.inject, () => injectDataset(d.id))
-          : mkBtn(tr('inject'), 'pri', TIPS.inject, () => injectDataset(d.id)));
-      }
-      const stTip = d.installed ? 'Dataset schema is already installed on this solution' : d.available ? 'Dataset SQL files are ready to inject' : 'Dataset SQL files are missing locally';
-      grid.appendChild(el('article', { cls: 'card cat-node' },
-        el('div', { cls: 'cat-sol-hd' },
-          el('strong', { cls: 'cat-sol-id', text: d.name || d.id }),
-          el('span', { cls: 'badge ' + stCls, tip: stTip, text: stTxt }),
-        ),
-        el('div', { cls: 'cat-sol-meta' }, el('span', { cls: 'cat-mono', tip: 'Target schema name created by this dataset', text: d.schema || d.id })),
-        el('p', { cls: 'cat-sol-desc', text: d.description || '' }),
-        acts,
-      ));
-    });
-  };
-
-  loadDatasets = async function () {
-    if (!state.wsEnv) return;
-    setErr('cat-ws-err', '');
-    try {
-      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/datasets');
-      state.dsData = res;
-      renderDatasetsData(res);
-    } catch (err) {
-      setErr('cat-ws-err', err.message || 'Failed to load datasets');
-    }
-  };
-
-  async function injectDataset(dataset) {
-    try {
-      const job = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/datasets/inject', {
-        method: 'POST', body: { dataset, container: $('cat-ds-ctr').value || '' },
-      });
-      attachJob(job);
-    } catch (err) {
-      toast(err.message || 'Dataset injection failed', 'err');
-    }
-  }
+  // --- Live Logs ---
 
   loadLogs = async function () {
     if (!state.wsEnv) return;
@@ -716,7 +537,6 @@
     }
   };
 
-  if ($('cat-ds-refresh')) $('cat-ds-refresh').addEventListener('click', loadDatasets);
   $('cat-log-ctr').addEventListener('change', loadLogs);
   $('cat-log-tail').addEventListener('change', loadLogs);
   $('cat-log-refresh').addEventListener('click', loadLogs);
