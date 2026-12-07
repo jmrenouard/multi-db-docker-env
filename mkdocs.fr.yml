@@ -98,6 +98,7 @@ nav:
     - 03-reference-fr/pg-multimaster-et-benchmarks.md
     - 03-reference-fr/scripts-utilitaires.md
     - 03-reference-fr/suites-de-tests.md
+    - 03-reference-fr/reference-pipeline-release.md
   - Présentation:
     - Aperçu du projet: overview-fr.md
     - Explications:
