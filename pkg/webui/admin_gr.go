@@ -74,25 +74,19 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	s.registerAdminServerRoutes(mux)
 }
 
-func (s *Server) resolveAdminEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, ClusterProfile, bool) {
+func (s *Server) resolveAdminEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, bool) {
 	if raw = strings.TrimSpace(raw); raw == "" {
 		raw = s.env.ID
 	}
 	if s.cfg.Profile != nil && strings.EqualFold(raw, s.env.ID) {
-		return s.env, true, s.profile, true
+		return s.env, true, true
 	}
 	env, found := catalog.DefaultCatalog().Lookup(raw)
 	if !found || env.Status != catalog.StatusActive {
 		badReq(w, "unknown or EOL environment")
-		return env, false, ClusterProfile{}, false
+		return env, false, false
 	}
-	if env.ID != "innodb" && env.ID != "innodb97" {
-		return env, false, ClusterProfile{}, true
-	}
-	if !strings.EqualFold(s.env.ID, env.ID) {
-		return env, true, profileForCatalogEnv(env), true
-	}
-	return env, true, s.profile, true
+	return env, env.ID == "innodb" || env.ID == "innodb97", true
 }
 
 func (s *Server) forEnv(env catalog.Environment) *Server {
@@ -107,23 +101,6 @@ func (s *Server) forEnv(env catalog.Environment) *Server {
 		routes[rt.ID] = rt
 	}
 	return &Server{cfg: cfg, env: env, statsPort: prof.StatsPort, profile: prof, routes: routes, datasets: s.datasets, dsMap: s.dsMap, jobs: s.jobStore()}
-}
-
-func (s *Server) forProfile(prof ClusterProfile) *Server {
-	if strings.EqualFold(prof.Env, s.env.ID) {
-		return s
-	}
-	env, ok := catalog.DefaultCatalog().Lookup(prof.Env)
-	if !ok || env.Status != catalog.StatusActive {
-		env = catalog.Environment{ID: prof.Env, Category: catalog.CategoryCluster, Engine: "mysql", Version: prof.EngineVersion, Status: catalog.StatusActive}
-		for _, n := range prof.Nodes {
-			env.Nodes = append(env.Nodes, catalog.NodeSpec{ID: n.ID, Container: n.Container, HostPort: n.HostPort, InternalPort: 3306})
-		}
-		if prof.ProxyContainer != "" {
-			env.Proxies = []catalog.ProxySpec{{Name: "HAProxy", Container: prof.ProxyContainer, Type: "haproxy", RWPort: prof.RWPort, ROPort: prof.ROPort, StatsPort: prof.StatsPort}}
-		}
-	}
-	return s.forEnv(env)
 }
 
 func writeAdminErr(w http.ResponseWriter, status int, msg string) {
@@ -329,7 +306,7 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
 	if !ok {
 		return
 	}
@@ -587,7 +564,7 @@ func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(rawEnv) == "" {
 		rawEnv = r.URL.Query().Get("env")
 	}
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, rawEnv)
+	env, isInnoDB, ok := s.resolveAdminEnv(w, rawEnv)
 	if !ok {
 		return
 	}

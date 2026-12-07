@@ -54,9 +54,8 @@ func (m *adminMockRunner) hasSQL(ctr, sub string) bool {
 }
 
 func newAdminTestSrv(t *testing.T, env string, fn func(ctr, sql string) (string, string, int, error)) (*Server, *adminMockRunner) {
-	prof := DefaultProfiles()[env]
 	mr := &adminMockRunner{t: t, fn: fn}
-	return NewServer(Config{Env: env, Password: "test_secret_pwd", Profile: &prof, Runner: mr}), mr
+	return NewServer(Config{Env: env, Password: "test_secret_pwd", Runner: mr}), mr
 }
 
 func adminReq(t *testing.T, h http.Handler, method, path, body string, want int) *httptest.ResponseRecorder {
@@ -153,17 +152,16 @@ func TestAdminGRDetailsHealthyAndMismatch(t *testing.T) {
 			t.Fatalf("unexpected custom details: %s", rec.Body.String())
 		}
 		adminReq(t, srv.Handler(), http.MethodPost, "/api/admin/gr/action", `{"env":"custom_gr","action":"start_gr","target":"c1","confirm":true}`, http.StatusOK)
+		adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/schemas?env=custom_gr", "", http.StatusOK)
 	})
 }
 
 func TestAdminGRDetailsLiveHAProxyMatch(t *testing.T) {
 	newLiveSrv := func(t *testing.T, env, csvBody string, fn func(ctr, sql string) (string, string, int, error)) *Server {
-		prof := DefaultProfiles()[env]
 		mr := &adminMockRunner{t: t, fn: fn}
 		return NewServer(Config{
 			Env:      env,
 			Password: "test_secret_pwd",
-			Profile:  &prof,
 			Runner:   mr,
 			StatsFetcher: func(_ context.Context, _ string) (string, error) {
 				return csvBody, nil

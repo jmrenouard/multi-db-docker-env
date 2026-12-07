@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-328 -- PR-3b-2e: Retire `forProfile` & Migrate `query`, `ops_access_proxy`, `admin_test` (`#1011`)
+- **Meta**: `2026-12-07` | `#1011` | `refactor/issue-1011-retire-query-admingr-profile` | migrated `pkg/webui/{query,ops_access_proxy,admin_test}.go` to `s.env`/`s.forEnv`, deleted `forProfile` and the 3rd `ClusterProfile` return value from `resolveAdminEnv` across `admin_gr.go`/`admin_server.go`, added `/api/admin/schemas?env=custom_gr` assertion, and verified Go and Python suites (`< 15,000` bytes).
+
 ### ACT-327 -- PR-3b-2d: Migrate `admin_server.go` to `s.forEnv` & `catalog.Environment` (`#1009`)
 - **Meta**: `2026-12-07` | `#1009` | `refactor/issue-1009-webui-adminserver-catalog` | migrated `pkg/webui/admin_server.go` from `ClusterProfile` / `forProfile` to `catalog.Environment` / `s.forEnv` (preserving custom `Config.Profile` via `resolveAdminEnv` + `s.env`), and verified Go and Python suites (`< 15,000` bytes).
 
