@@ -48,9 +48,6 @@ func runInjectCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 		return nil
 	}
 	ctr, _, _ := resolveEnvContainer(ctx, client, cat, target)
-	if strings.EqualFold(target, "repli") {
-		ctr = client.ResolveContainer(ctx, "mariadb_01")
-	}
 	if running, err := client.IsRunning(ctx, ctr); err != nil || !running {
 		return fmt.Errorf("container %s is not running", ctr)
 	}

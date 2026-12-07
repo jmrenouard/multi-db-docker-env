@@ -14,8 +14,7 @@ func NewMySQLVerifier(cfg Config) *MySQLVerifier {
 	if cfg.Port <= 0 { cfg.Port = 3306 }
 	if cfg.ExpectedNodes <= 0 {
 		switch strings.ToLower(cfg.ClusterType) {
-		case "galera", "innodb", "innodb97": cfg.ExpectedNodes = 3
-		case "repli": cfg.ExpectedNodes = 2
+		case "galera", "repli", "innodb", "innodb97": cfg.ExpectedNodes = 3
 		default: cfg.ExpectedNodes = 1
 		}
 	}
@@ -45,10 +44,14 @@ func (m *MySQLVerifier) execQuery(ctx context.Context, q string) (string, error)
 }
 
 func (m *MySQLVerifier) execVerticalQuery(ctx context.Context, q string) (string, error) {
+	return m.execVerticalOn(ctx, m.cfg.Container, q)
+}
+
+func (m *MySQLVerifier) execVerticalOn(ctx context.Context, ctr, q string) (string, error) {
 	env := []string{"MYSQL_PWD=" + m.cfg.Password}
-	out, err := m.cfg.Executor.Exec(ctx, m.cfg.Container, env, "mariadb", "-u"+m.cfg.User, "-e", q)
+	out, err := m.cfg.Executor.Exec(ctx, ctr, env, "mariadb", "-u"+m.cfg.User, "-e", q)
 	if err != nil {
-		out, err = m.cfg.Executor.Exec(ctx, m.cfg.Container, env, "mysql", "-u"+m.cfg.User, "-e", q)
+		out, err = m.cfg.Executor.Exec(ctx, ctr, env, "mysql", "-u"+m.cfg.User, "-e", q)
 	}
 	return out, err
 }
@@ -67,18 +70,57 @@ func (m *MySQLVerifier) verifyGalera(ctx context.Context, h *ClusterHealth) erro
 	return nil
 }
 
-func (m *MySQLVerifier) verifyRepli(ctx context.Context, h *ClusterHealth) error {
-	out, err := m.execVerticalQuery(ctx, "SHOW REPLICA STATUS\\G;")
-	if err != nil || strings.TrimSpace(out) == "" { out, err = m.execVerticalQuery(ctx, "SHOW SLAVE STATUS\\G;") }
-	if err != nil { return fmt.Errorf("replication query failed: %w", err) }
+func parseRepliFields(out string) (io, sql string, lag int64) {
 	kv := parseVertical(out)
-	io, sql := kv["Slave_IO_Running"], kv["Slave_SQL_Running"]
-	if io == "" { io, sql = kv["Replica_IO_Running"], kv["Replica_SQL_Running"] }
+	io, sql = kv["Slave_IO_Running"], kv["Slave_SQL_Running"]
+	if io == "" {
+		io, sql = kv["Replica_IO_Running"], kv["Replica_SQL_Running"]
+	}
 	lagStr := kv["Seconds_Behind_Master"]
 	if lagStr == "" {
 		lagStr = kv["Seconds_Behind_Source"]
 	}
-	lag, _ := strconv.ParseInt(lagStr, 10, 64)
+	lag, _ = strconv.ParseInt(lagStr, 10, 64)
+	return io, sql, lag
+}
+
+func (m *MySQLVerifier) verifyRepli(ctx context.Context, h *ClusterHealth) error {
+	if strings.Contains(m.cfg.Container, "mariadb_01") {
+		if _, err := m.execQuery(ctx, "SELECT 1;"); err != nil {
+			return fmt.Errorf("replication primary query failed: %w", err)
+		}
+		active, highLag, connecting := 1, false, false
+		for _, idx := range []string{"mariadb_02", "mariadb_03"} {
+			rep := strings.ReplaceAll(m.cfg.Container, "mariadb_01", idx)
+			out, err := m.execVerticalOn(ctx, rep, "SHOW REPLICA STATUS\\G;")
+			if err != nil || strings.TrimSpace(out) == "" {
+				out, err = m.execVerticalOn(ctx, rep, "SHOW SLAVE STATUS\\G;")
+			}
+			if err != nil {
+				continue
+			}
+			io, sql, lag := parseRepliFields(out)
+			if strings.EqualFold(io, "Yes") && strings.EqualFold(sql, "Yes") {
+				active++
+				if lag >= 60 {
+					highLag = true
+				}
+			} else if strings.EqualFold(io, "Connecting") {
+				connecting = true
+			}
+		}
+		h.NodesActive = active
+		if active >= m.cfg.ExpectedNodes && !highLag {
+			h.Status = StatusHealthy
+		} else if active > 1 || connecting {
+			h.Status = StatusDegraded
+		}
+		return nil
+	}
+	out, err := m.execVerticalQuery(ctx, "SHOW REPLICA STATUS\\G;")
+	if err != nil || strings.TrimSpace(out) == "" { out, err = m.execVerticalQuery(ctx, "SHOW SLAVE STATUS\\G;") }
+	if err != nil { return fmt.Errorf("replication query failed: %w", err) }
+	io, sql, lag := parseRepliFields(out)
 	if strings.EqualFold(io, "Yes") && strings.EqualFold(sql, "Yes") {
 		h.NodesActive = m.cfg.ExpectedNodes
 		if lag < 60 { h.Status = StatusHealthy } else { h.Status = StatusDegraded }

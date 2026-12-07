@@ -111,7 +111,7 @@ var baseEnvs = []Environment{
 	sEnv("postgres15", "postgres", "15"),
 
 	cEnv("galera", "mariadb", "11.8", "", "galera_01", "", "MariaDB 3-node Galera cluster + HAProxy", 3306, mCerts),
-	cEnv("repli", "mariadb", "11.8", "", "mariadb_02", "setup_repli.sh", "MariaDB 3-node GTID replication", 3406, mCerts),
+	cEnv("repli", "mariadb", "11.8", "", "mariadb_01", "setup_repli.sh", "MariaDB 3-node GTID replication", 3406, mCerts),
 	cEnv("innodb", "mysql", "8.4", "docker-compose-innodb-cluster.yml", "mysql_node1", "conf/innodb-cluster/setup_cluster.sh", "MySQL 8.4 InnoDB Cluster + HAProxy", 6446, iCerts),
 	withSetup(cEnv("innodb97", "mysql", "9.7", "docker-compose-innodb97-cluster.yml", "mysql97_node1", "conf/innodb-cluster/setup_cluster.sh", "MySQL 9.7 InnoDB Cluster + HAProxy", 6946, i97Cert), []string{"mysql97_node1", "mysql97_node2", "mysql97_node3"}, []string{"INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3", "INNODB_PRIMARY=mysql97_node1"}),
 	pgC("patroni", "17", "node1", "", "PG 17 Patroni HA + etcd + HAProxy", 5000, paCerts),

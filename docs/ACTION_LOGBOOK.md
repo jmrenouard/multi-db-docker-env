@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-316 -- PR-1b-2: Atomic `repli` Primary Container & Verifier Fix (`#987`)
+- **Meta**: `2026-12-07` | `#987` | `fix/issue-987-repli-verifier-targeting` | set `repli` `Container: "mariadb_01"` in `pkg/catalog/catalog.go`, removed `commands_admin.go` `mariadb_02` workaround, set `repli` `ExpectedNodes: 3` and primary+replica probing (`mariadb_02`/`mariadb_03`) in `pkg/dbclient/mysql.go`, updated `catalog_test.go`, `main_test.go`, `dbclient_test.go`, and `RCA-172`; verified Go, Python, and WSL suites (`< 15,000` diff chars).
+
 ### ACT-315 -- PR-1b-1: Web UI Kill Alignment, Citus DefaultDB & Config TestDBDir (`#985`)
 - **Meta**: `2026-12-07` | `#985` | `fix/issue-985-kill-and-targeting-bugs` | added `SupportsKill` (`supports_kill`) to `StatusResponse` (`pkg/webui/status.go`) and aligned `admin.js`; set `citus` `DefaultDB: "labdb"` in `pkg/catalog/catalog.go`; changed `DefaultConfig().TestDBDir` to `"test_db"`; verified Go, Python, and WSL test suites (`< 15,000` diff chars).
 

@@ -23,7 +23,7 @@ import (
 
 func TestDefaultAndResolveContainer(t *testing.T) {
 	cases := map[string]string{
-		"galera": "galera_01", "repli": "mariadb_02", "innodb": "mysql_node1", "innodb97": "mysql97_node1",
+		"galera": "galera_01", "repli": "mariadb_01", "innodb": "mysql_node1", "innodb97": "mysql97_node1",
 		"patroni": "node1", "pgpool": "pgpool", "mongo": "mongo1", "mongo8": "mongo8_n1",
 		"pg17-baseline": "pg17_standalone", "pg-streaming": "pg_stream_primary", "pg-logical": "pg_logical_pub",
 		"pg-birep": "pg_birep_node1", "pg18-streaming": "pg18_stream_primary",
