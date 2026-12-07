@@ -1252,6 +1252,12 @@
 - **Applied Change / Fix**: Removed `bin/mdb.exe` selection in favor of `can_run_mdb`, forwarded `-h`/`--help` before `mkdir -p`, normalized relative `--reports-dir`/`--html`/`--json` values against caller `$PWD`, and tested both in `tests/test_repo_static.py`.
 - **Result & Non-Regression Test**: `go test -count=1 ./...`, `bash -n scripts/aggregate_reports.sh`, `test_config.sh`, and `unittest` pass.
 
+### RCA-169 -- Web UI TDZ `$` Startup Crash & Opengrep `innerHTML` Flags (`#937`)
+- **Date / Linked Action**: `2026-12-07` (`ACT-283`, `ACT-284` / `#937`)
+- **Observed Symptom**: `PR-38b` referenced `$` inside `st` before `const $` initialization (TDZ `ReferenceError`) and triggered Opengrep `innerHTML` warnings on added/modified template strings.
+- **Applied Change / Fix**: Initialized `st.env` after `const $`, added `el()` + `replaceChildren()` DOM helpers across all new UI code, and added `test_js_browser_startup_no_reference_error` (`vm.runInNewContext`) in `tests/test_webui_e2e.py`.
+- **Result & Non-Regression Test**: `test_webui_e2e.py` (9 tests including `vm` startup & live E2E) and `go test -count=1 ./...` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
