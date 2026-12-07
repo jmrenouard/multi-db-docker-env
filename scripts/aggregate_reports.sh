@@ -10,7 +10,7 @@ can_run_mdb() {
     if command -v go >/dev/null 2>&1; then
         return 0
     fi
-    [ -x "$ROOT_DIR/bin/mdb" ] && [ -z "$(find "$ROOT_DIR/cmd" "$ROOT_DIR/pkg" -name '*.go' -newer "$ROOT_DIR/bin/mdb" 2>/dev/null | head -n 1)" ] && [ ! "$ROOT_DIR/go.mod" -nt "$ROOT_DIR/bin/mdb" ]
+    [ -x "$ROOT_DIR/bin/mdb" ] && [ -z "$(find "$ROOT_DIR/cmd" "$ROOT_DIR/pkg" -type f \( -name '*.go' -o -path '*/pkg/webui/assets/*' -o -path '*/pkg/report/templates/*' \) -newer "$ROOT_DIR/bin/mdb" 2>/dev/null | head -n 1)" ] && [ ! "$ROOT_DIR/go.mod" -nt "$ROOT_DIR/bin/mdb" ] && [ ! "$ROOT_DIR/go.sum" -nt "$ROOT_DIR/bin/mdb" ] && [ ! "$ROOT_DIR/VERSION" -nt "$ROOT_DIR/bin/mdb" ]
 }
 
 for arg in "$@"; do

@@ -33,6 +33,7 @@
 | **Phase 17** | Documentation Audit Remediation, ASD-STE100 Parity, Diataxis Indexing & Hygiene Gate (`v2.6.3`) | Fix links/anchors/rules, remove dead audit logs, achieve 0 STE errors across 21 EN/FR docs, Diataxis `INDEX*`, add `test_docs_hygiene.py` & CI step, release `v2.6.3` | Complete | `python -W error::ResourceWarning -m unittest discover -s tests -v`, `release_notes.py --tag v2.6.3 --check` |
 | **Phase 18** | Transparent Data Encryption (TDE) Documentation Parity & `v2.6.4` Release | EN/FR `tde_encryption*.md` guides, `TDE` product matrices, TLS layer note, `INDEX*` & `pg_multimaster*` links, `APP-032`/`IDEA-015`, release `v2.6.4` | Complete | `ste_check.py --no-vocab`, `python -W error::ResourceWarning -m unittest discover -s tests -v`, `release_notes.py --tag v2.6.4 --check` |
 | **Phase 19** | Diataxis Documentation Portal, Versioned MkDocs Material & IONOS CI/CD | MkDocs Material config/hooks, `v2.3.0+` builder, 4-quadrant Diataxis docs (`docs/index.md` + 01..04), 2 unittest suites (`95` tests), `docs-ci`/`docs-publish` workflows, `RCA-143` | Complete | `unittest discover`, `diataxis_check.py --strict --check-ste`, `mkdocs build --strict`, `docs-ci.yml` |
+| **Phase 20** | Architecture Unification & `v2.7.0` Release | Wrapper staleness & CI Go baseline, `pkg/catalog` SSOT, `pkg/ops`, Web UI multi-engine admin, HAProxy + TLS across all stacks | 🔄 In Progress | `go test ./...`, `python -m unittest discover -s tests -v`, `make test-config` |
 
 ---
 
@@ -85,6 +86,9 @@
 | *None* | — | — | — | All current actions are completed and archived below. |
 
 ## 2. Completed Actions (`COMPLETED`)
+
+### ACT-314 -- PR-1a: Wrapper Staleness, CI Go 1.24 Setup & Baseline Test Fixes (`#983`)
+- **Meta**: `2026-12-07` | `#983` | `fix/issue-983-wrapper-ci-baseline` | extended `mdb`, `mdb.cmd`, and `scripts/aggregate_reports.sh` staleness checks to `pkg/webui/assets/*`, `pkg/report/templates/*`, `VERSION`, and `go.sum`; added `actions/setup-go@v5` (`1.24`) to `.github/workflows/ci.yml`; isolated `TestResolveVersion` in `t.TempDir()`; captured `proc.returncode` before `tearDownClass()` in `tests/test_webui_e2e.py`; synced `v2.7.0` + `RCA-171`.
 
 ### ACT-313 -- PR-51: Align `README.md` `./mdb inject`/`backup` Examples & `pkg/*` Tree with Go CLI (`#981`)
 - **Meta**: `2026-12-07` | `#981` | `fix/issue-981-readme-cli-parity` | updated `README.md` (`./mdb inject` CLI vs `./mdb ui` datasets, `./mdb backup galera` `/backups` volume, all 11 `pkg/*` subpackages); STE (`0 errors, 0 warnings`), strict MkDocs & unittest pass.

@@ -23,6 +23,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
       - name: Run Python Unit & Documentation Hygiene Tests
         run: |
           python3 -W error::ResourceWarning -m unittest discover -s tests -v
