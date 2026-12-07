@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 var reAdminUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$`)
@@ -42,6 +44,9 @@ type GRMember struct {
 // GRDetailsResponse is returned by GET /api/admin/gr/details.
 type GRDetailsResponse struct {
 	Env                 string     `json:"env"`
+	Engine              string     `json:"engine"`
+	Supported           bool       `json:"supported"`
+	GREnabled           bool       `json:"gr_enabled"`
 	EngineVersion       string     `json:"engine_version"`
 	GroupName           string     `json:"group_name"`
 	SinglePrimaryMode   bool       `json:"single_primary_mode"`
@@ -63,9 +68,46 @@ type nodeProbe struct {
 
 // registerAdminRoutes mounts /api/admin/* handlers onto mux.
 func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/gr", s.guardAPI(s.handleAdminGRDetails))
 	mux.HandleFunc("/api/admin/gr/details", s.guardAPI(s.handleAdminGRDetails))
 	mux.HandleFunc("/api/admin/gr/action", s.guardAPI(s.handleAdminGRAction))
 	s.registerAdminServerRoutes(mux)
+}
+
+func (s *Server) resolveAdminEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, ClusterProfile, bool) {
+	if raw = strings.TrimSpace(raw); raw == "" {
+		raw = s.profile.Env
+	}
+	env, found := catalog.DefaultCatalog().Lookup(raw)
+	custom := s.cfg.Profile != nil && strings.EqualFold(raw, s.profile.Env) && !found
+	if !custom && (!found || env.Status != catalog.StatusActive) {
+		badReq(w, "unknown or EOL environment")
+		return env, false, ClusterProfile{}, false
+	}
+	if !custom && env.ID != "innodb" && env.ID != "innodb97" {
+		return env, false, ClusterProfile{}, true
+	}
+	if !custom && !strings.EqualFold(s.profile.Env, env.ID) {
+		return env, true, DefaultProfiles()[env.ID], true
+	}
+	return env, true, s.profile, true
+}
+
+func (s *Server) forProfile(prof ClusterProfile) *Server {
+	if strings.EqualFold(prof.Env, s.profile.Env) {
+		return s
+	}
+	cfg := s.cfg
+	cfg.StatsURL, cfg.StatsPort = "", prof.StatsPort
+	routes := make(map[string]targetRoute, len(prof.Nodes)+2)
+	for _, rt := range prof.routes() {
+		routes[rt.ID] = rt
+	}
+	nodes := make(map[string]NodeSpec, len(prof.Nodes))
+	for _, n := range prof.Nodes {
+		nodes[n.ID] = n
+	}
+	return &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodes, datasets: s.datasets, dsMap: s.dsMap, jobs: s.jobStore()}
 }
 
 func writeAdminErr(w http.ResponseWriter, status int, msg string) {
@@ -270,10 +312,22 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	if !ok {
+		return
+	}
+	if !isInnoDB {
+		writeJSON(w, http.StatusOK, GRDetailsResponse{Env: env.ID, Engine: env.Engine, EngineVersion: env.Version, Members: []GRMember{}})
+		return
+	}
+	s.forProfile(prof).writeGRDetails(w, r)
+}
+
+func (s *Server) writeGRDetails(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 
-	resp := GRDetailsResponse{Env: s.profile.Env, EngineVersion: s.profile.EngineVersion, Members: make([]GRMember, 0, len(s.profile.Nodes))}
+	resp := GRDetailsResponse{Env: s.profile.Env, Engine: "mysql", Supported: true, EngineVersion: s.profile.EngineVersion, Members: make([]GRMember, 0, len(s.profile.Nodes))}
 	if len(s.profile.Nodes) > 0 {
 		resp.HAProxyPrimary = s.profile.Nodes[0].ID
 	}
@@ -342,6 +396,7 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mergeGRMembers(&resp, memberRows, probes, livePrimaryUp, livePrimaryOK)
+	resp.GREnabled = resp.GroupName != "" || resp.OnlineMembers > 0
 	if partialErr {
 		resp.Warning = lastErr.Error()
 	}
@@ -493,21 +548,40 @@ func grControlSQL(action, uuid string) (string, string, string) {
 	return "", "", "unsupported action"
 }
 
+type grActionReq struct {
+	Env        string `json:"env"`
+	Action     string `json:"action"`
+	Target     string `json:"target"`
+	MemberUUID string `json:"member_uuid"`
+	Confirm    bool   `json:"confirm"`
+	Force      bool   `json:"force"`
+	Bootstrap  bool   `json:"bootstrap"`
+}
+
 func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodPost) {
 		return
 	}
-	var req struct {
-		Action     string `json:"action"`
-		Target     string `json:"target"`
-		MemberUUID string `json:"member_uuid"`
-		Confirm    bool   `json:"confirm"`
-		Force      bool   `json:"force"`
-		Bootstrap  bool   `json:"bootstrap"`
-	}
+	var req grActionReq
 	if !decodeAdminJSON(w, r, &req) {
 		return
 	}
+	rawEnv := req.Env
+	if strings.TrimSpace(rawEnv) == "" {
+		rawEnv = r.URL.Query().Get("env")
+	}
+	_, isInnoDB, prof, ok := s.resolveAdminEnv(w, rawEnv)
+	if !ok {
+		return
+	}
+	if !isInnoDB {
+		badReq(w, "Group Replication admin is only available for innodb and innodb97")
+		return
+	}
+	s.forProfile(prof).runGRAction(w, r, req)
+}
+
+func (s *Server) runGRAction(w http.ResponseWriter, r *http.Request, req grActionReq) {
 	if !req.Confirm {
 		badReq(w, "confirmation required")
 		return
