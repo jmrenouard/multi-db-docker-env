@@ -1258,6 +1258,13 @@
 - **Applied Change / Fix**: Initialized `st.env` after `const $`, added `el()` + `replaceChildren()` DOM helpers across all new UI code, and added `test_js_browser_startup_no_reference_error` (`vm.runInNewContext`) in `tests/test_webui_e2e.py`.
 - **Result & Non-Regression Test**: `test_webui_e2e.py` (9 tests including `vm` startup & live E2E) and `go test -count=1 ./...` pass.
 
+### RCA-170 -- Transient 502 / Truncation on `/api/ops/proxies/<ctr>/raw` via `socat` Fallback (`#949`)
+- **Date / Linked Action**: `2026-12-07` (`ACT-291` / `#949`)
+- **Observed Symptom**: `test_solutions_ops_backup_access_and_proxy_raw` intermittently received `502 Bad Gateway` (or truncated HTML `26,396` vs `37,397` bytes) when `http://127.0.0.1:8407/` timed out on Docker Desktop and `fetchHAProxy` fell back to `docker exec -i haproxy_innodb socat - TCP:127.0.0.1:8407`.
+- **Root Cause Analysis (5 Whys)**: `docker exec -i` closes `socat` stdin immediately after writing `GET / HTTP/1.0`, causing `socat` to send `shutdown(SHUT_WR)` TCP FIN before HAProxy finishes streaming the response (`len: 0` or truncated body -> `invalid HAProxy response` -> `502`).
+- **Applied Change / Fix**: Added `Connection: close` to the HTTP/1.0 probe and `,shut-none` to the `socat` TCP address (`pkg/webui/haproxy.go`), plus regression assertion in `pkg/webui/status_test.go`.
+- **Result & Non-Regression Test**: 10/10 live `socat` calls return full 37 KB HTML (`</html>` present), `go test -race ./pkg/webui/...` and live `TestWebUILiveClusterE2E` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

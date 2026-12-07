@@ -183,7 +183,7 @@ func TestHAProxySanitizeParseAndFallbackOrder(t *testing.T) {
 	}
 	sWget, calls := mk("wget")
 	if b, s, e := sWget.fetchHAProxy(context.Background(), opts); e != nil || s != "wget" || !strings.Contains(b, "pxname") || len(*calls) != 3 ||
-		!strings.Contains((*calls)[0], "TCP:127.0.0.1:8407") || !strings.Contains((*calls)[1], "UNIX-CONNECT:/tmp/haproxy.sock") || !strings.Contains((*calls)[2], "wget") {
+		!strings.Contains((*calls)[0], "TCP:127.0.0.1:8407,shut-none") || !strings.Contains((*calls)[1], "UNIX-CONNECT:/tmp/haproxy.sock") || !strings.Contains((*calls)[2], "wget") {
 		t.Fatalf("wget: %q %q %v %v", b, s, e, *calls)
 	}
 	sFail, _ := mk("")

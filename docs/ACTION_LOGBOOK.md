@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-291 -- Lot 4 PR-41: `socat` Proxy Raw Fix, Unified Multi-Env E2E & Live `postgres18` Check (`#949`)
+- **Meta**: `2026-12-07` | `#949` | `test/issue-949-lot4-unified-webui-e2e` | fixed `socat` premature TCP FIN (`Connection: close` + `,shut-none` in `pkg/webui/haproxy.go`), rebuilt `bin/mdb.exe`, expanded `pkg/webui/webui_e2e_test.go` + `tests/test_webui_e2e.py` (including live `innodb` & optional `postgres18`); checks pass (`< 14.8K`).
+
 ### ACT-290 -- Lot 4 PR-40d: Remove Unused `catalog.css` Rules (`#944`)
 - **Meta**: `2026-12-07` | `#944` | `refactor/issue-944-lot4-catalog-css-cleanup` | removed unused `.cat-q*`/`.cat-ntab*`/`.cat-sql`/`.cat-kbd`/`.cat-dbinp`/`.cat-repl`/`.cat-split`/`.cat-h3` selectors from `pkg/webui/assets/catalog.css`; checks pass (`< 14.8K`).
 

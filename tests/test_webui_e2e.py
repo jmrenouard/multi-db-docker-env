@@ -218,8 +218,12 @@ class TestWebUILiveClusterE2E(unittest.TestCase):
 
     def test_static_routes_origin_guard_and_live_status(self) -> None:
         for path, code_want in (("/", 200), ("/styles.css", 200), ("/app.js", 200), ("/admin.js", 200), ("/catalog.js", 200), ("/ops.js", 200), ("/favicon.ico", 204)):
-            code, _ = _http_req(self.base_url, path)
+            code, body = _http_req(self.base_url, path)
             self.assertEqual(code, code_want, path)
+            if path == "/":
+                for marker in ('class="brand-mark"', 'id="env-select"', 'id="cat-ws-wb"'):
+                    self.assertIn(marker, body)
+                self.assertNotIn('id="cat-pane-console"', body)
         code, _ = _http_req(self.base_url, "/api/status", headers={"Origin": "https://evil.example"})
         self.assertEqual(code, 403)
         code, raw = _http_req(self.base_url, "/api/status")
@@ -227,6 +231,17 @@ class TestWebUILiveClusterE2E(unittest.TestCase):
         st = json.loads(raw)
         self.assertEqual(len(st["nodes"]), 3)
         self.assertEqual(sum(1 for n in st["nodes"] if n["member_state"] == "ONLINE"), 3)
+        c_in, r_in = _http_req(self.base_url, "/api/status?env=innodb")
+        self.assertEqual(c_in, 200, r_in)
+        self.assertEqual(json.loads(r_in).get("env"), "innodb")
+        c_unk, _ = _http_req(self.base_url, "/api/status?env=unknown")
+        self.assertEqual(c_unk, 400)
+        c_gr, r_gr = _http_req(self.base_url, "/api/admin/gr?env=innodb")
+        self.assertEqual(c_gr, 200, r_gr)
+        self.assertTrue(json.loads(r_gr).get("supported"))
+        c_ds, r_ds = _http_req(self.base_url, "/api/datasets?env=innodb")
+        self.assertEqual(c_ds, 200, r_ds)
+        self.assertTrue(json.loads(r_ds).get("supported"))
 
     def test_sql_workbench_queries_across_nodes_and_haproxy(self) -> None:
         for target in ("mysql_node1", "mysql_node2", "haproxy_rw", "haproxy_ro"):
@@ -310,6 +325,74 @@ class TestWebUILiveClusterE2E(unittest.TestCase):
             if filename:
                 dc, dr = _http_req(self.base_url, f"/api/ops/backups/{filename}", "DELETE")
                 self.assertEqual(dc, 200, dr)
+
+
+class TestWebUILivePostgres18E2E(unittest.TestCase):
+    """Optional live E2E checks against a running postgres-18 container."""
+
+    def test_postgres18_unified_webui_endpoints(self) -> None:
+        mdb_bin = _find_mdb_bin()
+        docker_bin = shutil.which("docker")
+        pg_up = False
+        if docker_bin:
+            res = subprocess.run([docker_bin, "ps", "--format", "{{.Names}}"], capture_output=True, text=True, check=False)
+            pg_up = res.returncode == 0 and "postgres-18" in res.stdout.splitlines()
+        if mdb_bin is None or not pg_up:
+            if os.environ.get("MDB_LIVE_PG18") == "1":
+                self.fail("MDB_LIVE_PG18=1 requires bin/mdb(.exe) and running postgres-18 container")
+            self.skipTest("postgres-18 not running (set MDB_LIVE_PG18=1 when running)")
+        port = _free_port()
+        proc = subprocess.Popen(
+            [str(mdb_bin), "ui", "postgres18", "--port", str(port)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        base_url = f"http://127.0.0.1:{port}"
+        try:
+            deadline = time.monotonic() + 20.0
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    out, err = proc.communicate()
+                    self.fail(f"mdb ui postgres18 exited ({proc.returncode}): {out}\n{err}")
+                try:
+                    c, _ = _http_req(base_url, "/api/status?env=postgres18", timeout=2.0)
+                    if c == 200:
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.25)
+            else:
+                self.fail("Timed out waiting for mdb ui postgres18")
+
+            c, r = _http_req(base_url, "/api/status?env=postgres18")
+            self.assertEqual(c, 200, r)
+            self.assertEqual(json.loads(r).get("engine"), "postgres")
+
+            c, r = _http_req(base_url, "/api/query", "POST", {"env": "postgres18", "target": "postgres-18", "sql": "SELECT version();"})
+            self.assertEqual(c, 200, r)
+            self.assertTrue(json.loads(r).get("ok"), r)
+
+            c, r = _http_req(base_url, "/api/datasets?env=postgres18")
+            self.assertEqual(c, 200, r)
+            self.assertTrue(json.loads(r).get("supported"), r)
+
+            c, r = _http_req(base_url, "/api/admin/processlist?env=postgres18")
+            self.assertEqual(c, 200, r)
+            self.assertIn("processes", json.loads(r))
+
+            c, r = _http_req(base_url, "/api/admin/gr?env=postgres18")
+            self.assertEqual(c, 200, r)
+            self.assertFalse(json.loads(r).get("supported"))
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe is not None:
+                    pipe.close()
 
 
 if __name__ == "__main__":

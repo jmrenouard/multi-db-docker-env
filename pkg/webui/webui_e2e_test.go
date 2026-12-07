@@ -171,6 +171,17 @@ func TestWebUIFullStackHTTPE2E(t *testing.T) {
 		if tc.substr != "" && !strings.Contains(string(body), tc.substr) {
 			t.Fatalf("GET %s missing %q", tc.path, tc.substr)
 		}
+		if tc.path == "/" {
+			html := string(body)
+			for _, want := range []string{`class="brand-mark"`, `id="env-select"`, `id="cat-ws-wb"`, `id="cat-ws-adm"`, `id="cat-ws-ds"`} {
+				if !strings.Contains(html, want) {
+					t.Fatalf("GET / missing %s", want)
+				}
+			}
+			if strings.Contains(html, `id="cat-pane-console"`) {
+				t.Fatalf("GET / should not contain removed #cat-pane-console")
+			}
+		}
 	}
 
 	code, hdr, _ := doReq(t, cl, http.MethodGet, ts.URL+"/api/status", "", "https://evil.example")
@@ -256,5 +267,67 @@ func TestWebUIFullStackHTTPE2E(t *testing.T) {
 		if strings.Contains(string(b), "E2eTopSecret!99") {
 			t.Fatalf("%s %s leaked Config.Password", ep.method, ep.path)
 		}
+	}
+}
+
+type e2eMultiRunner struct{}
+
+func (r *e2eMultiRunner) Run(_ context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
+	cmd := name + " " + strings.Join(args, " ")
+	q := string(stdin)
+	switch {
+	case strings.Contains(cmd, "ps -a"):
+		return []byte("postgres-18\tpostgres:18\trunning\tUp 2m\t0.0.0.0:5432->5432/tcp\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n" +
+			"node1\tpatroni\trunning\tUp 2m\t0.0.0.0:15432->5432/tcp\tcom.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n"), nil, 0, nil
+	case strings.Contains(q, "pg_is_in_recovery"):
+		return []byte("18.1\tf\t2\tpostgres\n"), nil, 0, nil
+	case strings.Contains(q, "__mdb_host"):
+		return []byte("__mdb_host\t__mdb_ro\npostgres-18\tf\nPostgreSQL 18.1\n"), nil, 0, nil
+	case strings.Contains(q, "pg_stat_activity"):
+		return []byte("p\tu\th\td\ts\tt\tw\tq\n42\tpostgres\t127.0.0.1\tpostgres\tactive\t0\t\tSELECT 1\n"), nil, 0, nil
+	case strings.Contains(q, "information_schema.schemata"):
+		return []byte("sakila\n"), nil, 0, nil
+	default:
+		return []byte("ok\n1\n"), nil, 0, nil
+	}
+}
+
+func TestWebUIMultiEnvUnifiedE2E(t *testing.T) {
+	tmp := t.TempDir()
+	srv := webui.NewServer(webui.Config{
+		Env:          "innodb",
+		Password:     "MultiEnvPass!1",
+		TestDBDir:    tmp,
+		QueryTimeout: 5 * time.Second,
+		Runner:       &e2eMultiRunner{},
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	cl := ts.Client()
+
+	c, _, b := doReq(t, cl, http.MethodGet, ts.URL+"/api/status?env=postgres18", "", "")
+	st := decodeMap(t, b)
+	if c != http.StatusOK || st["env"] != "postgres18" || st["engine"] != "postgres" || len(st["nodes"].([]any)) != 1 {
+		t.Fatalf("/api/status?env=postgres18 failed: %d %s", c, string(b))
+	}
+	c, _, b = doReq(t, cl, http.MethodPost, ts.URL+"/api/query", `{"env":"postgres18","target":"postgres-18","sql":"SELECT version();"}`, "")
+	qr := decodeMap(t, b)
+	if c != http.StatusOK || qr["ok"] != true {
+		t.Fatalf("/api/query postgres18 failed: %d %s", c, string(b))
+	}
+	c, _, b = doReq(t, cl, http.MethodGet, ts.URL+"/api/datasets?env=postgres18", "", "")
+	if c != http.StatusOK || decodeMap(t, b)["supported"] != true {
+		t.Fatalf("/api/datasets?env=postgres18 failed: %d %s", c, string(b))
+	}
+	c, _, b = doReq(t, cl, http.MethodGet, ts.URL+"/api/admin/gr?env=patroni", "", "")
+	if c != http.StatusOK || decodeMap(t, b)["supported"] != false {
+		t.Fatalf("/api/admin/gr?env=patroni failed: %d %s", c, string(b))
+	}
+	c, _, b = doReq(t, cl, http.MethodGet, ts.URL+"/api/admin/processlist?env=patroni", "", "")
+	if c != http.StatusOK || len(decodeMap(t, b)["processes"].([]any)) != 1 {
+		t.Fatalf("/api/admin/processlist?env=patroni failed: %d %s", c, string(b))
+	}
+	if c, _, _ := doReq(t, cl, http.MethodGet, ts.URL+"/api/status?env=unknown", "", ""); c != http.StatusBadRequest {
+		t.Fatalf("/api/status?env=unknown = %d, want 400", c)
 	}
 }
