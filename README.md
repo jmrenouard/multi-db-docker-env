@@ -1,4 +1,12 @@
-![multi-db-docker-env](logo.png)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/header-banner-light.svg">
+  <img src="docs/assets/header-banner.svg" alt="Multi-DB Docker Environment — 32 Topologies, Unified ./mdb CLI & Web UI">
+</picture>
+
+# Multi-DB Docker Environment
+
+Deploy 32 database topologies with one Go CLI (`./mdb`) and one live Web UI (`./mdb ui`).
+Run standalone engines, HA clusters, and distributed SQL stacks with pure Go, Traefik/HAProxy routing, TLS PKI, and E2E tests.
 
 | MariaDB | MySQL | Percona | PostgreSQL | MongoDB | Traefik | Docker |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -11,65 +19,79 @@
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg?style=flat-square)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-multi--db--docker--env.lightpath.fr-0088cc?style=flat-square)](https://multi-db-docker-env.lightpath.fr/)
 
-
-The **Traefik reverse proxy** routes traffic to the active database container. Connect through stable host ports: `localhost:3306` (MySQL and MariaDB) or `localhost:5432` (PostgreSQL).
-
-> [!IMPORTANT]
-> **English-Only Policy**: All technical comments within code, configuration files, and documentation in this project MUST be in English ONLY.
+The **Traefik reverse proxy** routes traffic to active standalone containers on `localhost:3306` or `localhost:5432`.
 
 ## 🛰️ Verification Status
 
 | Tier | Tier Name | Last Verified | Status |
 | :--- | :--- | :--- | :--- |
-| **T2** | **Standalone Matrix** | 2026-11-21 | ✅ 11/11 Active Profiles Verified Live E2E |
-| **T3** | **Cluster, HA & Multi-Master (`v2.6.4`)** | 2026-11-22 | ✅ 20/20 Active Clusters Verified Live E2E (31/31 Total, Self-Contained Patroni) |
-| **IMG** | **E2E Docker Image Inventory** | 2026-11-21 | ✅ 31/31 Images (`7` Custom + `24` Upstream) with `./mdb images check` |
+| **T2** | **Standalone Matrix** | 2026-12-06 | ✅ 11/11 Active Profiles Verified Live E2E |
+| **T3** | **Cluster, HA & Multi-Master (`v2.6.4`)** | 2026-12-06 | ✅ 21/21 Active Clusters Verified Live E2E (32 Active + 5 EOL = 37 Total) |
+| **IMG** | **E2E Docker Image Inventory** | 2026-12-06 | ✅ 31/31 Images (`7` Custom + `24` Upstream) with `./mdb images check` |
+
+## ⚡ 60-Second Quick Start
+
+Copy `.env.example` to `.env`, set `DB_ROOT_PASSWORD`, verify host tools, start InnoDB Cluster, and open the Web UI.
+
+```bash
+cp .env.example .env
+./mdb doctor
+./mdb up innodb
+./mdb ui innodb --port 8090
+```
+
+> [!NOTE]
+> If `.env` is absent, `./mdb` defaults `DB_ROOT_PASSWORD` to `rootpass` with a warning. Existing `~/.my.cnf` files back up to `~/.my.cnf.bak` (`0600`).
+
+## 🖥️ Live Web UI (`./mdb ui`)
+
+Switch active environments, run multi-engine SQL queries, inject sample datasets, and manage Group Replication or all 32 solutions.
+
+| View | Live Screenshot | Capabilities |
+| :--- | :--- | :--- |
+| **Overview (`#env-select`)** | ![Web UI Overview](docs/assets/screenshots/webui-overview.png) | Live HAProxy L7 probes, node cards, `#env-select` switcher, and `EN`/`FR` toggle. |
+| **Multi-Engine Workbench** | ![Web UI Multi-Engine](docs/assets/screenshots/webui-multi-engine.png) | Switch seamlessly from MySQL to PostgreSQL 18, MariaDB, or MongoDB. |
+| **SQL Workbench** | ![Web UI SQL Workbench](docs/assets/screenshots/webui-workbench.png) | Execute SQL against node or proxy endpoints with host and read-only badges. |
+| **GR Admin & Server** | ![Web UI GR Admin](docs/assets/screenshots/webui-gr-admin.png) | Promote primary nodes, switch GR modes, kill sessions, and edit `SET GLOBAL`. |
+| **Solutions Control Center** | ![Web UI Solutions](docs/assets/screenshots/webui-solutions.png) | Start, stop, restart, test, delete, and inspect all 32 catalog solutions. |
 
 ## 📋 Prerequisites
 
 Run `./mdb doctor` (`mdb.cmd doctor` on Windows) to verify workstation prerequisites:
 
 * [Docker](https://docs.docker.com/get-docker/) & [Docker Compose v2](https://docs.docker.com/compose/install/) (Docker Desktop on Windows/macOS)
-* `./mdb` (`mdb.cmd` on Windows): runs `bin/mdb` if prebuilt, else falls back automatically to [Go](https://go.dev/) (`>= 1.22`)
-* **macOS**: Docker Desktop + Homebrew tools (`brew install go bash openssl git python`)
-* **Windows**: Run `mdb.cmd` natively in PowerShell or CMD. Use **WSL2**, **Git Bash**, or `choco install make` for `make` wrappers and bash tests.
-* Full cross-platform dependency list: [`PREREQUISITES.txt`](PREREQUISITES.txt).
-
-## ⚙️ Initial Setup
-
-1. *(Recommended)* Copy `.env.example` to `.env` (`cp .env.example .env`) and set `DB_ROOT_PASSWORD` (no quotes):
-
-    ```env
-    # File: .env
-    DB_ROOT_PASSWORD=your_super_secret_password
-    ```
-
-> [!NOTE]
-> If `.env` is absent, `./mdb` and `Makefile` default to `DB_ROOT_PASSWORD=rootpass` with a warning instead of failing. Existing `~/.my.cnf` files are backed up to `~/.my.cnf.bak` (`0600`).
+* `./mdb` (`mdb.cmd` on Windows): runs `bin/mdb` if present, else runs [Go](https://go.dev/) (`>= 1.22`)
+* **macOS**: Docker Desktop and Homebrew tools (`brew install go bash openssl git python`)
+* **Windows**: Run `mdb.cmd` natively in PowerShell, or use WSL2/Git Bash for `make` wrappers
+* Full cross-platform dependency list: [`PREREQUISITES.txt`](PREREQUISITES.txt)
 
 ## ✨ Single Unified Entry Point: `./mdb` (`mdb.cmd` on Windows)
 
-`./mdb` (`mdb.cmd` on Windows) is the **single unified entry point** for all operations. `Makefile`, `interactive_runner.py`, and `mysql_docker.py` act as thin compatibility wrappers and legacy helpers delegating to `./mdb`.
+`./mdb` (`mdb.cmd` on Windows) is the **single unified entry point** for all operations. `Makefile` targets act as thin compatibility wrappers that delegate to `./mdb`.
 
 ### General Commands
 
 | Command | Description | Example |
 | :--- | :--- | :--- |
-| `./mdb help` | Displays categorized CLI usage (`--help`, `-h`). | `./mdb help` |
-| `./mdb catalog` | Lists 31 active + 5 EOL envs (`--category`, `--engine`, `--eol`, `--all`, `--json`). | `./mdb catalog --all` |
-| `./mdb up <env>` | Starts standalone/cluster (auto-PKI, rejects EOL; `start` defaults `mariadb114`). | `./mdb up mysql84` |
-| `./mdb setup <env>` | Runs topology setup script on demand (no-op if none). | `./mdb setup yt-cluster` |
-| `./mdb down [env\|all]` | Stops specified env or all active compose stacks (`alias`: `stop`). | `./mdb down` |
-| `./mdb status` / `info` | Shows active containers across all stacks (`--json`) + recent logs. | `./mdb status` |
+| `./mdb help` | Shows CLI usage (`--help`, `-h`). | `./mdb help` |
+| `./mdb catalog` | Lists 32 active + 5 EOL envs (`--category`, `--engine`, `--all`, `--json`). | `./mdb catalog --all` |
+| `./mdb up <env>` | Starts standalone or cluster stack (auto-PKI, rejects EOL). | `./mdb up mysql84` |
+| `./mdb ui [env]` | Starts 6-view multi-env Web UI on `127.0.0.1` (`--port 8090`). | `./mdb ui innodb --port 8090` |
+| `./mdb setup <env>` | Runs topology setup script on demand. | `./mdb setup yt-cluster` |
+| `./mdb down [env\|all]` | Stops one environment or all stacks (`alias`: `stop`). | `./mdb down` |
+| `./mdb status` / `info` | Shows active containers (`--json`), endpoints, and logs. | `./mdb status` |
 | `./mdb logs [env\|svc]` | Streams or tails container logs (`--tail N`, `-f`). | `./mdb logs galera` |
-| `./mdb client` / `mycnf` | Engine-aware shell (`mariadb`/`psql`/`mongosh`/etc.) or `~/.my.cnf` + `.bak`. | `./mdb client` |
-| `./mdb interactive` | Native bilingual (`en`/`fr`) wizard (`-a`, `-i`, `-l en\|fr`; `alias`: `wizard`). | `./mdb interactive -l en` |
-| `./mdb lint` / `test` | Lints `.sh` + 21 compose YAML; runs Go verifier (`--suite` runs `tests/test_<env>.sh`). | `./mdb lint` |
-| `./mdb bench` / `doctor` | Multi-engine benchmarks (`bench`) and host dependency diagnostics (`doctor`). | `./mdb doctor` |
-| `./mdb pki` / `report` | Native x509 cert gen/verify (`pki`) and JSON/HTML telemetry (`report`). | `./mdb pki verify all` |
-| `./mdb images` | Lists (`--json`), builds (`all\|mariadb\|bucardo\|patroni\|bench`), pulls (`all\|standalone\|clusters\|helpers`), and checks all 31 E2E images. | `./mdb images check` |
+| `./mdb client` / `mycnf` | Opens engine shell or writes `~/.my.cnf`. | `./mdb client` |
+| `./mdb inject` | Loads `sakila`, `employees`, `pg_employees`, or `sirene`. | `./mdb inject employees` |
+| `./mdb backup` / `restore` | Creates or restores logical archives in `./backups/`. | `./mdb backup innodb` |
+| `./mdb audit` | Runs MySQLTuner audits across active stacks. | `./mdb audit galera` |
+| `./mdb interactive` | Starts bilingual (`en`/`fr`) wizard (`-a`, `-i`, `-l en\|fr`). | `./mdb interactive -l en` |
+| `./mdb lint` / `test` | Lints `.sh` + compose YAML; runs Go/suite tests (`--suite`). | `./mdb lint` |
+| `./mdb bench` / `doctor` | Runs multi-engine benchmarks and host diagnostics. | `./mdb doctor` |
+| `./mdb pki` / `report` | Generates/verifies x509 certs and HTML/JSON reports. | `./mdb pki verify all` |
+| `./mdb images` | Lists, builds, pulls, and checks all 31 E2E images. | `./mdb images check` |
 
-> **Wrappers**: `make help|catalog|status|info|stop|client|mycnf|doctor|interactive|lint` and `make build-images|pull-images|check-images` (optional `TARGET=<group>`) delegate to `./mdb`.
+> **Wrappers**: `make help|catalog|status|info|stop|client|mycnf|doctor|interactive|lint` and `make build-images|pull-images|check-images` delegate directly to `./mdb`.
 
 ### Data Management
 
@@ -77,7 +99,7 @@ Use these commands to inject sample databases into an active service or to run t
 
 | Command                            | Icon | Description                                                                                                                              | Example Usage                                    |
 | :--------------------------------- | :--- | :--------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------- |
-| `make inject`                      | 💉   | Alias for `inject-employees` on the active environment. detect correctly Galera or Replication.                                            | `make inject`                                    |
+| `make inject`                      | 💉   | Alias for `inject-employees` on the active environment. Detects Galera or Replication automatically.                                     | `make inject`                                    |
 | `make inject-employees`            | 💉   | Injects `employees` database with auto-detection of environment.                                                                         | `make inject-employees`                          |
 | `make inject-sakila`               | 💉   | Injects `sakila` database with auto-detection of environment.                                                                            | `make inject-sakila`                             |
 | `make inject-data`                 | 💉   | Injects a sample database (`employees` or `sakila`) into a specified running service.                                                      | `make inject-data service=mysql84 db=employees`  |
@@ -265,7 +287,7 @@ graph TD
 ├── 🐳 docker-compose-pg-*.yml      # PostgreSQL streaming, logical, bi-rep, pgEdge, Citus, Bucardo, Cockroach, Yugabyte
 ├── 🚀 mdb / mdb.cmd        # Single unified cross-platform CLI entrypoint (Linux/macOS/Windows)
 ├── 🚀 cmd/mdb/             # Native Go CLI source (`main.go`, `commands_*.go`)
-├── 📦 pkg/                 # Pure-Go orchestration modules (`catalog`, `interactive`, `docker`, `topology`, `bench`, `pki`, `dbclient`, `report`)
+├── 📦 pkg/                 # Pure-Go modules (`catalog`, `interactive`, `docker`, `topology`, `bench`, `pki`, `dbclient`, `report`, `webui`)
 ├── 📜 go.mod               # Go module definition (zero external dependencies)
 ├── 🏛️ docs/                # Diataxis documentation portal + governance registers
 ├── 🛠️ Makefile             # Thin compatibility wrapper delegating to `./mdb` (plus CI/test targets)

@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-307 -- Lot 5A PR-49a: Overhaul README.md Top Hero, Quick Start, WebUI Showcase & CLI (`#973`)
+- **Meta**: `2026-12-07` | `#973` | `docs/issue-973-lot5a-readme-p1` (`PR-49b` next for bottom half) | updated `README.md` top half (`<picture>` adaptive banner, `32 = 11+21` status, 60s quick start, 5-screenshot WebUI showcase, updated `./mdb` CLI table, `L80` typo fix, `pkg/webui` tree entry); STE & strict MkDocs pass.
+
 ### ACT-306 -- Lot 5A PR-48b: Overhaul FR Portal Page with Brand Assets & WebUI Showcase (`#970`)
 - **Meta**: `2026-12-07` | `#970` | `docs/issue-970-lot5a-fr-portal` | upgraded `docs/index_fr.md` to full parity (`<picture>` adaptive banner, 4 `.mdb-metric` cards, `./mdb` quick start, `.mdb-gallery` WebUI screenshots, 4 FR Diataxis cards, governance links); strict MkDocs & unittest pass.
 
