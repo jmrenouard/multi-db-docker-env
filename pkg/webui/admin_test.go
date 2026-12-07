@@ -144,6 +144,16 @@ func TestAdminGRDetailsHealthyAndMismatch(t *testing.T) {
 			t.Fatalf("expected offline mysql97_node3: %+v", resp.Members)
 		}
 	})
+
+	t.Run("custom_profile_details_and_action", func(t *testing.T) {
+		prof := ClusterProfile{Env: "custom_gr", ProxyContainer: "haproxy_custom", StatsPort: 8499, Nodes: []NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}}
+		srv := NewServer(Config{Env: "custom_gr", Password: "test_secret_pwd", Profile: &prof, Runner: &adminMockRunner{t: t}})
+		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details?env=custom_gr", "", http.StatusOK)
+		if !strings.Contains(rec.Body.String(), `"custom_gr"`) || !strings.Contains(rec.Body.String(), `"c1"`) {
+			t.Fatalf("unexpected custom details: %s", rec.Body.String())
+		}
+		adminReq(t, srv.Handler(), http.MethodPost, "/api/admin/gr/action", `{"env":"custom_gr","action":"start_gr","target":"c1","confirm":true}`, http.StatusOK)
+	})
 }
 
 func TestAdminGRDetailsLiveHAProxyMatch(t *testing.T) {

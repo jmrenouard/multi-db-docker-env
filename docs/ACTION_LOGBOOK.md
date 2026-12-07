@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-326 -- PR-3b-2c: Migrate `admin_gr.go` & Delete `Server.nodes` (`#1007`)
+- **Meta**: `2026-12-07` | `#1007` | `refactor/issue-1007-webui-admingr-catalog` | migrated `pkg/webui/admin_gr.go` to `s.env`/`catalog.NodeSpec`, deleted dead `Server.nodes`/`lookupNode`, added custom `Config.Profile` GR test in `admin_test.go`, and verified Go and Python suites (`< 15,000` bytes).
+
 ### ACT-325 -- PR-3b-2b: Migrate `status.go` & `datasets.go` to `pkg/catalog` (`#1005`)
 - **Meta**: `2026-12-07` | `#1005` | `refactor/issue-1005-webui-status-datasets-catalog` | migrated `pkg/webui/status.go` and `pkg/webui/datasets.go` from `s.profile`/`DefaultProfiles()`/`ClusterProfile` to `s.env` and `pkg/catalog` while preserving custom `Config.Profile` overlay, and verified Go and Python suites (`< 15,000` bytes).
 

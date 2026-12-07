@@ -195,7 +195,6 @@ type Server struct {
 	statsPort int
 	profile   ClusterProfile
 	routes    map[string]targetRoute
-	nodes     map[string]NodeSpec
 	datasets  []DatasetSpec
 	dsMap     map[string]DatasetSpec
 	mu        sync.Mutex
@@ -283,10 +282,6 @@ func NewServer(cfg Config) *Server {
 	for _, rt := range prof.routes() {
 		routes[rt.ID] = rt
 	}
-	nodeMap := make(map[string]NodeSpec, len(prof.Nodes))
-	for _, n := range prof.Nodes {
-		nodeMap[n.ID] = n
-	}
 	specs := cfg.Datasets
 	if len(specs) == 0 {
 		specs = defaultDatasets()
@@ -310,7 +305,7 @@ func NewServer(cfg Config) *Server {
 			env.Proxies = []catalog.ProxySpec{{Name: "HAProxy", Container: prof.ProxyContainer, Type: "haproxy", RWPort: prof.RWPort, ROPort: prof.ROPort, StatsPort: prof.StatsPort}}
 		}
 	}
-	s := &Server{cfg: cfg, env: env, statsPort: prof.StatsPort, profile: prof, routes: routes, nodes: nodeMap, datasets: specs, dsMap: dsMap}
+	s := &Server{cfg: cfg, env: env, statsPort: prof.StatsPort, profile: prof, routes: routes, datasets: specs, dsMap: dsMap}
 	s.jobs = newJobStore(s.redact)
 	return s
 }
@@ -382,8 +377,6 @@ func (s *Server) redact(text string) string {
 	}
 	return strings.ReplaceAll(text, s.cfg.Password, "[REDACTED]")
 }
-
-func (s *Server) lookupNode(id string) (NodeSpec, bool) { n, ok := s.nodes[id]; return n, ok }
 
 type ctrMeta struct{ state, status string }
 

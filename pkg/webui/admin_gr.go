@@ -76,38 +76,54 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 
 func (s *Server) resolveAdminEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, ClusterProfile, bool) {
 	if raw = strings.TrimSpace(raw); raw == "" {
-		raw = s.profile.Env
+		raw = s.env.ID
+	}
+	if s.cfg.Profile != nil && strings.EqualFold(raw, s.env.ID) {
+		return s.env, true, s.profile, true
 	}
 	env, found := catalog.DefaultCatalog().Lookup(raw)
-	custom := s.cfg.Profile != nil && strings.EqualFold(raw, s.profile.Env) && !found
-	if !custom && (!found || env.Status != catalog.StatusActive) {
+	if !found || env.Status != catalog.StatusActive {
 		badReq(w, "unknown or EOL environment")
 		return env, false, ClusterProfile{}, false
 	}
-	if !custom && env.ID != "innodb" && env.ID != "innodb97" {
+	if env.ID != "innodb" && env.ID != "innodb97" {
 		return env, false, ClusterProfile{}, true
 	}
-	if !custom && !strings.EqualFold(s.profile.Env, env.ID) {
-		return env, true, DefaultProfiles()[env.ID], true
+	if !strings.EqualFold(s.env.ID, env.ID) {
+		return env, true, profileForCatalogEnv(env), true
 	}
 	return env, true, s.profile, true
 }
 
-func (s *Server) forProfile(prof ClusterProfile) *Server {
-	if strings.EqualFold(prof.Env, s.profile.Env) {
+func (s *Server) forEnv(env catalog.Environment) *Server {
+	if strings.EqualFold(env.ID, s.env.ID) {
 		return s
 	}
+	prof := profileForCatalogEnv(env)
 	cfg := s.cfg
 	cfg.StatsURL, cfg.StatsPort = "", prof.StatsPort
-	routes := make(map[string]targetRoute, len(prof.Nodes)+2)
-	for _, rt := range prof.routes() {
+	routes := make(map[string]targetRoute, len(env.Nodes)+2)
+	for _, rt := range envRoutes(env) {
 		routes[rt.ID] = rt
 	}
-	nodes := make(map[string]NodeSpec, len(prof.Nodes))
-	for _, n := range prof.Nodes {
-		nodes[n.ID] = n
+	return &Server{cfg: cfg, env: env, statsPort: prof.StatsPort, profile: prof, routes: routes, datasets: s.datasets, dsMap: s.dsMap, jobs: s.jobStore()}
+}
+
+func (s *Server) forProfile(prof ClusterProfile) *Server {
+	if strings.EqualFold(prof.Env, s.env.ID) {
+		return s
 	}
-	return &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodes, datasets: s.datasets, dsMap: s.dsMap, jobs: s.jobStore()}
+	env, ok := catalog.DefaultCatalog().Lookup(prof.Env)
+	if !ok || env.Status != catalog.StatusActive {
+		env = catalog.Environment{ID: prof.Env, Category: catalog.CategoryCluster, Engine: "mysql", Version: prof.EngineVersion, Status: catalog.StatusActive}
+		for _, n := range prof.Nodes {
+			env.Nodes = append(env.Nodes, catalog.NodeSpec{ID: n.ID, Container: n.Container, HostPort: n.HostPort, InternalPort: 3306})
+		}
+		if prof.ProxyContainer != "" {
+			env.Proxies = []catalog.ProxySpec{{Name: "HAProxy", Container: prof.ProxyContainer, Type: "haproxy", RWPort: prof.RWPort, ROPort: prof.ROPort, StatsPort: prof.StatsPort}}
+		}
+	}
+	return s.forEnv(env)
 }
 
 func writeAdminErr(w http.ResponseWriter, status int, msg string) {
@@ -144,26 +160,26 @@ func parseInt64Val(raw string) int64 {
 	return n
 }
 
-func (s *Server) resolveAdminNode(w http.ResponseWriter, target string, required bool) (NodeSpec, bool) {
+func (s *Server) resolveAdminNode(w http.ResponseWriter, target string, required bool) (catalog.NodeSpec, bool) {
 	t := strings.TrimSpace(target)
 	if t == "" {
-		if !required && len(s.profile.Nodes) > 0 {
-			return s.profile.Nodes[0], true
+		if !required && len(s.env.Nodes) > 0 {
+			return s.env.Nodes[0], true
 		}
 		badReq(w, "target node is required")
-		return NodeSpec{}, false
+		return catalog.NodeSpec{}, false
 	}
-	node, ok := s.lookupNode(t)
-	if !ok {
-		badReq(w, fmt.Sprintf("invalid target node %q", t))
+	if i := slices.IndexFunc(s.env.Nodes, func(n catalog.NodeSpec) bool { return n.ID == t }); i >= 0 {
+		return s.env.Nodes[i], true
 	}
-	return node, ok
+	badReq(w, fmt.Sprintf("invalid target node %q", t))
+	return catalog.NodeSpec{}, false
 }
 
 func (s *Server) grCandidatesFromProbes(probes map[string]nodeProbe) []string {
-	cands := make([]string, 0, len(s.profile.Nodes))
+	cands := make([]string, 0, len(s.env.Nodes))
 	var ro, down []string
-	for _, n := range s.profile.Nodes {
+	for _, n := range s.env.Nodes {
 		p := probes[n.ID]
 		if !p.ok {
 			down = append(down, n.ID)
@@ -177,16 +193,16 @@ func (s *Server) grCandidatesFromProbes(probes map[string]nodeProbe) []string {
 }
 
 func (s *Server) grCandidateNodes(ctx context.Context) []string {
-	if len(s.profile.Nodes) == 0 {
+	if len(s.env.Nodes) == 0 {
 		return nil
 	}
-	cands := make([]string, 0, len(s.profile.Nodes))
+	cands := make([]string, 0, len(s.env.Nodes))
 	if p := s.findPrimaryNode(ctx); p != "" {
-		if i := slices.IndexFunc(s.profile.Nodes, func(n NodeSpec) bool { return n.ID == p || n.Container == p }); i >= 0 {
-			cands = append(cands, s.profile.Nodes[i].ID)
+		if i := slices.IndexFunc(s.env.Nodes, func(n catalog.NodeSpec) bool { return n.ID == p || n.Container == p }); i >= 0 {
+			cands = append(cands, s.env.Nodes[i].ID)
 		}
 	}
-	for _, n := range s.profile.Nodes {
+	for _, n := range s.env.Nodes {
 		if !slices.Contains(cands, n.ID) {
 			cands = append(cands, n.ID)
 		}
@@ -251,11 +267,11 @@ func (s *Server) execOnControlNode(w http.ResponseWriter, r *http.Request, timeo
 }
 
 func (s *Server) probeNodes(ctx context.Context) map[string]nodeProbe {
-	res := make(map[string]nodeProbe, len(s.profile.Nodes))
+	res := make(map[string]nodeProbe, len(s.env.Nodes))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	const q = "SELECT IFNULL(@@server_uuid,''),IFNULL(@@version,''),IFNULL(@@read_only,0),IFNULL(@@super_read_only,0);"
-	for _, n := range s.profile.Nodes {
+	for _, n := range s.env.Nodes {
 		wg.Add(1)
 		go func(id string) {
 			defer wg.Done()
@@ -278,7 +294,8 @@ func (s *Server) probeNodes(ctx context.Context) map[string]nodeProbe {
 // liveHAProxyPrimaryServers returns sorted UP server names in HAProxy mysql_primary when stats are reachable.
 func (s *Server) liveHAProxyPrimaryServers(ctx context.Context) ([]string, bool) {
 	if s.cfg.StatsFetcher == nil {
-		if ctrs := s.dockerContainers(ctx); ctrs[s.profile.ProxyContainer].state != "running" {
+		px, _ := catalog.PrimaryProxy(s.env)
+		if ctrs := s.dockerContainers(ctx); ctrs[px.Container].state != "running" {
 			return nil, false
 		}
 	}
@@ -312,7 +329,7 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, _, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
 	if !ok {
 		return
 	}
@@ -320,16 +337,16 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, GRDetailsResponse{Env: env.ID, Engine: env.Engine, EngineVersion: env.Version, Members: []GRMember{}})
 		return
 	}
-	s.forProfile(prof).writeGRDetails(w, r)
+	s.forEnv(env).writeGRDetails(w, r)
 }
 
 func (s *Server) writeGRDetails(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 
-	resp := GRDetailsResponse{Env: s.profile.Env, Engine: "mysql", Supported: true, EngineVersion: s.profile.EngineVersion, Members: make([]GRMember, 0, len(s.profile.Nodes))}
-	if len(s.profile.Nodes) > 0 {
-		resp.HAProxyPrimary = s.profile.Nodes[0].ID
+	resp := GRDetailsResponse{Env: s.env.ID, Engine: "mysql", Supported: true, EngineVersion: s.env.Version, Members: make([]GRMember, 0, len(s.env.Nodes))}
+	if len(s.env.Nodes) > 0 {
+		resp.HAProxyPrimary = s.env.Nodes[0].ID
 	}
 	var (
 		probes        map[string]nodeProbe
@@ -425,8 +442,8 @@ func (s *Server) mergeGRMembers(resp *GRDetailsResponse, memberRows [][]string, 
 			parseInt64Val(colAt(r, 9)), parseInt64Val(colAt(r, 10)), false, false,
 		}
 	}
-	seen := make(map[string]bool, len(s.profile.Nodes))
-	for _, n := range s.profile.Nodes {
+	seen := make(map[string]bool, len(s.env.Nodes))
+	for _, n := range s.env.Nodes {
 		p := probes[n.ID]
 		m, ok := byHost[n.ID]
 		if !ok {
@@ -570,7 +587,7 @@ func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(rawEnv) == "" {
 		rawEnv = r.URL.Query().Get("env")
 	}
-	_, isInnoDB, prof, ok := s.resolveAdminEnv(w, rawEnv)
+	env, isInnoDB, _, ok := s.resolveAdminEnv(w, rawEnv)
 	if !ok {
 		return
 	}
@@ -578,7 +595,7 @@ func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 		badReq(w, "Group Replication admin is only available for innodb and innodb97")
 		return
 	}
-	s.forProfile(prof).runGRAction(w, r, req)
+	s.forEnv(env).runGRAction(w, r, req)
 }
 
 func (s *Server) runGRAction(w http.ResponseWriter, r *http.Request, req grActionReq) {
@@ -618,7 +635,7 @@ func (s *Server) runGRAction(w http.ResponseWriter, r *http.Request, req grActio
 			if !bootstrap {
 				if online, err := s.countOnlineGRMembers(ctx); err == nil && online == 0 {
 					probes := s.probeNodes(ctx)
-					if len(s.profile.Nodes) > 0 && !slices.ContainsFunc(s.profile.Nodes, func(n NodeSpec) bool { return !probes[n.ID].ok }) {
+					if len(s.env.Nodes) > 0 && !slices.ContainsFunc(s.env.Nodes, func(n catalog.NodeSpec) bool { return !probes[n.ID].ok }) {
 						bootstrap = true
 					}
 				}
