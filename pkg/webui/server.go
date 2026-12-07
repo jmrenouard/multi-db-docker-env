@@ -39,19 +39,6 @@ type Runner interface {
 // StatsFetcher retrieves HAProxy stats content from a URL.
 type StatsFetcher func(ctx context.Context, statsURL string) (string, error)
 
-// NodeSpec identifies one MySQL cluster member.
-type NodeSpec struct {
-	ID, Container string
-	HostPort      int
-}
-
-// ClusterProfile describes a MySQL Group Replication topology.
-type ClusterProfile struct {
-	Env, EngineVersion, ProxyContainer string
-	RWPort, ROPort, StatsPort          int
-	Nodes                              []NodeSpec
-}
-
 // TargetInfo describes an allowlisted SQL execution target.
 type TargetInfo struct {
 	ID    string `json:"id"`
@@ -102,57 +89,15 @@ func envTargetInfos(env catalog.Environment) []TargetInfo {
 	return out
 }
 
-// DefaultProfiles returns built-in MySQL Group Replication profiles (8.4 and 9.7).
-func DefaultProfiles() map[string]ClusterProfile {
-	return map[string]ClusterProfile{
-		"innodb": {
-			"innodb", "8.4", "haproxy_innodb", 6446, 6447, 8407,
-			[]NodeSpec{{"mysql_node1", "mysql_node1", 4411}, {"mysql_node2", "mysql_node2", 4412}, {"mysql_node3", "mysql_node3", 4413}},
-		},
-		"innodb97": {
-			"innodb97", "9.7", "haproxy_innodb97", 6946, 6947, 8410,
-			[]NodeSpec{{"mysql97_node1", "mysql97_node1", 4911}, {"mysql97_node2", "mysql97_node2", 4912}, {"mysql97_node3", "mysql97_node3", 4913}},
-		},
-	}
-}
-
 type targetRoute struct {
 	ID, Container, Host, Label, Kind string
 	Port, HostPort                   int
-}
-
-func (p ClusterProfile) routes() []targetRoute {
-	out := make([]targetRoute, 0, len(p.Nodes)+2)
-	for i, n := range p.Nodes {
-		role := "Secondary"
-		if i == 0 {
-			role = "Primary"
-		}
-		out = append(out, targetRoute{n.ID, n.Container, "127.0.0.1", fmt.Sprintf("%s (%s :%d)", n.ID, role, n.HostPort), "node", 3306, n.HostPort})
-	}
-	if p.ProxyContainer == "" {
-		return out
-	}
-	return append(out,
-		targetRoute{"haproxy_rw", "", p.ProxyContainer, fmt.Sprintf("HAProxy RW (:%d)", p.RWPort), "proxy", p.RWPort, p.RWPort},
-		targetRoute{"haproxy_ro", "", p.ProxyContainer, fmt.Sprintf("HAProxy RO (:%d)", p.ROPort), "proxy", p.ROPort, p.ROPort},
-	)
-}
-
-func (p ClusterProfile) targetInfos() []TargetInfo {
-	rs := p.routes()
-	out := make([]TargetInfo, len(rs))
-	for i, r := range rs {
-		out[i] = TargetInfo{r.ID, r.Label, r.Kind, r.HostPort}
-	}
-	return out
 }
 
 // Config configures the Web UI HTTP server.
 type Config struct {
 	Env, Version, Password, TestDBDir, StatsURL string
 	Port, StatsPort, MaxRows, MaxOutput         int
-	Profile                                     *ClusterProfile
 	CustomEnv                                   *catalog.Environment
 	Runner                                      Runner
 	StatsFetcher                                StatsFetcher
@@ -201,7 +146,6 @@ type Server struct {
 	cfg       Config
 	env       catalog.Environment
 	statsPort int
-	profile   ClusterProfile
 	routes    map[string]targetRoute
 	datasets  []DatasetSpec
 	dsMap     map[string]DatasetSpec
@@ -237,32 +181,17 @@ func DetectEnv(ctx context.Context, r Runner) string {
 	return "innodb"
 }
 
-func profileForCatalogEnv(env catalog.Environment) ClusterProfile {
-	p := ClusterProfile{Env: env.ID, EngineVersion: env.Version}
-	for _, nd := range env.Nodes {
-		p.Nodes = append(p.Nodes, NodeSpec{ID: nd.ID, Container: nd.Container, HostPort: envNodeHostPort(env, nd)})
-	}
-	if px, ok := catalog.PrimaryProxy(env); ok && px.Type == "haproxy" {
-		p.ProxyContainer, p.RWPort, p.ROPort, p.StatsPort = px.Container, px.RWPort, px.ROPort, px.StatsPort
-	}
-	return p
-}
-
 // NewServer creates a configured Web UI Server.
 func NewServer(cfg Config) *Server {
-	profiles := DefaultProfiles()
-	prof := profiles["innodb"]
+	env, _ := catalog.DefaultCatalog().Lookup("innodb")
 	if cfg.CustomEnv != nil {
-		prof = profileForCatalogEnv(*cfg.CustomEnv)
-	} else if cfg.Profile != nil {
-		prof = *cfg.Profile
-	} else if p, ok := profiles[strings.ToLower(cfg.Env)]; ok {
-		prof = p
-	} else if env, ok := catalog.DefaultCatalog().Lookup(cfg.Env); ok && env.Status == catalog.StatusActive {
-		prof = profileForCatalogEnv(env)
+		env = *cfg.CustomEnv
+	} else if e, ok := catalog.DefaultCatalog().Lookup(cfg.Env); ok && e.Status == catalog.StatusActive {
+		env = e
 	}
+	statsPort := envStatsPort(env)
 	if cfg.StatsPort > 0 {
-		prof.StatsPort = cfg.StatsPort
+		statsPort = cfg.StatsPort
 	}
 	if cfg.TestDBDir == "" {
 		cfg.TestDBDir = "test_db"
@@ -288,8 +217,8 @@ func NewServer(cfg Config) *Server {
 	if cfg.Assets == nil {
 		cfg.Assets = assetsFS
 	}
-	routes := make(map[string]targetRoute, len(prof.Nodes)+2)
-	for _, rt := range prof.routes() {
+	routes := make(map[string]targetRoute, len(env.Nodes)+2)
+	for _, rt := range envRoutes(env) {
 		routes[rt.ID] = rt
 	}
 	specs := cfg.Datasets
@@ -300,24 +229,7 @@ func NewServer(cfg Config) *Server {
 	for _, d := range specs {
 		dsMap[d.ID] = d
 	}
-	env, ok := catalog.DefaultCatalog().Lookup(prof.Env)
-	if !ok || env.Status != catalog.StatusActive {
-		env = catalog.Environment{ID: prof.Env, Category: catalog.CategoryCluster, Engine: "mysql", Version: prof.EngineVersion, Status: catalog.StatusActive}
-	}
-	if cfg.CustomEnv != nil {
-		env = *cfg.CustomEnv
-	} else if cfg.Profile != nil {
-		env.ID, env.Version = prof.Env, prof.EngineVersion
-		env.Nodes = make([]catalog.NodeSpec, 0, len(prof.Nodes))
-		for _, n := range prof.Nodes {
-			env.Nodes = append(env.Nodes, catalog.NodeSpec{ID: n.ID, Container: n.Container, HostPort: n.HostPort, InternalPort: 3306})
-		}
-		env.Proxies = nil
-		if prof.ProxyContainer != "" {
-			env.Proxies = []catalog.ProxySpec{{Name: "HAProxy", Container: prof.ProxyContainer, Type: "haproxy", RWPort: prof.RWPort, ROPort: prof.ROPort, StatsPort: prof.StatsPort}}
-		}
-	}
-	s := &Server{cfg: cfg, env: env, statsPort: prof.StatsPort, profile: prof, routes: routes, datasets: specs, dsMap: dsMap}
+	s := &Server{cfg: cfg, env: env, statsPort: statsPort, routes: routes, datasets: specs, dsMap: dsMap}
 	s.jobs = newJobStore(s.redact)
 	return s
 }
