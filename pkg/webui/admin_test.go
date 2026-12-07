@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 type adminCall struct{ ctr, sql string }
@@ -145,8 +147,8 @@ func TestAdminGRDetailsHealthyAndMismatch(t *testing.T) {
 	})
 
 	t.Run("custom_profile_details_and_action", func(t *testing.T) {
-		prof := ClusterProfile{Env: "custom_gr", ProxyContainer: "haproxy_custom", StatsPort: 8499, Nodes: []NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}}
-		srv := NewServer(Config{Env: "custom_gr", Password: "test_secret_pwd", Profile: &prof, Runner: &adminMockRunner{t: t}})
+		ce := catalog.Environment{ID: "custom_gr", Category: catalog.CategoryCluster, Engine: "mysql", Status: catalog.StatusActive, Nodes: []catalog.NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}, Proxies: []catalog.ProxySpec{{Name: "HAProxy", Container: "haproxy_custom", Type: "haproxy", StatsPort: 8499}}}
+		srv := NewServer(Config{Env: "custom_gr", Password: "test_secret_pwd", CustomEnv: &ce, Runner: &adminMockRunner{t: t}})
 		rec := adminReq(t, srv.Handler(), http.MethodGet, "/api/admin/gr/details?env=custom_gr", "", http.StatusOK)
 		if !strings.Contains(rec.Body.String(), `"custom_gr"`) || !strings.Contains(rec.Body.String(), `"c1"`) {
 			t.Fatalf("unexpected custom details: %s", rec.Body.String())

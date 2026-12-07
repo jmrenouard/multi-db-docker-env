@@ -78,7 +78,7 @@ func (s *Server) resolveAdminEnv(w http.ResponseWriter, raw string) (catalog.Env
 	if raw = strings.TrimSpace(raw); raw == "" {
 		raw = s.env.ID
 	}
-	if s.cfg.Profile != nil && strings.EqualFold(raw, s.env.ID) {
+	if s.cfg.CustomEnv != nil && strings.EqualFold(raw, s.env.ID) {
 		return s.env, true, true
 	}
 	env, found := catalog.DefaultCatalog().Lookup(raw)
@@ -93,14 +93,14 @@ func (s *Server) forEnv(env catalog.Environment) *Server {
 	if strings.EqualFold(env.ID, s.env.ID) {
 		return s
 	}
-	prof := profileForCatalogEnv(env)
+	statsPort := envStatsPort(env)
 	cfg := s.cfg
-	cfg.StatsURL, cfg.StatsPort = "", prof.StatsPort
+	cfg.StatsURL, cfg.StatsPort = "", statsPort
 	routes := make(map[string]targetRoute, len(env.Nodes)+2)
 	for _, rt := range envRoutes(env) {
 		routes[rt.ID] = rt
 	}
-	return &Server{cfg: cfg, env: env, statsPort: prof.StatsPort, profile: prof, routes: routes, datasets: s.datasets, dsMap: s.dsMap, jobs: s.jobStore()}
+	return &Server{cfg: cfg, env: env, statsPort: statsPort, routes: routes, datasets: s.datasets, dsMap: s.dsMap, jobs: s.jobStore()}
 }
 
 func writeAdminErr(w http.ResponseWriter, status int, msg string) {

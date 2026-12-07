@@ -127,7 +127,7 @@ func TestNewServerAndDetectEnvMultiCatalog(t *testing.T) {
 		t.Fatalf("galera ROPort=0 must omit haproxy_ro, got %+v", rs)
 	}
 	cSrv := NewServer(Config{
-		Profile: &ClusterProfile{Env: "custom_gr", ProxyContainer: "haproxy_custom", StatsPort: 8499, Nodes: []NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}},
+		CustomEnv: &catalog.Environment{ID: "custom_gr", Category: catalog.CategoryCluster, Engine: "mysql", Status: catalog.StatusActive, Nodes: []catalog.NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}, Proxies: []catalog.ProxySpec{{Name: "HAProxy", Container: "haproxy_custom", Type: "haproxy", StatsPort: 8499}}},
 		Runner: &mockRunner{fn: func(_ context.Context, _ []byte, _ string, _ ...string) ([]byte, []byte, int, error) {
 			return []byte("ok\n"), nil, 0, nil
 		}},
