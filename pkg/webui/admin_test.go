@@ -542,3 +542,59 @@ func TestAdminGRBootstrapAndPartialDetails(t *testing.T) {
 		}
 	})
 }
+
+func TestAdminGRMultiEnvDetailsAndAction(t *testing.T) {
+	srv, mr := newAdminTestSrv(t, "innodb", func(ctr, sql string) (string, string, int, error) {
+		switch {
+		case strings.Contains(sql, "SELECT @@read_only;"):
+			return roReply("mysql97_node1", ctr)
+		case strings.Contains(sql, "@@server_uuid"):
+			ro := "1\t1"
+			if ctr == "mysql97_node1" {
+				ro = "0\t0"
+			}
+			return "u\tv\tr\ts\nuuid-" + ctr + "\t9.7.2\t" + ro + "\n", "", 0, nil
+		case strings.Contains(sql, "@@group_replication_group_name"):
+			return "g\ts\tf\tc\nbbbbbbbb-9700-4000-8000-000000000097\t1\tQUOTA\tEVENTUAL\n", "", 0, nil
+		case strings.Contains(sql, "replication_group_members m"):
+			return "id\th\tp\tst\tr\tv\tq\tc\tcf\trv\tra\n" +
+				"11111111-1111-1111-1111-111111111111\tmysql97_node1\t3306\tONLINE\tPRIMARY\t9.7.2\t0\t1\t0\t0\t0\n" +
+				"22222222-2222-2222-2222-222222222222\tmysql97_node2\t3306\tONLINE\tSECONDARY\t9.7.2\t0\t1\t0\t0\t0\n" +
+				"33333333-3333-3333-3333-333333333333\tmysql97_node3\t3306\tONLINE\tSECONDARY\t9.7.2\t0\t1\t0\t0\t0\n", "", 0, nil
+		case strings.Contains(sql, "COUNT(*)"):
+			return "c\n3\n", "", 0, nil
+		}
+		return "ok\n1\n", "", 0, nil
+	})
+	h := srv.Handler()
+	for _, tc := range []struct{ path, env, eng string }{
+		{"/api/admin/gr/details?env=patroni", "patroni", "postgres"},
+		{"/api/admin/gr?env=postgres18", "postgres18", "postgres"},
+		{"/api/admin/gr/details?env=mongo", "mongo", "mongodb"},
+	} {
+		rec := adminReq(t, h, http.MethodGet, tc.path, "", http.StatusOK)
+		var resp GRDetailsResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		if resp.Env != tc.env || resp.Engine != tc.eng || resp.Supported || resp.GREnabled || len(resp.Members) != 0 {
+			t.Fatalf("%s: unexpected %+v", tc.path, resp)
+		}
+	}
+	adminReq(t, h, http.MethodGet, "/api/admin/gr/details?env=unknown", "", http.StatusBadRequest)
+	for _, b := range []string{
+		`{"env":"unknown","action":"mode_multi_primary","confirm":true}`,
+		`{"env":"patroni","action":"mode_multi_primary","confirm":true}`,
+		`{"env":"mongo","action":"start_gr","target":"mongo1","confirm":true}`,
+	} {
+		adminReq(t, h, http.MethodPost, "/api/admin/gr/action", b, http.StatusBadRequest)
+	}
+	rec := adminReq(t, h, http.MethodGet, "/api/admin/gr/details?env=innodb97", "", http.StatusOK)
+	var gr97 GRDetailsResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &gr97)
+	if gr97.Env != "innodb97" || gr97.Engine != "mysql" || !gr97.Supported || !gr97.GREnabled || gr97.OnlineMembers != 3 {
+		t.Fatalf("cross-env innodb97: %+v", gr97)
+	}
+	adminReq(t, h, http.MethodPost, "/api/admin/gr/action", `{"env":"innodb97","action":"start_gr","target":"mysql97_node3","confirm":true}`, http.StatusOK)
+	if !mr.hasSQL("mysql97_node3", "START GROUP_REPLICATION;") {
+		t.Fatal("missing cross-env innodb97 start_gr")
+	}
+}
