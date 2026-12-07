@@ -222,24 +222,24 @@ graph TD
 
 ## 📚 Documentation
 
-Consultez la documentation sur [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/) ou ouvrez le [Portail Diataxis](docs/index.md) :
+Consultez la documentation sur [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/) ou ouvrez le [Portail Diataxis FR](docs/index_fr.md) :
 
-* **[Tutoriels](docs/01-tutorials/index.md)** : Suivez les laboratoires guidés.
-* **[Guides Pratiques](docs/02-how-to-guides/index.md)** : Exécutez les procédures opérationnelles et de sécurité.
-* **[Référence](docs/03-reference/index.md)** : Consultez les ports, variables `.env`, options CLI et erreurs.
-* **[Explications](docs/04-explanation/index.md)** : Lisez l'architecture, les ADR et les compromis.
+* **[Tutoriels](docs/01-tutoriels/index.md)** : Suivez les laboratoires guidés.
+* **[Guides Pratiques](docs/02-guides-pratiques/index.md)** : Exécutez les procédures opérationnelles et de sécurité.
+* **[Référence](docs/03-reference-fr/index.md)** : Consultez les ports, variables `.env`, options CLI et erreurs.
+* **[Explications](docs/04-explications/index.md)** : Lisez l'architecture, les ADR et les compromis.
 
-Pour des informations détaillées, veuillez vous référer aux guides suivants :
+Utilisez ces guides ciblés pour chaque composant :
 
-* **[Portail Documentation FR](docs/index_fr.md)** : Point d'entrée principal FR (redirection : [INDEX_fr.md](documentation/INDEX_fr.md)).
+* **[Portail Documentation FR](docs/index_fr.md)** : Point d'entrée principal FR (redirection : [INDEX_fr.md](documentation/INDEX_fr.md), version EN : [README.md](README.md)).
 * **[Architecture Clusters & Routage](docs/04-explications/architecture-clusters-et-routage.md)** : Topologie réseau, routage Traefik/HAProxy et quorum.
-* **[Référence CLI & Makefile](docs/03-reference-fr/cli-mdb-et-makefile.md)** : Commandes `./mdb` et cibles `Makefile` (EN : [mdb-cli-and-makefile-reference.md](docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md)).
+* **[Référence CLI & Makefile](docs/03-reference-fr/cli-mdb-et-makefile.md)** : Commandes `./mdb` et cibles `Makefile`.
 * **[Scripts Utilitaires](docs/03-reference-fr/scripts-utilitaires.md)** : Backup, restauration, PKI et scripts utilitaires.
 * **[Déployer Standalone & Clusters](docs/02-guides-pratiques/deploiement/deployer-standalone-et-clusters.md)** : Standalone, Patroni HA, PgPool-II, InnoDB Cluster et MongoDB ReplicaSet.
 * **[PostgreSQL Multi-Maître & Benchmarks](docs/03-reference-fr/pg-multimaster-et-benchmarks.md)** : 13 piles PostgreSQL, matrice `T11`–`T18` et benchmarks V2.
 * **[Suites de Test](docs/03-reference-fr/suites-de-tests.md)** : Cas de test, assertions et rapports.
 * **[Produits Supportés & EOL](docs/03-reference-fr/produits-supportes-et-eol.md)** : Matrice complète des moteurs, versions et ports.
-* **[Remédier Bascule & Quorum](docs/02-guides-pratiques/gestion-incidents/remedier-bascule-et-quorum.md)** : Bootstrap Galera, bascule Patroni et réparation réplication.
+* **[Corriger Bascule & Quorum](docs/02-guides-pratiques/gestion-incidents/remedier-bascule-et-quorum.md)** : Bootstrap Galera, bascule Patroni et réparation réplication.
 * **[TLS, PKI & Limites TDE](docs/02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md)** : Configuration PKI X.509 unifiée et frontières TDE.
 * **[TDE & Chiffrement](docs/03-reference-fr/tde-et-chiffrement.md)** : Couches de chiffrement stockage et matrice KMS des cinq familles.
 * **[Gouvernance & Registres](AGENTS.md)** : Règles du projet, [Action Logbook](docs/ACTION_LOGBOOK.md) et [RCA Register](docs/RCA_REGISTER.md).
@@ -270,11 +270,36 @@ graph TD
 4. **Vérifiez les logs ou changez de moteur** : `./mdb logs`, `./mdb status` ou `./mdb up mariadb114`.
 5. **Arrêtez tout** : `./mdb down` (ou `make stop`).
 
-## 🚀 Pipeline de Release (GitHub Actions)
+## 🚀 Build & Tests CLI Go `mdb`
+
+Cette CLI native (`./mdb`, `mdb.cmd`, `cmd/mdb`, `bin/mdb`) utilise Go pur sans dépendance externe.
+
+```bash
+make build-go    # Optionnel : compile bin/mdb
+make test-go     # Exécute les tests Go sur les 12 paquets
+```
+
+## 🤝 Écosystème Vérifié & Adopté Par
+
+Cette plateforme s'intègre avec ces dépôts LightPath et open-source vérifiés :
+
+* **[`major/MySQLTuner-perl`](https://github.com/major/MySQLTuner-perl)** : Audits de performance et sécurité intégrés (`./mdb audit`, `scripts/run_mysqltuner.sh`).
+* **[`jmrenouard/ClusterPostgreSQL-Series`](https://github.com/jmrenouard/ClusterPostgreSQL-Series)** : Série d'architectures PostgreSQL HA et réplication associée.
+* **[`jmrenouard/cis_benchmarks_tools`](https://github.com/jmrenouard/cis_benchmarks_tools)** : Suite de conformité CIS et gouvernance alignée.
+* **[`jmrenouard/jmrenouard`](https://github.com/jmrenouard/jmrenouard)** : Portfolio auteur et laboratoires LightPath.
+
+## 🚀 Chaîne de Release (GitHub Actions)
 
 Les releases utilisent [`.github/workflows/release.yml`](.github/workflows/release.yml) sur push de tag `v*.*.*` ou `workflow_dispatch`. Le mode dry-run reste actif par défaut (`publish=true` pour publier).
 
-Le workflow `.github/workflows/docker_publish.yml` publie les images Docker Hub multi-arch `linux/amd64` et `linux/arm64` après chaque release. Consultez [Pipeline de release GitHub Actions](docs/04-explications/pipeline-release-github-actions.md) pour les jobs, [`scripts/release_notes.py`](scripts/release_notes.py), les secrets et le déploiement documentaire.
+La chaîne `.github/workflows/docker_publish.yml` publie les images Docker Hub multi-arch `linux/amd64` et `linux/arm64` après chaque release. Consultez [la référence de release](docs/04-explications/pipeline-release-github-actions.md) pour les jobs, [`scripts/release_notes.py`](scripts/release_notes.py), les secrets et le déploiement.
+
+## 📜 Gouvernance & Politique Anglais
+
+> [!IMPORTANT]
+> **Politique d'Anglais Uniquement** : Tous les commentaires de code, configurations, commits, PR, issues et documents techniques restent en anglais.
+
+La maintenance suit [`AGENTS.md`](AGENTS.md), [`docs/ACTION_LOGBOOK.md`](docs/ACTION_LOGBOOK.md) et [`docs/RCA_REGISTER.md`](docs/RCA_REGISTER.md) avec des PR inférieures à 15 000 caractères.
 
 ## 🔧 Dépannage & Notes de Performance
 
@@ -286,13 +311,13 @@ Si un hôte Linux active `kernel.io_uring_disabled=2`, les logs MySQL ou MariaDB
 io_uring_queue_init() failed with EPERM — kernel has io_uring_disabled=2.
 ```
 
-- **Impact** : Aucun dysfonctionnement. Le moteur de base de données bascule automatiquement et de manière transparente sur `libaio` pour l'I/O asynchrone.
+- **Impact** : Aucune panne. Le moteur de base de données bascule automatiquement sur `libaio` pour l'I/O asynchrone.
 - **Action requise** : Aucune pour les environnements de développement ou de test.
-- **Optimisation des performances (Optionnelle)** : Si vous avez besoin des performances I/O maximales de `io_uring`, activez-le sur votre système hôte :
+- **Optimisation des performances (Optionnelle)** : Si vous avez besoin des performances I/O de `io_uring`, activez-le sur votre système hôte :
 
   ```bash
   sudo sysctl -w kernel.io_uring_disabled=0
   ```
 
-  Pour rendre ce réglage persistant après redémarrage, ajoutez `kernel.io_uring_disabled = 0` dans `/etc/sysctl.conf`.
+  Pour garder ce réglage actif après redémarrage, ajoutez `kernel.io_uring_disabled = 0` dans `/etc/sysctl.conf`.
 
