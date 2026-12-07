@@ -598,3 +598,63 @@ func TestAdminGRMultiEnvDetailsAndAction(t *testing.T) {
 		t.Fatal("missing cross-env innodb97 start_gr")
 	}
 }
+
+func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
+	var mu sync.Mutex
+	var cmds []string
+	has := strings.Contains
+	r := &mockRunner{fn: func(_ context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
+		cmd, in := name+" "+strings.Join(args, " "), string(stdin)
+		mu.Lock()
+		cmds = append(cmds, cmd+"|"+in)
+		mu.Unlock()
+		switch {
+		case has(cmd, "ps -a"):
+			return []byte("node1\tpatroni\trunning\tUp 1m\t\tcom.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
+				"galera_node1\tmariadb:11\trunning\tUp 1m\t\tcom.docker.compose.service=galera_node1,com.docker.compose.project.config_files=/repo/docker-compose-galera.yml\n"), nil, 0, nil
+		case has(in, "pg_is_in_recovery"):
+			return []byte("16.1\tf\t0\tpostgres\n"), nil, 0, nil
+		case has(in, "SELECT ID, IFNULL(USER"):
+			return []byte("ID\tUSER\tHOST\tDB\tCOMMAND\tTIME\tSTATE\tINFO\n91\tapp97\t10.0.0.2\tsakila\tQuery\t1\tactive\tSELECT 97\n"), nil, 0, nil
+		case has(in, "pg_stat_activity"):
+			return []byte("pid\tusename\tclient_addr\tdatname\tstate\tsec\twait\tquery\n77\tpostgres\tlocal\tpostgres\tactive\t3\tClientRead\tSELECT 77\n"), nil, 0, nil
+		case has(in, "SHOW GLOBAL VARIABLES"):
+			return []byte("Variable_name\tValue\nmax_connections\t250\n"), nil, 0, nil
+		}
+		return []byte("OK\n"), nil, 0, nil
+	}}
+	h := NewServer(Config{Env: "innodb", Runner: r}).Handler()
+	for _, tc := range [][3]string{
+		{"/api/admin/processlist?env=patroni", `"container":"node1"`, `"id":77`},
+		{"/api/admin/variables?env=patroni", `"supported":false`, `"tunable":[]`},
+		{"/api/admin/variables?env=galera&target=galera_node1", `"supported":true`, `"250"`},
+		{"/api/admin/processlist?env=innodb97&target=mysql97_node2", `"env":"innodb97"`, `"id":91`},
+	} {
+		if b := adminReq(t, h, "GET", tc[0], "", 200).Body.String(); !has(b, tc[1]) || !has(b, tc[2]) {
+			t.Fatal(tc[0], b)
+		}
+	}
+	for _, tc := range [][3]string{
+		{"GET", "/api/admin/processlist?env=unknown", ""},
+		{"POST", "/api/admin/kill", `{"env":"mongo","target":"mongo1","thread_id":1}`},
+		{"POST", "/api/admin/variables", `{"env":"patroni","target":"node1","name":"max_connections","value":"200"}`},
+	} {
+		adminReq(t, h, tc[0], tc[1], tc[2], 400)
+	}
+	for _, tc := range [][2]string{
+		{"/api/admin/kill", `{"env":"patroni","target":"node1","thread_id":77}`},
+		{"/api/admin/variables", `{"env":"galera","target":"galera_node1","name":"max_connections","value":"300"}`},
+		{"/api/admin/kill", `{"env":"innodb97","target":"mysql97_node2","thread_id":91,"mode":"connection"}`},
+		{"/api/admin/variables", `{"env":"innodb97","target":"mysql97_node2","name":"max_connections","value":"333"}`},
+	} {
+		adminReq(t, h, "POST", tc[0], tc[1], 200)
+	}
+	mu.Lock()
+	joined := strings.Join(cmds, "\n")
+	mu.Unlock()
+	for _, w := range []string{"node1 psql", "pg_cancel_backend(77)", "galera_node1 mariadb", "SET GLOBAL max_connections = 300;", "mysql97_node2 mysql", "KILL CONNECTION 91;", "SET GLOBAL max_connections = 333;"} {
+		if !has(joined, w) {
+			t.Fatal(w)
+		}
+	}
+}

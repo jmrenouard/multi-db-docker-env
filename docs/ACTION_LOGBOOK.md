@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-280 -- Lot 4 PR-37d: Multi-Env `/api/admin/{processlist,kill,variables}` (`#933`)
+- **Meta**: `2026-12-07` | `#933` | `feat/issue-933-lot4-multienv-admin-server` (`PR-37e`: schemas/users); checks pass.
+
 ### ACT-279 -- Lot 4 PR-37c: Multi-Env `/api/admin/gr/*?env=<id>` (`#931`)
 - **Date / Issue / Branch**: `2026-12-07T01:55Z` | `#931` | `feat/issue-931-lot4-multienv-admin-gr`
 - **Request / Result**: Multi-env `GET /api/admin/gr/details` and `POST /api/admin/gr/action` (`PR-37d` follows for `admin_server.go`); `go vet`, `go test -race`, `go test`, `unittest` pass (`< 14.8K`).
