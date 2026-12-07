@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-295 -- Lot 5B PR-44a: FR Topologies & Ports Matrix (`#956`)
+- **Meta**: `2026-12-07` | `#956` | `docs/issue-956-lot5b-fr-ref-matrices` (`PR-44b` next) | added `docs/03-reference-fr/matrice-topologies-et-ports.md` (32+5), wired `mkdocs.fr.yml` & `MIXED_STE_DOCS`; strict MkDocs & STF checks pass (`< 14.8K`).
+
 ### ACT-294 -- Lot 5C PR-43: Capture 8 Live 1440x900 Unified Web UI Screenshots (`#954`)
 - **Meta**: `2026-12-07` | `#954` | `docs/issue-954-lot5c-webui-screenshots` | captured & optimized 8 live 1440x900 PNGs (`overview`, `workbench`, `datasets`, `gr-admin`, `solutions`, `ops` with masked `$DB_ROOT_PASSWORD`, `multi-engine` live `postgres18`, `overview-fr`) via Chrome CDP with 0 JS errors; strict MkDocs & tests pass.
 
