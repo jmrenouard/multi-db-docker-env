@@ -88,6 +88,7 @@ nav:
     - Sécurité: [02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md]
   - Référence:
     - 03-reference-fr/index.md
+    - 03-reference-fr/matrice-topologies-et-ports.md
     - 03-reference-fr/produits-supportes-et-eol.md
     - 03-reference-fr/tde-et-chiffrement.md
     - 03-reference-fr/cli-mdb-et-makefile.md
