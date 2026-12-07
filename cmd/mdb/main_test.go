@@ -286,8 +286,14 @@ func TestHelpAndCatalogCommands(t *testing.T) {
 	for _, h := range []string{"help", "--help", "-h"} {
 		cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess", "--", h)
 		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
-		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "catalog") || !strings.Contains(string(out), "lint") || !strings.Contains(string(out), "setup") {
+		out, err := cmd.CombinedOutput()
+		if err != nil {
 			t.Fatalf("%s failed err=%v out=%s", h, err, string(out))
+		}
+		for _, tok := range []string{"catalog", "lint", "setup", "--json", "--suite", "--env", "--test-db"} {
+			if !strings.Contains(string(out), tok) {
+				t.Fatalf("%s missing %q in output:\n%s", h, tok, string(out))
+			}
 		}
 	}
 
@@ -673,6 +679,14 @@ func TestBenchRouting(t *testing.T) {
 	}
 	if vt, ctr, err := resolveVerifierTarget(ctx, client, cat, "percona84"); err != nil || vt != "mysql" || ctr != "percona-server-8.4" {
 		t.Fatalf("resolveVerifierTarget percona84: vt=%s ctr=%s err=%v", vt, ctr, err)
+	}
+	repTgts := defaultReportTargets(cat)
+	joinedRep := " " + strings.Join(repTgts, " ") + " "
+	if len(repTgts) != 32 || !strings.Contains(joinedRep, " mysql97 ") || !strings.Contains(joinedRep, " yt-cluster ") || strings.Contains(joinedRep, " mysql80 ") {
+		t.Fatalf("defaultReportTargets mismatch: len=%d %v", len(repTgts), repTgts)
+	}
+	if vt, ctr, err := resolveVerifierTarget(ctx, client, cat, "standalone"); err != nil || vt != "standalone" || ctr == "" {
+		t.Fatalf("resolveVerifierTarget standalone: vt=%s ctr=%s err=%v", vt, ctr, err)
 	}
 	if _, err := runMySQLSysbench(ctx, client, "mysql-9.7", "oltp;rm -rf /", "rootpass", 2, time.Second); err == nil {
 		t.Fatalf("expected invalid workload error")

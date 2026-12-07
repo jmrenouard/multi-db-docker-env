@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-317 -- PR-1b-3: Dynamic CRDB/Yugabyte Verifier Hosts, Catalog-Driven `mdb report` & CLI Help (`#989`)
+- **Meta**: `2026-12-07` | `#989` | `fix/issue-989-postgres-hosts-report-help` | replaced hardcoded `crdb_node1`/`yb-node1` hosts in `pkg/dbclient/postgres.go` with dynamic `p.cfg.Container` resolution; drove `mdb report` default targets from `activeCatalog()` (`defaultReportTargets`); updated `printUsage` flags in `cmd/mdb/commands_lifecycle.go`; added tests in `postgres_mongo_test.go` and `main_test.go`; verified Go, Python, and WSL suites (`< 15,000` diff chars).
+
 ### ACT-316 -- PR-1b-2: Atomic `repli` Primary Container & Verifier Fix (`#987`)
 - **Meta**: `2026-12-07` | `#987` | `fix/issue-987-repli-verifier-targeting` | set `repli` `Container: "mariadb_01"` in `pkg/catalog/catalog.go`, removed `commands_admin.go` `mariadb_02` workaround, set `repli` `ExpectedNodes: 3` and primary+replica probing (`mariadb_02`/`mariadb_03`) in `pkg/dbclient/mysql.go`, updated `catalog_test.go`, `main_test.go`, `dbclient_test.go`, and `RCA-172`; verified Go, Python, and WSL suites (`< 15,000` diff chars).
 

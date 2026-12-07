@@ -18,19 +18,25 @@ func printUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage: mdb <command> [options]
 
 Lifecycle:
-  up <env> | start [env]   Start profile or cluster (rejects EOL; default: mariadb114)
-  setup <env>              Run topology setup script (no-op if none required)
-  down [env|all] | stop    Stop specified env or all active containers
-  status [env|all] | info  Show active containers, status, and recent logs
-  logs [env|svc] [flags]   Stream or tail logs (--tail N, -f)
+  up <env> | start [env]        Start profile or cluster (rejects EOL; default: mariadb114)
+  setup <env>                   Run topology setup script (no-op if none required)
+  down [env|all] | stop [env]   Stop specified env or all active containers
+  status [env|all] [--json]     Show active containers and status (or info for logs)
+  logs [env|svc] [flags]        Stream or tail logs (--tail N, -f)
 
 Client, Diagnostics & Operations:
-  catalog [flags]          List environments (--category, --engine, --eol, --all, --json)
-                           Aliases: list, envs, environments, topologies
-  interactive | wizard     Bilingual wizard (-a/--auto, -i/--interactive, -l en|fr)
-  client [env] | mycnf     Open DB shell or backup/write ~/.my.cnf (0600)
-  lint | test <env> [--suite] | bench <env> | images | doctor | config | pki | report
-  profiles | inject | backup | restore | audit | clean | version | help
+  catalog [flags]               List environments (--category, --engine, --eol, --all, --json)
+                                Aliases: list, envs, environments, topologies
+  interactive | wizard          Bilingual wizard (-a/--auto, -i/--interactive, -l en|fr)
+  client [env] | mycnf          Open DB shell or backup/write ~/.my.cnf (0600)
+  ui [env] [flags]              Launch Web UI (--port, --stats-port, --test-db)
+  lint | test <env> [--suite]   Validate configs or verify health (+ integration suite)
+  bench <env> [flags]           Run benchmark (--workload, --threads, --duration)
+  report [env...] [flags]       Verify health (--json PATH, --html PATH, --aggregate, --reports-dir)
+  pki <gen|verify> [topo]       Manage TLS certs (--dir, --force, --chown UID:GID)
+  images <list|build|pull|check> | config [--env PATH] | doctor | profiles
+  inject <employees|sakila> [env] | backup/restore <galera|repli> [--physical]
+  audit <galera|innodb|repli|all> | clean <galera|repli|ssl|data|reports|all> | version | help
 `)
 }
 
