@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-304 -- Lot 5B PR-47c: Sync FR WebUI Cluster Administration Guide & Screenshots (`#966`)
+- **Meta**: `2026-12-07` | `#966` | `docs/issue-966-lot5b-fr-webui-howto` | synced `administrer-clusters-avec-webui.md` (`#env-select`, adaptive 5-tab `Admin`, 2-tab `Solutions` workspace, all 8 Lot 5C screenshots); STF100 & strict MkDocs pass.
+
 ### ACT-303 -- Lot 5B PR-47b: Add FR Distributed PG & NoSQL Deployment Guide (`#966`)
 - **Meta**: `2026-12-07` | `#966` | `docs/issue-966-lot5b-fr-howtos` (`PR-47c` next for FR WebUI guide) | added `deployer-pg-distribue-et-nosql.md`, updated `02-guides-pratiques/index.md` & `mkdocs.fr.yml`; STF100 & strict MkDocs pass.
 
