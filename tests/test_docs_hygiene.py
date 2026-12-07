@@ -34,6 +34,7 @@ MIXED_STE_DOCS = {
     "docs/03-reference-fr/pg-multimaster-et-benchmarks.md": "fr",
     "docs/03-reference-fr/scripts-utilitaires.md": "fr",
     "docs/03-reference-fr/suites-de-tests.md": "fr",
+    "docs/03-reference-fr/reference-pipeline-release.md": "fr",
     "docs/04-explications/architecture-clusters-et-routage.md": "fr",
 }
 

@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-299 -- Lot 5B PR-45c: Add FR Release Pipeline Reference (`#959`)
+- **Meta**: `2026-12-07` | `#959` | `docs/issue-959-lot5b-fr-release-ref` | added `docs/03-reference-fr/reference-pipeline-release.md`, updated `03-reference-fr/index.md`, `mkdocs.fr.yml` & `MIXED_STE_DOCS`; strict MkDocs & STF checks pass.
+
 ### ACT-298 -- Lot 5B PR-45b: Add FR WebUI API & Admin Reference (`#959`)
 - **Meta**: `2026-12-07` | `#959` | `docs/issue-959-lot5b-fr-webui-ref` (`PR-45c` next) | added `docs/03-reference-fr/reference-api-webui-et-admin.md`, updated `03-reference-fr/index.md`, `mkdocs.fr.yml` & `MIXED_STE_DOCS`; strict MkDocs & STF checks pass.
 

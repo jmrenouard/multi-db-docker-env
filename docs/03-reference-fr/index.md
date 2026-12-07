@@ -14,5 +14,6 @@ Matrices produits, chiffrement TDE, CLI `./mdb`, scripts et suites de tests.
 | PG Multi-Maître | [PG Multi-Maître et benchmarks](pg-multimaster-et-benchmarks.md) | 13 piles PG, `PG_SCALE=2`, `T11`–`T18`, `v2.6.0`, `SQLSTATE`. |
 | Scripts | [Scripts utilitaires](scripts-utilitaires.md) | Sauvegarde, PKI, configuration, audit et rapports. |
 | Suites de tests | [Suites de tests](suites-de-tests.md) | `T2`, `test_config`, Galera, Repli, Patroni, PgPool. |
+| Release CI | [Référence pipeline de release](reference-pipeline-release.md) | Workflows GitHub Actions, binaires Go, Docker Hub, docs. |
 
 Voir aussi [l'accueil français](../index_fr.md), les [guides pratiques](../02-guides-pratiques/index.md) et les [explications](../04-explications/index.md).
