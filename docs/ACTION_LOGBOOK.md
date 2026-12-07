@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-311 -- Lot 5A PR-50b: README_fr.md 8-Family 32-Topology Matrix (`#977`)
+- **Meta**: `2026-12-07` | `#977` | `docs/issue-977-lot5a-readme-fr-p2` (`PR-50c` next for FR links, Ecosystem & STF cleanup) | replaced cluster prose with 8-family 32-topology matrix inside `README_fr.md`; STF (`0 errors`) & strict MkDocs pass.
+
 ### ACT-310 -- Lot 5A PR-50a: Overhaul README_fr.md Top Hero, Quick Start, WebUI Showcase & CLI (`#977`)
 - **Meta**: `2026-12-07` | `#977` | `docs/issue-977-lot5a-readme-fr-p1` (`PR-50b`/`c` next) | updated `README_fr.md` top half (`<picture>` adaptive banner, `32 = 11+21` status, 60s quick start, 5-screenshot WebUI showcase with `webui-overview-fr.png`, updated `./mdb` CLI table, `pkg/webui` tree); STF100 & strict MkDocs pass.
 
