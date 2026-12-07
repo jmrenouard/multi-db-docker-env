@@ -32,12 +32,13 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 
 | View / Control | Selector | Capabilities |
 | :--- | :--- | :--- |
-| `Overview` | `view-overview` | HAProxy frontends/backends, `/haproxy-stats` link, 3-layer node badges (`MYSQL UP`/`DOWN`, GR state, `FRONTEND`/`NOT ROUTABLE`), TLS cipher, GTID. |
-| `SQL Workbench` | `view-workbench` | Independent per-node and proxy tabs, database picker, presets, `Ctrl+Enter` run, tab history. |
-| `Test DBs` | `view-datasets` | `test_db` dataset availability, primary injection, replication check across cluster nodes. |
-| `GR Admin` | `view-admin` | 5 sub-tabs: `GR Cluster`, `Processlist`, `Schemas`, `Users`, `Variables`. |
-| `Solutions` | `view-catalog` | 32 active solutions across 7 engines, KPI bar, filters, lifecycle jobs, universal workspace. |
-| `Ops & Proxies` | `view-ops` | 3 sub-tabs: `Backup & Restore`, `Client Access`, `Proxies Inspector`. |
+| `#env-select` | `#env-select` | Switch active environment across `Overview`, `SQL Workbench`, `Test DBs`, and `Admin` (`?env=<id>`). |
+| `Overview` | `view-overview` | HAProxy frontends/backends or direct node cards, `/haproxy-stats`, 3-layer badges, TLS cipher, GTID. |
+| `SQL Workbench` | `view-workbench` | Independent per-node and proxy tabs across SQL/NoSQL engines, database picker, presets, `Ctrl+Enter`, history. |
+| `Test DBs` | `view-datasets` | `test_db` availability, primary injection, and node check for MySQL, MariaDB, Percona, PostgreSQL. |
+| `Admin` (`GR Admin`) | `view-admin` | 5 sub-tabs (`GR Cluster` for InnoDB GR, `Processlist`, `Schemas`, `Users`, `Variables`) adapted per engine. |
+| `Solutions` | `view-catalog` | 32 active solutions, KPI bar, filters, lifecycle jobs, and 2-tab workspace (`Nodes & Containers`, `Live Logs`). |
+| `Ops & Proxies` | `view-ops` | 3 sub-tabs: `Backup & Restore`, `Client Access`, `Proxies Inspector` (plus `/api/ops/proxies/{ctr}/raw`). |
 | `Auto 5s` / `Refresh` | `#btn-auto`, `#btn-ref` | Toggle 5-second polling or trigger immediate refresh. |
 | `Help: ON` / `OFF` | `#btn-help-toggle` | Show or hide inline `.help-desc` text and floating `#mdb-tooltip` overlays. |
 | `EN` / `FR` | `.seg-b` | Switch UI labels between English (default) and French. |
@@ -48,28 +49,29 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 
 | Method | Path | Request / Query | Response / Codes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/status` | None | Proxy stats, node telemetry (`proxy_rw_status`, `proxy_ro_status`, `proxy_routable`), SQL targets (`200`). |
-| `POST` | `/api/query` | `{"target","database","sql"}` | Columns, rows, routed host, `read_only`, `elapsed_ms` (`200`, `400`). |
-| `GET` | `/api/datasets` | None | `test_db` status, per-node schemas, recent jobs (`200`). |
-| `POST` | `/api/datasets/inject` | `{"dataset"}` | Starts async MySQL GR load (`202`, `400`, `409`). |
-| `GET` | `/api/jobs` | None | Recent dataset injection jobs (`200`). |
+| `GET` | `/api/status` | `[?env=<id>]` | Proxy stats, node telemetry, SQL targets (`200`, `400` on unknown `env`). |
+| `POST` | `/api/query` | `{"env","target","database","sql"}` | Multi-engine columns, rows, routed host, `read_only`, `elapsed_ms` (`200`, `400`). |
+| `GET` | `/api/datasets` | `[?env=<id>]` | `test_db` compatibility, per-node schemas, recent jobs (`200`, `400`). |
+| `POST` | `/api/datasets/inject` | `{"env","dataset","target"}` | Starts async `test_db` load on MySQL, MariaDB, Percona, or PostgreSQL (`202`, `400`, `409`). |
+| `GET` | `/api/jobs` | `[?env=<id>]` | Recent dataset injection jobs (`200`). |
 | `GET` | `/api/jobs/{id}` | Path `{id}` | Single injection job status and logs (`200`, `404`). |
-| `GET` | `/haproxy-stats` | None | Native HAProxy HTML stats bridged over direct HTTP or container `socat` (`200`, `502`). |
+| `GET` | `/haproxy-stats` | `[?env=<id>]` | Native HAProxy HTML stats bridged over direct HTTP or container `socat` (`200`, `502`). |
 
-### Group Replication and MySQL Server Admin
+### Group Replication and Multi-Engine Admin
 
 | Method | Path | Request / Query | Response / Codes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/admin/gr/details` | None | Group name, mode, consistency, members, queues, HAProxy alignment (`200`). |
-| `POST` | `/api/admin/gr/action` | `{"action","target","member_uuid","confirm","force"}` | `switch_primary`, `mode_multi_primary`, `mode_single_primary`, `start_gr`, `stop_gr` (`200`, `400`, `409`). |
-| `GET` | `/api/admin/processlist` | `?target=<node>` | Up to 200 rows from `performance_schema.processlist` (`200`). |
-| `POST` | `/api/admin/kill` | `{"target","thread_id","mode"}` | Runs `KILL QUERY` or `KILL CONNECTION` (`200`, `400`). |
-| `GET` | `/api/admin/schemas` | `?target=<node>` | Databases, charset, table count, data/index MB (`200`). |
-| `POST` | `/api/admin/schemas` | `{"action","name","confirm"}` | `create` or `drop` user schema on primary (`403` on system schemas). |
-| `GET` | `/api/admin/users` | `?target=<node>` | Accounts from `mysql.user` with lock and TLS metadata (`200`). |
-| `POST` | `/api/admin/users` | `{"action","user","host","password","role","schema","confirm"}` | `create` (`readonly`/`readwrite`/`admin`), `lock`, `unlock`, `drop` (`403` on `root`, `repl_user`, `mysql.*`). |
-| `GET` | `/api/admin/variables` | `?target=<node>&prefix=<p>` | Global variables and tunable allowlist (`200`). |
-| `POST` | `/api/admin/variables` | `{"target","name","value"}` | Runs allowlisted `SET GLOBAL` on target node (`200`, `400`). |
+| `GET` | `/api/admin/gr` | `[?env=<id>]` | Group metadata, members, HAProxy match, or `supported: false` on non-GR envs (`200`). |
+| `GET` | `/api/admin/gr/details` | `[?env=<id>]` | Alias of `/api/admin/gr` with full member queues and alignment (`200`). |
+| `POST` | `/api/admin/gr/action` | `{"env","action","target","member_uuid","confirm","force"}` | `switch_primary`, `mode_multi_primary`, `mode_single_primary`, `start_gr`, `stop_gr` (`200`, `400`, `409`). |
+| `GET` | `/api/admin/processlist` | `[?env=<id>&target=<node>]` | Active sessions on MySQL/MariaDB/Percona, PostgreSQL, YugabyteDB, or MongoDB (`200`). |
+| `POST` | `/api/admin/kill` | `{"env","target","thread_id","mode"}` | Cancels query or terminates session (`200`, `400`). |
+| `GET` | `/api/admin/schemas` | `[?env=<id>&target=<node>]` | Schemas/databases, charset, table count, size MB (`200`). |
+| `POST` | `/api/admin/schemas` | `{"env","target","action","name","confirm"}` | `create` or `drop` user schema on MySQL/MariaDB/Percona (`400` on PG/Mongo, `403` on system). |
+| `GET` | `/api/admin/users` | `[?env=<id>&target=<node>]` | Users/roles with lock and TLS metadata (`200`). |
+| `POST` | `/api/admin/users` | `{"env","target","action","user","host","password","role","schema","confirm"}` | `create`, `lock`, `unlock`, `drop` on MySQL/MariaDB/Percona (`403` on protected users). |
+| `GET` | `/api/admin/variables` | `[?env=<id>&target=<node>&prefix=<p>]` | Global variables and tunable allowlist (`200`). |
+| `POST` | `/api/admin/variables` | `{"env","target","name","value"}` | Runs allowlisted `SET GLOBAL` on MySQL/MariaDB/Percona (`200`, `400`). |
 
 #### Allowlisted `SET GLOBAL` Variables
 
@@ -82,7 +84,7 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 | `group_replication_member_weight` | `int` | `0`–`100` |
 | `max_connections` | `int` | `10`–`10000` |
 
-### Solutions Control Center (32 Environments)
+### Solutions Control Center (32 Environments) and 2-Tab Workspace
 
 | Method | Path | Request / Query | Response / Codes |
 | :--- | :--- | :--- | :--- |
@@ -90,15 +92,10 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 | `POST` | `/api/catalog/lifecycle` | `{"env","action","confirm"}` | Async `up`, `stop`, `restart`, `down`, `delete`, `test` (`202`, `400`, `409`). |
 | `GET` | `/api/catalog/jobs` | None | Recent catalog lifecycle and dataset jobs (`200`). |
 | `GET` | `/api/catalog/jobs/{id}` | Path `{id}` | Single catalog job status and streamed logs (`200`, `404`). |
-| `GET` | `/api/solution/{env}/status` | Path `{env}` | Per-node telemetry, queryable targets, switchover capability (`200`, `404`). |
-| `POST` | `/api/solution/{env}/query` | `{"container","database","query"}` | Multi-engine SQL or `mongosh` execution (`200`, `400`). |
-| `GET` | `/api/solution/{env}/admin` | `?container=<c>` | Sessions, databases, users, and replication telemetry (`200`). |
-| `POST` | `/api/solution/{env}/admin/kill` | `{"container","pid","mode"}` | Terminate query or session on MySQL, PG, or YugabyteDB (`200`, `400`). |
-| `GET` | `/api/solution/{env}/logs` | `?container=<c>&tail=<n>` | Recent container log lines (`200`). |
+| `GET` | `/api/solution/{env}/status` | Path `{env}` | Per-node telemetry, `Nodes & Containers` state, switchover capability (`200`, `404`). |
+| `GET` | `/api/solution/{env}/logs` | `?container=<c>&tail=<n>` | Recent container log lines for the `Live Logs` tab (`200`). |
 | `POST` | `/api/solution/{env}/node-action` | `{"container","action","confirm"}` | Per-pod `start`, `stop`, or `restart` (`200`, `400`). |
 | `POST` | `/api/solution/{env}/switchover` | `{"target","confirm"}` | Switchover for `innodb`, `innodb97`, `patroni`, `mongo`, `mongo8` (`200`, `400`). |
-| `GET` | `/api/solution/{env}/datasets` | Path `{env}` | Engine-compatible `test_db` datasets and install status (`200`). |
-| `POST` | `/api/solution/{env}/datasets/inject` | `{"dataset","container"}` | Starts async dataset injection job (`202`, `400`, `409`). |
 
 ### Operations, Backups, Client Access, and Proxies
 
