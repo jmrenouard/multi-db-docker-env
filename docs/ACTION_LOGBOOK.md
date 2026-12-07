@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-323 -- PR-3b-1c: Remove `opsSpecForEnv` Adapter in `ops_access_proxy.go` (`#1001`)
+- **Meta**: `2026-12-07` | `#1001` | `refactor/issue-1001-remove-opsspec-adapter` | deleted `opsTopoSpec`, `opsProxyDef`, `opsPodDef`, and `opsSpecForEnv` in `pkg/webui/ops_access_proxy.go`, driving `opsBuildEnvAccess` directly from `env.Nodes`, `env.Proxies`, `env.TLSDir`, and `env.RequiredCerts`, and verified Go, Python, and diff size (`< 15,000` bytes).
+
 ### ACT-322 -- PR-3b-1b: Direct `pkg/catalog` Consumption in `status`, `server`, `query`, `ops_backup` (`#999`)
 - **Meta**: `2026-12-07` | `#999` | `refactor/issue-999-direct-catalog-ops-webui` | deleted `opsSpecMatchesContainer` in `pkg/webui/ops_access_proxy.go` in favor of `envMatchesNodeOrProxy(env, ...)`, switched `status.go`, `server.go`, `query.go`, `ops_backup.go`, and `ops_test.go` directly to `pkg/catalog` (`env.Nodes`, `env.Proxies`, `catalog.PrimaryProxy`), and verified Go, Python, and WSL suites (`< 15,000` bytes).
 
