@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 var (
@@ -147,26 +149,69 @@ func (s *Server) execOnTargetNode(w http.ResponseWriter, r *http.Request, target
 	s.execAdminMutation(w, ctx, target, sql, "", payload)
 }
 
+func reqEnv(raw string, r *http.Request) string {
+	if strings.TrimSpace(raw) != "" {
+		return raw
+	}
+	return r.URL.Query().Get("env")
+}
+
+func (s *Server) adminCatalogTarget(w http.ResponseWriter, ctx context.Context, env catalog.Environment, reqTarget string) (string, bool) {
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return "", false
+	}
+	target := s.pickDatasetTarget(ctx, env, ctrs, reqTarget)
+	if target == "" {
+		if strings.TrimSpace(reqTarget) != "" {
+			badReq(w, "invalid target node "+reqTarget)
+		} else {
+			writeAdminErr(w, 409, "no running node for "+env.ID)
+		}
+		return "", false
+	}
+	return target, true
+}
+
 func (s *Server) handleAdminProcesslist(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	if !ok {
+		return
+	}
+	if !isInnoDB {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		target, ok := s.adminCatalogTarget(w, ctx, env, r.URL.Query().Get("target"))
+		if !ok {
+			return
+		}
+		adm := s.fetchSolutionAdmin(ctx, env, target)
+		if adm.Error != "" && len(adm.Sessions) == 0 {
+			serverErr(w, adm.Error)
+			return
+		}
+		threads := make([]ProcessThread, 0, len(adm.Sessions))
+		for _, ss := range adm.Sessions {
+			threads = append(threads, ProcessThread{parseInt64Val(ss.ID), ss.User, ss.Host, ss.DB, ss.Command, ss.TimeSec, ss.State, ss.Info})
+		}
+		writeJSON(w, 200, map[string]any{"env": env.ID, "engine": env.Engine, "container": target, "target": target, "supported": true, "supports_kill": adm.SupportsKill, "threads": threads, "processes": threads})
+		return
+	}
 	const q = "SELECT ID, IFNULL(USER,''), IFNULL(HOST,''), IFNULL(DB,''), IFNULL(COMMAND,''), IFNULL(TIME,0), IFNULL(STATE,''), IFNULL(LEFT(INFO,500),'') FROM performance_schema.processlist ORDER BY TIME DESC LIMIT 200;"
-	target, rows, ok := s.queryAdminTarget(w, r, q)
+	target, rows, ok := s.forProfile(prof).queryAdminTarget(w, r, q)
 	if !ok {
 		return
 	}
 	threads := make([]ProcessThread, 0, len(rows))
 	for _, row := range rows {
-		if len(row) < 5 {
-			continue
+		if len(row) >= 5 {
+			threads = append(threads, ProcessThread{parseInt64Val(colAt(row, 0)), colAt(row, 1), colAt(row, 2), colAt(row, 3), colAt(row, 4), parseInt64Val(colAt(row, 5)), colAt(row, 6), colAt(row, 7)})
 		}
-		threads = append(threads, ProcessThread{
-			parseInt64Val(colAt(row, 0)), colAt(row, 1), colAt(row, 2), colAt(row, 3),
-			colAt(row, 4), parseInt64Val(colAt(row, 5)), colAt(row, 6), colAt(row, 7),
-		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"target": target, "threads": threads})
+	writeJSON(w, 200, map[string]any{"env": prof.Env, "engine": "mysql", "supported": true, "supports_kill": true, "target": target, "threads": threads, "processes": threads})
 }
 
 func (s *Server) handleAdminKill(w http.ResponseWriter, r *http.Request) {
@@ -174,30 +219,64 @@ func (s *Server) handleAdminKill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Target   string `json:"target"`
-		ThreadID int64  `json:"thread_id"`
-		Mode     string `json:"mode"`
+		Env, Target, Mode string
+		ThreadID          int64 `json:"thread_id"`
+		PID               int64 `json:"pid"`
 	}
 	if !decodeAdminJSON(w, r, &req) {
 		return
 	}
-	node, ok := s.resolveAdminNode(w, req.Target, true)
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, reqEnv(req.Env, r))
 	if !ok {
 		return
 	}
-	if req.ThreadID <= 0 {
+	if req.ThreadID > 0 && req.PID > 0 && req.ThreadID != req.PID {
+		badReq(w, "conflicting thread_id and pid")
+		return
+	}
+	pid := max(req.ThreadID, req.PID)
+	mode := strings.TrimSpace(req.Mode)
+	if mode == "" {
+		mode = "query"
+	}
+	if !isInnoDB && !engineSupportsKill(env.Engine) {
+		badReq(w, "kill not supported for "+env.Engine)
+		return
+	}
+	if pid <= 0 {
 		badReq(w, "thread_id must be a positive integer")
 		return
 	}
-	verb, ok := map[string]string{"query": "KILL QUERY", "connection": "KILL CONNECTION"}[req.Mode]
+	verb, ok := map[string]string{"query": "KILL QUERY", "connection": "KILL CONNECTION"}[mode]
 	if !ok {
 		badReq(w, "mode must be query or connection")
 		return
 	}
-	s.execOnTargetNode(w, r, node.ID, fmt.Sprintf("%s %d;", verb, req.ThreadID), map[string]any{
-		"ok": true, "target": node.ID, "thread_id": req.ThreadID, "mode": req.Mode,
-		"message": fmt.Sprintf("executed %s %d on %s", verb, req.ThreadID, node.ID),
-	})
+	if !isInnoDB {
+		if strings.TrimSpace(req.Target) == "" {
+			badReq(w, "target node is required")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		target, ok := s.adminCatalogTarget(w, ctx, env, req.Target)
+		if !ok {
+			return
+		}
+		msg, err := s.execSolutionKill(ctx, env, target, pid, mode)
+		if err != nil {
+			serverErr(w, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "env": env.ID, "target": target, "thread_id": pid, "mode": mode, "message": msg})
+		return
+	}
+	sc := s.forProfile(prof)
+	node, ok := sc.resolveAdminNode(w, req.Target, true)
+	if !ok {
+		return
+	}
+	sc.execOnTargetNode(w, r, node.ID, fmt.Sprintf("%s %d;", verb, pid), map[string]any{"ok": true, "env": prof.Env, "target": node.ID, "thread_id": pid, "mode": mode, "message": fmt.Sprintf("executed %s %d on %s", verb, pid, node.ID)})
 }
 
 func (s *Server) handleAdminSchemasList(w http.ResponseWriter, r *http.Request) {
@@ -368,35 +447,73 @@ func (s *Server) handleAdminVariablesList(w http.ResponseWriter, r *http.Request
 		}
 		sql = fmt.Sprintf("SHOW GLOBAL VARIABLES LIKE '%s%%';", strings.ReplaceAll(prefix, "_", `\_`))
 	}
-	target, rows, ok := s.queryAdminTarget(w, r, sql)
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
 	if !ok {
 		return
 	}
-	vars := make([]VariableItem, 0, len(rows))
+	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
+		writeJSON(w, 200, map[string]any{"env": env.ID, "engine": env.Engine, "supported": false, "prefix": prefix, "variables": []VariableItem{}, "allowlist": []TunableVarSpec{}, "tunable": []TunableVarSpec{}})
+		return
+	}
+	var target string
+	var rows [][]string
+	envID, eng := env.ID, env.Engine
+	if isInnoDB {
+		envID, eng = prof.Env, "mysql"
+		if target, rows, ok = s.forProfile(prof).queryAdminTarget(w, r, sql); !ok {
+			return
+		}
+	} else {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		if target, ok = s.adminCatalogTarget(w, ctx, env, r.URL.Query().Get("target")); !ok {
+			return
+		}
+		out, se, code, err := s.execEngine(ctx, env.Engine, target, "", sql, true, false, "")
+		if err != nil || code != 0 {
+			serverErr(w, s.redact(errMsg(se, err)))
+			return
+		}
+		_, rows, _ = parseTSVRows(string(out), true, 1000)
+	}
+	vars, allow := make([]VariableItem, 0, len(rows)), tunableVarsFor(isInnoDB)
 	for _, row := range rows {
 		if name := colAt(row, 0); name != "" {
 			_, tunable := findTunableVar(name)
-			vars = append(vars, VariableItem{name, colAt(row, 1), tunable})
+			vars = append(vars, VariableItem{name, colAt(row, 1), tunable && (isInnoDB || !strings.HasPrefix(name, "group_replication_"))})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"target": target, "prefix": prefix, "variables": vars, "allowlist": tunableVariables})
+	writeJSON(w, 200, map[string]any{"env": envID, "engine": eng, "supported": true, "target": target, "prefix": prefix, "variables": vars, "allowlist": allow, "tunable": allow})
+}
+
+func tunableVarsFor(isInnoDB bool) []TunableVarSpec {
+	if isInnoDB {
+		return tunableVariables
+	}
+	out := []TunableVarSpec{}
+	for _, v := range tunableVariables {
+		if !strings.HasPrefix(v.Name, "group_replication_") {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Target string `json:"target"`
-		Name   string `json:"name"`
-		Value  string `json:"value"`
-	}
+	var req struct{ Env, Target, Name, Value string }
 	if !decodeAdminJSON(w, r, &req) {
 		return
 	}
-	node, ok := s.resolveAdminNode(w, req.Target, true)
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, reqEnv(req.Env, r))
 	if !ok {
 		return
 	}
+	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
+		badReq(w, "mysql-family only")
+		return
+	}
 	spec, ok := findTunableVar(req.Name)
-	if !ok {
+	if !ok || (!isInnoDB && strings.HasPrefix(spec.Name, "group_replication_")) {
 		badReq(w, "variable not allowlisted")
 		return
 	}
@@ -416,5 +533,28 @@ func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request)
 		}
 		normalized, sql = strconv.Itoa(n), fmt.Sprintf("SET GLOBAL %s = %d;", spec.Name, n)
 	}
-	s.execOnTargetNode(w, r, node.ID, sql, map[string]any{"ok": true, "target": node.ID, "name": spec.Name, "value": normalized})
+	if !isInnoDB {
+		if strings.TrimSpace(req.Target) == "" {
+			badReq(w, "target node is required")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		target, ok := s.adminCatalogTarget(w, ctx, env, req.Target)
+		if !ok {
+			return
+		}
+		if _, se, code, err := s.execEngine(ctx, env.Engine, target, "", sql, false, false, ""); err != nil || code != 0 {
+			serverErr(w, s.redact(errMsg(se, err)))
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "env": env.ID, "target": target, "name": spec.Name, "value": normalized})
+		return
+	}
+	sc := s.forProfile(prof)
+	node, ok := sc.resolveAdminNode(w, req.Target, true)
+	if !ok {
+		return
+	}
+	sc.execOnTargetNode(w, r, node.ID, sql, map[string]any{"ok": true, "env": prof.Env, "target": node.ID, "name": spec.Name, "value": normalized})
 }
