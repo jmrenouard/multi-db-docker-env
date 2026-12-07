@@ -235,7 +235,7 @@ Read the published documentation at [multi-db-docker-env.lightpath.fr](https://m
 * **[Reference](docs/03-reference/index.md)**: Check ports, `.env` keys, CLI flags, and errors.
 * **[Explanation](docs/04-explanation/index.md)**: Read architecture notes, ADRs, and trade-offs.
 
-For detailed information on specific components, please refer to the following guides:
+Use these targeted guides for specific components:
 
 * **[Documentation Portal](docs/index.md)**: Main entry point for all Diataxis quadrants (legacy redirect: [INDEX.md](documentation/INDEX.md)).
 * **[Global Topology & Routing](docs/04-explanation/architecture-overview/global-topology-and-routing.md)**: Network layout, Traefik/HAProxy routing, and cluster topology.
@@ -248,12 +248,12 @@ For detailed information on specific components, please refer to the following g
 * **[Failover & Quorum Remediation](docs/02-how-to-guides/incident-response/remediate-cluster-failover-and-quorum.md)**: Galera bootstrap recovery, Patroni switchover, and replication repair.
 * **[TLS, PKI & TDE Boundaries](docs/02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md)**: Unified X.509 PKI setup and encryption boundaries.
 * **[TDE & Encryption Reference](docs/03-reference/configuration/tde-and-encryption-reference.md)**: Storage encryption layers and KMS matrix across all five engine families.
-* **[Action Logbook](docs/ACTION_LOGBOOK.md)**: Living register of ongoing actions, completed requests, and phase milestones.
-* **[RCA Register](docs/RCA_REGISTER.md)**: Transparent engineering register of RCAs, dead-ends, approximations, and future roadmap.
+* **[Action Logbook](docs/ACTION_LOGBOOK.md)**: Active register of open actions, completed requests, and phase milestones.
+* **[RCA Register](docs/RCA_REGISTER.md)**: Transparent project register of RCAs, dead-ends, approximations, and future roadmap.
 
 ## 💡 Typical Workflow
 
-Here is a diagram illustrating a common workflow:
+This diagram shows a common workflow:
 
 ```mermaid
 graph TD
@@ -285,7 +285,7 @@ graph TD
     ./mdb mycnf
     ```
 
-3. **Connect using your preferred SQL client** to `localhost:3306` or use the engine-aware shell:
+3. **Connect with your preferred SQL client** to `localhost:3306` or use the engine-aware shell:
 
     ```bash
     ./mdb client
@@ -316,8 +316,17 @@ A native CLI (`./mdb`, `mdb.cmd`, `cmd/mdb`, `bin/mdb`) written in pure Go (zero
 
 ```bash
 make build-go    # Optional: build bin/mdb (./mdb auto-falls back to go run ./cmd/mdb)
-make test-go     # Run Go test suite across all 11 packages
+make test-go     # Run Go test suite across all 12 packages
 ```
+
+## 🤝 Verified Ecosystem & Adopted By
+
+This platform integrates with and supports these verified LightPath and open-source repositories:
+
+* **[`major/MySQLTuner-perl`](https://github.com/major/MySQLTuner-perl)**: Integrated performance and security audits (`./mdb audit`, `scripts/run_mysqltuner.sh`).
+* **[`jmrenouard/ClusterPostgreSQL-Series`](https://github.com/jmrenouard/ClusterPostgreSQL-Series)**: Companion PostgreSQL HA and replication architecture series.
+* **[`jmrenouard/cis_benchmarks_tools`](https://github.com/jmrenouard/cis_benchmarks_tools)**: Aligned CIS security and governance benchmark suite.
+* **[`jmrenouard/jmrenouard`](https://github.com/jmrenouard/jmrenouard)**: Author portfolio and LightPath lab repositories.
 
 ## 🚀 Release Pipeline (GitHub Actions)
 
@@ -325,12 +334,14 @@ Automated releases run from [`.github/workflows/release.yml`](.github/workflows/
 
 Dedicated `.github/workflows/docker_publish.yml` builds and pushes multi-arch `linux/amd64` and `linux/arm64` Docker Hub images after release completion. Read the [Release Pipeline Reference](docs/03-reference/cli-and-scripts/release-pipeline-reference.md) for triggers, jobs, [`scripts/release_notes.py`](scripts/release_notes.py) flags, dual secrets, and downstream docs deployment.
 
-## 📜 Project Governance & Living Registers
+## 📜 Project Governance & Active Registers
+
+> [!IMPORTANT]
+> **English-Only Policy**: All code comments, configuration files, commits, PRs, issues, and documentation in this project stay in English.
 
 Maintenance follows strict governance rules in [`AGENTS.md`](AGENTS.md):
-- **English-Only Policy**: All code, docs, commits, PRs, and issues in English.
 - **PR Diff Limit**: Strictly under 15,000 characters per PR.
-- **Action Logbook ([`docs/ACTION_LOGBOOK.md`](docs/ACTION_LOGBOOK.md))**: Every action tracked under Ongoing or Completed.
+- **Action Logbook ([`docs/ACTION_LOGBOOK.md`](docs/ACTION_LOGBOOK.md))**: Every action tracked under Active or Completed.
 - **RCA Register ([`docs/RCA_REGISTER.md`](docs/RCA_REGISTER.md))**: Traceability for Errors (RCA), Dead-Ends (IMP), Approximations (APP), Roadmap (IDEA).
 
 ## 🔧 Troubleshooting & Performance Notes
@@ -344,12 +355,12 @@ io_uring_queue_init() failed with EPERM — kernel has io_uring_disabled=2.
 ```
 
 - **Impact**: No functional issues or failures occur. Database engines automatically and transparently fall back to `libaio` for asynchronous I/O operations.
-- **Action Required**: None required for standard local development or testing.
-- **Maximum Performance Tuning (Optional)**: If you require `io_uring` I/O performance, enable it on your Linux host:
+- **Action Required**: None required for standard local development or tests.
+- **Maximum Performance (Optional)**: If you require `io_uring` I/O performance, enable it on your Linux host:
 
   ```bash
   sudo sysctl -w kernel.io_uring_disabled=0
   ```
 
-  To make this setting persistent across reboots, append `kernel.io_uring_disabled = 0` to `/etc/sysctl.conf`.
+  To make this value persistent across reboots, append `kernel.io_uring_disabled = 0` to `/etc/sysctl.conf`.
 
