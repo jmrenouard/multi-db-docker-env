@@ -161,8 +161,8 @@ type Server struct {
 	nodes    map[string]NodeSpec
 	datasets []DatasetSpec
 	dsMap    map[string]DatasetSpec
-	mu   sync.Mutex
-	jobs *jobStore
+	mu       sync.Mutex
+	jobs     *jobStore
 }
 
 // DetectEnv returns the active running environment ("innodb", "innodb97", or matching catalog env).
@@ -194,28 +194,16 @@ func DetectEnv(ctx context.Context, r Runner) string {
 }
 
 func profileForCatalogEnv(env catalog.Environment) ClusterProfile {
-	p, sp := ClusterProfile{Env: env.ID, EngineVersion: env.Version}, opsSpecForEnv(env)
-	for _, pd := range sp.pods {
-		hp := pd.hostPort
+	p := ClusterProfile{Env: env.ID, EngineVersion: env.Version}
+	for _, nd := range env.Nodes {
+		hp := nd.HostPort
 		if hp == 0 {
-			hp = max(pd.intPort, env.DefaultPort)
+			hp = max(nd.InternalPort, env.DefaultPort)
 		}
-		p.Nodes = append(p.Nodes, NodeSpec{ID: pd.ctr, Container: pd.ctr, HostPort: hp})
+		p.Nodes = append(p.Nodes, NodeSpec{ID: nd.ID, Container: nd.Container, HostPort: hp})
 	}
-	for _, px := range sp.proxies {
-		if px.pType == "haproxy" {
-			if p.ProxyContainer == "" {
-				p.ProxyContainer = px.ctr
-			}
-			switch px.role {
-			case "RW":
-				p.RWPort = px.hostPort
-			case "RO":
-				p.ROPort = px.hostPort
-			case "Stats":
-				p.StatsPort = px.hostPort
-			}
-		}
+	if px, ok := catalog.PrimaryProxy(env); ok && px.Type == "haproxy" {
+		p.ProxyContainer, p.RWPort, p.ROPort, p.StatsPort = px.Container, px.RWPort, px.ROPort, px.StatsPort
 	}
 	return p
 }

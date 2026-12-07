@@ -106,11 +106,7 @@ func (s *Server) registerOpsAccessProxyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/proxies/", s.guardAPI(s.handleOpsProxyRaw))
 }
 
-func opsSpecMatchesContainer(envID, name, svc string) bool {
-	env, ok := opsLookupEnv(envID)
-	if !ok {
-		return false
-	}
+func envMatchesNodeOrProxy(env catalog.Environment, name, svc string) bool {
 	match := func(want string) bool {
 		return want != "" && (name == want || svc == want || strings.HasSuffix(name, "-"+want+"-1"))
 	}

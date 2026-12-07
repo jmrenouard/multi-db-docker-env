@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-322 -- PR-3b-1b: Direct `pkg/catalog` Consumption in `status`, `server`, `query`, `ops_backup` (`#999`)
+- **Meta**: `2026-12-07` | `#999` | `refactor/issue-999-direct-catalog-ops-webui` | deleted `opsSpecMatchesContainer` in `pkg/webui/ops_access_proxy.go` in favor of `envMatchesNodeOrProxy(env, ...)`, switched `status.go`, `server.go`, `query.go`, `ops_backup.go`, and `ops_test.go` directly to `pkg/catalog` (`env.Nodes`, `env.Proxies`, `catalog.PrimaryProxy`), and verified Go, Python, and WSL suites (`< 15,000` bytes).
+
 ### ACT-321 -- PR-3b-1a: Delete `opsClusterSpecs`, `opsHA`, `opsPods` via `pkg/catalog` (`#997`)
 - **Meta**: `2026-12-07` | `#997` | `refactor/issue-997-delete-ops-cluster-specs` | deleted `opsClusterSpecs`, `opsHA`, and `opsPods` in `pkg/webui/ops_access_proxy.go`, backing `opsSpecMatchesContainer`, `opsSpecForEnv`, `opsAllProxyContainers`, and `opsResolveHAProxyMeta` directly from `pkg/catalog`, and verified Go, Python, and WSL suites (`< 15,000` bytes).
 

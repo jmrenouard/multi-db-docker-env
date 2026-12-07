@@ -334,7 +334,9 @@ func TestOpsTopologySpecsAndPortParser(t *testing.T) {
 	if ports[6446] != 6446 || ports[8404] != 8405 || ports[33060] != 0 {
 		t.Fatalf("unexpected parsed ports: %+v", ports)
 	}
-	if !opsSpecMatchesContainer("innodb97", "mysql97_node2", "") || opsSpecMatchesContainer("innodb", "mysql97_node2", "") {
+	e97, _ := opsLookupEnv("innodb97")
+	e84, _ := opsLookupEnv("innodb")
+	if !envMatchesNodeOrProxy(e97, "mysql97_node2", "") || envMatchesNodeOrProxy(e84, "mysql97_node2", "") {
 		t.Fatalf("innodb97 container matching failed")
 	}
 	envs := opsCatalogEnvs()
@@ -350,9 +352,8 @@ func TestOpsTopologySpecsAndPortParser(t *testing.T) {
 		if e.ID == "innodb97" {
 			hasInnoDB97 = true
 		}
-		sp := opsSpecForEnv(e)
-		if len(sp.pods) == 0 {
-			t.Fatalf("env %s missing pod specs", e.ID)
+		if len(e.Nodes) == 0 {
+			t.Fatalf("env %s missing catalog Nodes", e.ID)
 		}
 	}
 	if !hasInnoDB97 {

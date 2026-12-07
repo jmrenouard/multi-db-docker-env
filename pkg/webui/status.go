@@ -230,9 +230,9 @@ func (s *Server) buildCatalogStatus(ctx context.Context, env catalog.Environment
 		go func(i int, c catContainer) { defer wg.Done(); probed[i] = s.probeSolutionNode(ctx, env, c) }(i, c)
 	}
 	wg.Wait()
-	sp, pods := opsSpecForEnv(env), map[string]opsPodDef{}
-	for _, pd := range sp.pods {
-		pods[pd.ctr] = pd
+	pods := make(map[string]catalog.NodeSpec, len(env.Nodes))
+	for _, pd := range env.Nodes {
+		pods[pd.Container] = pd
 	}
 	nodes, targets := []NodeStatus{}, []TargetInfo{}
 	for i, sn := range probed {
@@ -244,9 +244,9 @@ func (s *Server) buildCatalogStatus(ctx context.Context, env catalog.Environment
 		if !ok {
 			pd = pods[c.Name]
 		}
-		hp := pd.hostPort
+		hp := pd.HostPort
 		if hp == 0 {
-			intP := max(pd.intPort, env.DefaultPort)
+			intP := max(pd.InternalPort, env.DefaultPort)
 			if hp = opsParsePublishedPorts(c.Ports)[intP]; hp == 0 {
 				hp = intP
 			}
@@ -260,49 +260,35 @@ func (s *Server) buildCatalogStatus(ctx context.Context, env catalog.Environment
 			targets = append(targets, TargetInfo{ID: sn.Container, Label: lbl, Kind: c.Kind, Port: hp})
 		}
 	}
-	proxy := s.catalogProxyStatus(ctx, sp, ctrs, nodes)
+	proxy := s.catalogProxyStatus(ctx, env, ctrs, nodes)
 	return StatusResponse{env.ID, env.Engine, string(env.Category), env.Version, time.Now().UTC().Format(time.RFC3339), envSupportsGRAdmin(env.ID), envSupportsSwitchover(env.ID), engineSupportsKill(env.Engine), proxy, nodes, targets}, nil
 }
 
-func (s *Server) catalogProxyStatus(ctx context.Context, sp opsTopoSpec, ctrs []catContainer, nodes []NodeStatus) ProxyStatus {
+func (s *Server) catalogProxyStatus(ctx context.Context, env catalog.Environment, ctrs []catContainer, nodes []NodeStatus) ProxyStatus {
 	proxy := ProxyStatus{State: "missing", Frontends: []HAProxyFrontend{}, Backends: []HAProxyBackend{}}
-	var sd opsProxyDef
-	for _, px := range sp.proxies {
-		if proxy.Container == "" || (sd.pType != "haproxy" && px.pType == "haproxy") {
-			proxy.Container, sd.pType, proxy.RWPort, proxy.ROPort, proxy.StatsPort = px.ctr, px.pType, 0, 0, 0
-		}
-		if px.pType != sd.pType {
-			continue
-		}
-		if px.role == "RW" {
-			proxy.RWPort = px.hostPort
-		} else if px.role == "RO" {
-			proxy.ROPort = px.hostPort
-		} else if px.role == "Stats" || px.role == "Dashboard" {
-			proxy.StatsPort, sd = px.hostPort, px
-		}
-	}
-	if proxy.Container == "" {
+	px, ok := catalog.PrimaryProxy(env)
+	if !ok {
 		return proxy
 	}
+	proxy.Container, proxy.RWPort, proxy.ROPort, proxy.StatsPort = px.Container, px.RWPort, px.ROPort, px.StatsPort
 	for _, c := range ctrs {
-		if c.Name == proxy.Container || (c.Kind == "proxy" && (c.Service == proxy.Container || strings.HasPrefix(c.Name, sd.pType))) {
+		if c.Name == proxy.Container || (c.Kind == "proxy" && (c.Service == proxy.Container || strings.HasPrefix(c.Name, px.Type))) {
 			proxy.Container, proxy.State, proxy.Status = c.Name, c.State, c.Status
 			break
 		}
 	}
 	proxy.StatsURL = "/api/ops/proxies/" + proxy.Container + "/raw"
-	if sd.hostPort > 0 {
+	if px.StatsPort > 0 {
 		scheme := "http"
-		if sd.tls && proxy.Container == "haproxy-patroni" {
+		if px.TLS {
 			scheme = "https"
 		}
-		proxy.DirectStatsURL = fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, sd.hostPort, sd.statsURI)
+		proxy.DirectStatsURL = fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, px.StatsPort, px.StatsURI)
 	}
 	if proxy.State != "running" {
 		proxy.Error = "container not running"
-	} else if sd.pType == "haproxy" && sd.statsURI != "" {
-		if raw, _, err := s.opsFetchHAProxy(ctx, proxy.Container, sd.hostPort, sd.intPort, sd.statsURI, sd.tls, true); err != nil {
+	} else if px.Type == "haproxy" && px.StatsURI != "" {
+		if raw, _, err := s.opsFetchHAProxy(ctx, proxy.Container, px.StatsPort, px.InternalStatsPort, px.StatsURI, px.TLS, true); err != nil {
 			proxy.Error = s.redact(err.Error())
 		} else if fe, be, err := parseHAProxyCSV(raw); err != nil {
 			proxy.Error = s.redact(err.Error())
