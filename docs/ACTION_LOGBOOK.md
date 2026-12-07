@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-313 -- PR-51: Align `README.md` `./mdb inject`/`backup` Examples & `pkg/*` Tree with Go CLI (`#981`)
+- **Meta**: `2026-12-07` | `#981` | `fix/issue-981-readme-cli-parity` | updated `README.md` (`./mdb inject` CLI vs `./mdb ui` datasets, `./mdb backup galera` `/backups` volume, all 11 `pkg/*` subpackages); STE (`0 errors, 0 warnings`), strict MkDocs & unittest pass.
+
 ### ACT-312 -- Lot 5A PR-50c: README_fr.md FR Links, Ecosystem, Governance & `test_portal_and_readmes` (`#977`)
 - **Meta**: `2026-12-07` | `#977` | `docs/issue-977-lot5a-readme-fr-p3` | switched `README_fr.md` + `test_portal_and_readmes` to FR Diataxis links, added `12` Go pkgs + Verified Ecosystem, relocated `Politique Anglais`, fixed STF warnings (`0 errors, 0 warnings`); strict MkDocs & unittest pass.
 

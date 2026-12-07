@@ -82,8 +82,8 @@ Run `./mdb doctor` (`mdb.cmd doctor` on Windows) to verify workstation prerequis
 | `./mdb status` / `info` | Shows active containers (`--json`), endpoints, and logs. | `./mdb status` |
 | `./mdb logs [env\|svc]` | Streams or tails container logs (`--tail N`, `-f`). | `./mdb logs galera` |
 | `./mdb client` / `mycnf` | Opens engine shell or writes `~/.my.cnf`. | `./mdb client` |
-| `./mdb inject` | Loads `sakila`, `employees`, `pg_employees`, or `sirene`. | `./mdb inject employees` |
-| `./mdb backup` / `restore` | Creates or restores logical archives in `./backups/`. | `./mdb backup innodb` |
+| `./mdb inject` | Loads `sakila` or `employees` (`pg_employees`/`sirene` run in `./mdb ui`). | `./mdb inject employees` |
+| `./mdb backup` / `restore` | Backs up or restores `<galera\|repli>` `/backups` volume (`./backups/` in `./mdb ui`). | `./mdb backup galera` |
 | `./mdb audit` | Runs MySQLTuner audits across active stacks. | `./mdb audit galera` |
 | `./mdb interactive` | Starts bilingual (`en`/`fr`) wizard (`-a`, `-i`, `-l en\|fr`). | `./mdb interactive -l en` |
 | `./mdb lint` / `test` | Lints `.sh` + compose YAML; runs Go/suite tests (`--suite`). | `./mdb lint` |
@@ -216,7 +216,7 @@ graph TD
 ├── 🐳 docker-compose-pg-*.yml      # PostgreSQL streaming, logical, bi-rep, pgEdge, Citus, Bucardo, Cockroach, Yugabyte
 ├── 🚀 mdb / mdb.cmd        # Single unified cross-platform CLI entrypoint (Linux/macOS/Windows)
 ├── 🚀 cmd/mdb/             # Native Go CLI source (`main.go`, `commands_*.go`)
-├── 📦 pkg/                 # Pure-Go modules (`catalog`, `interactive`, `docker`, `topology`, `bench`, `pki`, `dbclient`, `report`, `webui`)
+├── 📦 pkg/                 # Pure-Go modules (`bench`, `catalog`, `config`, `dbclient`, `docker`, `interactive`, `pki`, `report`, `runner`, `topology`, `webui`)
 ├── 📜 go.mod               # Go module definition (zero external dependencies)
 ├── 🏛️ docs/                # Diataxis documentation portal + governance registers
 ├── 🛠️ Makefile             # Thin compatibility wrapper delegating to `./mdb` (plus CI/test targets)
