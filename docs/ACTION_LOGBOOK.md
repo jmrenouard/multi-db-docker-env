@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-321 -- PR-3b-1a: Delete `opsClusterSpecs`, `opsHA`, `opsPods` via `pkg/catalog` (`#997`)
+- **Meta**: `2026-12-07` | `#997` | `refactor/issue-997-delete-ops-cluster-specs` | deleted `opsClusterSpecs`, `opsHA`, and `opsPods` in `pkg/webui/ops_access_proxy.go`, backing `opsSpecMatchesContainer`, `opsSpecForEnv`, `opsAllProxyContainers`, and `opsResolveHAProxyMeta` directly from `pkg/catalog`, and verified Go, Python, and WSL suites (`< 15,000` bytes).
+
 ### ACT-320 -- PR-3a: Catalog-Driven Topology Registry & Doctor TLS Dirs (`#995`)
 - **Meta**: `2026-12-07` | `#995` | `refactor/issue-995-catalog-driven-topology-registry` | deleted `pkg/topology/pg_multimaster.go`, generated `topology.DefaultRegistry()` from `pkg/catalog` (`BaseTopology.composeBuild` + specialized HA constructors), replaced hardcoded TLS dir list in `cmd/mdb/commands_ops.go` with `catalog.TLSDirs()`, and verified Go, Python, and WSL suites (`< 15,000` bytes).
 

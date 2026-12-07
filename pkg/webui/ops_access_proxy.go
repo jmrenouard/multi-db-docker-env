@@ -100,52 +100,6 @@ type opsTopoSpec struct {
 	pods    []opsPodDef
 }
 
-func opsHA(ctr string, rwH, rwI, roH, roI, stH, stI int, stURI string, tls bool) []opsProxyDef {
-	out := []opsProxyDef{{"HAProxy RW", "haproxy", "RW", ctr, "", rwH, rwI, tls}}
-	if roH > 0 {
-		out = append(out, opsProxyDef{"HAProxy RO", "haproxy", "RO", ctr, "", roH, roI, tls})
-	}
-	if stH > 0 {
-		out = append(out, opsProxyDef{"HAProxy Stats", "haproxy", "Stats", ctr, stURI, stH, stI, ctr == "haproxy-patroni"})
-	}
-	return out
-}
-
-// opsPods parses compact "container:ROLE:hostPort" descriptors with a shared internal port.
-func opsPods(intPort int, defs ...string) []opsPodDef {
-	out := make([]opsPodDef, 0, len(defs))
-	for _, d := range defs {
-		p := strings.Split(d, ":")
-		hp, _ := strconv.Atoi(p[2])
-		out = append(out, opsPodDef{p[0], p[1], hp, intPort})
-	}
-	return out
-}
-
-var opsClusterSpecs = map[string]opsTopoSpec{
-	"innodb":         {true, opsHA("haproxy_innodb", 6446, 6446, 6447, 6447, 8407, 8407, "/", true), opsPods(3306, "mysql_node1:PRIMARY:4411", "mysql_node2:SECONDARY:4412", "mysql_node3:SECONDARY:4413")},
-	"innodb97":       {true, opsHA("haproxy_innodb97", 6946, 6946, 6947, 6947, 8410, 8410, "/", true), opsPods(3306, "mysql97_node1:PRIMARY:4911", "mysql97_node2:SECONDARY:4912", "mysql97_node3:SECONDARY:4913")},
-	"galera":         {true, opsHA("haproxy_galera", 3306, 3306, 0, 0, 8404, 8404, "/stats", true), opsPods(3306, "galera_01:NODE:3511", "galera_02:NODE:3512", "galera_03:NODE:3513")},
-	"repli":          {true, opsHA("haproxy_repli", 3406, 3306, 3407, 3307, 8405, 8404, "/stats", true), opsPods(3306, "mariadb_01:PRIMARY:3411", "mariadb_02:SECONDARY:3412", "mariadb_03:SECONDARY:3413")},
-	"patroni":        {true, opsHA("haproxy-patroni", 5000, 5000, 5001, 5001, 7000, 7000, "/", true), opsPods(5432, "node1:NODE:0", "node2:NODE:0", "node3:NODE:0")},
-	"pgpool":         {true, append([]opsProxyDef{{"PgPool-II", "pgpool", "RW", "pgpool", "", 9999, 9999, true}}, opsHA("haproxy_pgpool", 5100, 5100, 5101, 5101, 8406, 8404, "/stats", true)...), opsPods(5432, "pg_node1:PRIMARY:5611", "pg_node2:SECONDARY:5612", "pg_node3:SECONDARY:5613")},
-	"mongo":          {true, opsHA("haproxy_mongo", 27100, 27100, 0, 0, 8408, 8408, "/", true), opsPods(27017, "mongo1:PRIMARY:27411", "mongo2:SECONDARY:27412", "mongo3:SECONDARY:27413")},
-	"mongo8":         {true, opsHA("haproxy_mongo8", 27200, 27200, 0, 0, 8409, 8409, "/", true), opsPods(27017, "mongo8_n1:PRIMARY:27511", "mongo8_n2:SECONDARY:27512", "mongo8_n3:SECONDARY:27513")},
-	"pg17-baseline":  {false, nil, opsPods(5432, "pg17_standalone:STANDALONE:15431", "pg17_sync_primary:PRIMARY:15432", "pg17_sync_standby:SECONDARY:15433")},
-	"pg-streaming":   {false, nil, opsPods(5432, "pg_stream_primary:PRIMARY:15434", "pg_stream_standby:SECONDARY:15435")},
-	"pg-logical":     {false, nil, opsPods(5432, "pg_logical_pub:PUBLISHER:15436", "pg_logical_sub:SUBSCRIBER:15437")},
-	"pg-birep":       {false, opsHA("haproxy_pg_birep", 15440, 5432, 0, 0, 15449, 8404, "/stats", false), opsPods(5432, "pg_birep_node1:NODE:15441", "pg_birep_node2:NODE:15442")},
-	"pg18-streaming": {false, nil, opsPods(5432, "pg18_standalone:STANDALONE:15531", "pg18_stream_primary:PRIMARY:15534", "pg18_stream_standby:SECONDARY:15535")},
-	"pg18-logical":   {false, nil, opsPods(5432, "pg18_logical_pub:PUBLISHER:15536", "pg18_logical_sub:SUBSCRIBER:15537")},
-	"pg18-birep":     {false, opsHA("haproxy_pg18_birep", 15540, 5432, 0, 0, 15549, 8404, "/stats", false), opsPods(5432, "pg18_birep_node1:NODE:15541", "pg18_birep_node2:NODE:15542")},
-	"pgedge":         {false, opsHA("haproxy_pgedge", 15450, 5432, 0, 0, 15459, 8404, "/stats", false), opsPods(5432, "pgedge_node1:NODE:15451", "pgedge_node2:NODE:15452", "pgedge_node3:NODE:15453")},
-	"bucardo":        {false, nil, opsPods(5432, "bucardo_node1:NODE:15461", "bucardo_node2:NODE:15462")},
-	"citus":          {false, nil, opsPods(5432, "citus_coord:COORDINATOR:15490", "citus_worker1:WORKER:15491", "citus_worker2:WORKER:15492")},
-	"cockroach":      {false, opsHA("haproxy_cockroach", 15480, 26257, 0, 0, 15489, 8404, "/stats", false), opsPods(26257, "crdb_node1:NODE:15481", "crdb_node2:NODE:15482", "crdb_node3:NODE:15483")},
-	"yugabyte":       {false, opsHA("haproxy_yugabyte", 15470, 5433, 0, 0, 15479, 8404, "/stats", false), opsPods(5433, "yb_node1:NODE:15471", "yb_node2:NODE:15472", "yb_node3:NODE:15473")},
-	"yt-cluster":     {false, nil, opsPods(5432, "yt1:NODE:5491", "yt2:NODE:5492", "yt3:NODE:5493")},
-}
-
 func (s *Server) registerOpsAccessProxyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/access", s.guardAPI(s.handleOpsAccess))
 	mux.HandleFunc("/api/ops/proxies", s.guardAPI(s.handleOpsProxies))
@@ -153,20 +107,20 @@ func (s *Server) registerOpsAccessProxyRoutes(mux *http.ServeMux) {
 }
 
 func opsSpecMatchesContainer(envID, name, svc string) bool {
-	spec, ok := opsClusterSpecs[envID]
+	env, ok := opsLookupEnv(envID)
 	if !ok {
 		return false
 	}
 	match := func(want string) bool {
-		return name == want || svc == want || strings.HasSuffix(name, "-"+want+"-1")
+		return want != "" && (name == want || svc == want || strings.HasSuffix(name, "-"+want+"-1"))
 	}
-	for _, p := range spec.pods {
-		if match(p.ctr) {
+	for _, n := range env.Nodes {
+		if match(n.Container) {
 			return true
 		}
 	}
-	for _, p := range spec.proxies {
-		if match(p.ctr) {
+	for _, p := range env.Proxies {
+		if match(p.Container) {
 			return true
 		}
 	}
@@ -197,20 +151,43 @@ func opsFindLive(live []opsLiveCtr, name string) (opsLiveCtr, bool) {
 }
 
 func opsSpecForEnv(env catalog.Environment) opsTopoSpec {
-	if sp, ok := opsClusterSpecs[env.ID]; ok {
-		return sp
+	dbTLS := env.TLSDir != "" || len(env.RequiredCerts) > 0
+	sp := opsTopoSpec{tls: dbTLS}
+	for _, n := range env.Nodes {
+		sp.pods = append(sp.pods, opsPodDef{n.Container, n.Role, n.HostPort, n.InternalPort})
 	}
-	port := env.DefaultPort
-	if port <= 0 {
-		port = catalog.ResolveEnginePort(env.Engine, env.ID)
+	if len(sp.pods) == 0 && env.Container != "" {
+		port := env.DefaultPort
+		if port <= 0 {
+			port = catalog.ResolveEnginePort(env.Engine, env.ID)
+		}
+		sp.pods = []opsPodDef{{env.Container, "STANDALONE", 0, port}}
 	}
-	return opsTopoSpec{
-		proxies: []opsProxyDef{
-			{"Traefik Proxy", "traefik", "RW", "traefik-db-proxy", "", port, port, false},
-			{"Traefik Dashboard", "traefik", "Dashboard", "traefik-db-proxy", "/api/overview", 8088, 8080, false},
-		},
-		pods: []opsPodDef{{env.Container, "STANDALONE", 0, port}},
+	for _, wantHA := range []bool{false, true} {
+		for _, px := range env.Proxies {
+			if (px.Type == "haproxy") != wantHA {
+				continue
+			}
+			switch px.Type {
+			case "haproxy":
+				sp.proxies = append(sp.proxies, opsProxyDef{"HAProxy RW", "haproxy", "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS})
+				if px.ROPort > 0 {
+					sp.proxies = append(sp.proxies, opsProxyDef{"HAProxy RO", "haproxy", "RO", px.Container, "", px.ROPort, px.InternalROPort, dbTLS})
+				}
+				if px.StatsPort > 0 {
+					sp.proxies = append(sp.proxies, opsProxyDef{"HAProxy Stats", "haproxy", "Stats", px.Container, px.StatsURI, px.StatsPort, px.InternalStatsPort, px.TLS})
+				}
+			case "traefik":
+				sp.proxies = append(sp.proxies, opsProxyDef{"Traefik Proxy", "traefik", "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS})
+				if px.StatsPort > 0 {
+					sp.proxies = append(sp.proxies, opsProxyDef{"Traefik Dashboard", "traefik", "Dashboard", px.Container, px.StatsURI, px.StatsPort, px.InternalStatsPort, px.TLS})
+				}
+			default:
+				sp.proxies = append(sp.proxies, opsProxyDef{px.Name, px.Type, "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS})
+			}
+		}
 	}
+	return sp
 }
 
 func opsClientStrings(env catalog.Environment, hostPort, intPort int, ctr, execCtr string, isPod, tls bool, ca string) (string, string, string) {
@@ -419,10 +396,10 @@ func defaultOpsHTTPGet(ctx context.Context, rawURL string) (string, error) {
 // opsAllProxyContainers returns the allowlist of known catalog proxy containers mapped to proxy type.
 func opsAllProxyContainers() map[string]string {
 	out := map[string]string{"traefik-db-proxy": "traefik"}
-	for _, sp := range opsClusterSpecs {
-		for _, px := range sp.proxies {
-			if px.ctr != "" && px.pType != "" {
-				out[px.ctr] = px.pType
+	for _, env := range opsCatalogEnvs() {
+		for _, px := range env.Proxies {
+			if px.Container != "" && px.Type != "" {
+				out[px.Container] = px.Type
 			}
 		}
 	}
@@ -445,14 +422,14 @@ func opsClassifyProxy(c opsLiveCtr) string {
 
 func opsResolveHAProxyMeta(c opsLiveCtr) (envID string, hostPort, intPort int, uri string, isTLS bool) {
 	ports := opsParsePublishedPorts(c.Ports)
-	for id, sp := range opsClusterSpecs {
-		for _, px := range sp.proxies {
-			if px.role == "Stats" && (c.Name == px.ctr || c.Service == px.ctr || strings.HasSuffix(c.Name, "-"+px.ctr+"-1")) {
-				hp := px.hostPort
-				if liveHP := ports[px.intPort]; liveHP > 0 {
+	for _, env := range opsCatalogEnvs() {
+		for _, px := range env.Proxies {
+			if px.Type == "haproxy" && px.StatsPort > 0 && (c.Name == px.Container || c.Service == px.Container || strings.HasSuffix(c.Name, "-"+px.Container+"-1")) {
+				hp := px.StatsPort
+				if liveHP := ports[px.InternalStatsPort]; liveHP > 0 {
 					hp = liveHP
 				}
-				return id, hp, px.intPort, px.statsURI, px.tls
+				return env.ID, hp, px.InternalStatsPort, px.StatsURI, px.TLS
 			}
 		}
 	}
