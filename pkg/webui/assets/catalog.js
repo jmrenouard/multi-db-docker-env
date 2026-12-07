@@ -77,10 +77,6 @@
     wsEnv: null,
     wsData: null,
     wsTab: 'nodes',
-    qTarget: null,
-    qDrafts: {},
-    qResults: {},
-    admData: null,
     dsData: null,
   };
 
@@ -336,7 +332,6 @@
 
   // --- Universal Multi-Engine Solution Workspace & Nodes Telemetry ---
 
-  let renderConsole = () => {};
   let loadAdmin = () => {};
   let renderAdminData = () => {};
   let loadDatasets = () => {};
@@ -361,27 +356,17 @@
     if (tab === 'logs') loadLogs();
   }
 
-  openWorkspace = async function (envId, tab, container) {
+  openWorkspace = async function (envId, tab) {
     state.wsEnv = envId;
     state.wsData = null;
-    state.qTarget = container || null;
-    state.qDrafts = {};
-    state.qResults = {};
-    state.admData = null;
     state.dsData = null;
-    if ($('cat-q-db')) $('cat-q-db').value = '';
-    clear($('cat-q-out'));
-    clear($('cat-q-meta'));
     $('cat-log-out').textContent = '';
     setErr('cat-ws-err', '');
-    setErr('cat-q-err', '');
     $('cat-browser').hidden = true;
     $('cat-ws').hidden = false;
     switchWsTab(tab || 'nodes', false);
-    await loadWorkspaceStatus(container);
-    if (state.wsTab === 'admin') loadAdmin();
-    else if (state.wsTab === 'datasets') loadDatasets();
-    else if (state.wsTab === 'logs') loadLogs();
+    await loadWorkspaceStatus();
+    if (state.wsTab === 'logs') loadLogs();
   };
 
   function closeWorkspace() {
@@ -392,13 +377,12 @@
     loadCatalog(false);
   }
 
-  async function loadWorkspaceStatus(preferredCtr) {
+  async function loadWorkspaceStatus() {
     if (!state.wsEnv) return;
     setErr('cat-ws-err', '');
     try {
       const data = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/status');
       state.wsData = data;
-      if (preferredCtr) state.qTarget = preferredCtr;
       renderWorkspace();
     } catch (err) {
       setErr('cat-ws-err', err.message || 'Failed to load solution status');
@@ -423,12 +407,10 @@
     }
 
     renderNodes(ws);
-    if ($('cat-q-tabs')) renderConsole(ws);
 
     const targets = getTargets(ws);
     const targetOpts = targets.map((t) => ({ value: t.container, label: t.label || t.container }));
     const allOpts = (ws.nodes || []).map((n) => ({ value: n.container, label: n.container + (n.kind ? ' [' + n.kind + ']' : '') }));
-    if ($('cat-adm-ctr')) fillSelect($('cat-adm-ctr'), targetOpts.length ? targetOpts : allOpts);
     if ($('cat-ds-ctr')) fillSelect($('cat-ds-ctr'), targetOpts.length ? targetOpts : allOpts);
     fillSelect($('cat-log-ctr'), allOpts.length ? allOpts : targetOpts);
   }
@@ -436,7 +418,6 @@
   onLangWorkspace = function () {
     if (!state.wsData) return;
     renderWorkspace();
-    if (state.admData) renderAdminData(state.admData);
     if (state.dsData) renderDatasetsData(state.dsData);
   };
 
@@ -543,45 +524,23 @@
   });
   $('cat-ws-back').addEventListener('click', closeWorkspace);
   $('cat-ws-test').addEventListener('click', () => { if (state.wsEnv) runLifecycle(state.wsEnv, 'test', false); });
-  $('cat-ws-gr').addEventListener('click', () => { if (state.wsEnv) jumpGR(state.wsEnv); });
+  function jumpMain(view) {
+    if (!state.wsEnv) return;
+    if (typeof M().selectEnv === 'function') M().selectEnv(state.wsEnv, view);
+    else if (typeof window.mdbSelectEnv === 'function') window.mdbSelectEnv(state.wsEnv, view);
+    else window.dispatchEvent(new CustomEvent('mdb:select-env', { detail: { env: state.wsEnv, view } }));
+  }
+  if ($('cat-ws-wb')) $('cat-ws-wb').addEventListener('click', () => jumpMain('workbench'));
+  if ($('cat-ws-adm')) $('cat-ws-adm').addEventListener('click', () => jumpMain('admin'));
+  if ($('cat-ws-ds')) $('cat-ws-ds').addEventListener('click', () => jumpMain('datasets'));
+  $('cat-ws-gr').addEventListener('click', () => jumpMain('admin'));
   $('cat-ws-refresh').addEventListener('click', async () => {
     await loadWorkspaceStatus();
-    if (state.wsTab === 'admin') loadAdmin();
-    else if (state.wsTab === 'datasets') loadDatasets();
-    else if (state.wsTab === 'logs') loadLogs();
+    if (state.wsTab === 'logs') loadLogs();
   });
   root.querySelectorAll('.cat-tab').forEach((b) => b.addEventListener('click', () => switchWsTab(b.dataset.wtab)));
 
-  // --- Per-Node Multi-Tab Query Console, Sessions/Admin, Test DBs, and Live Logs ---
-
-  const PRESETS = {
-    sql: [
-      ['Identity', 'SELECT @@hostname AS host, @@version AS version, @@read_only AS ro;'],
-      ['Databases', 'SHOW DATABASES;'],
-      ['Sessions', 'SHOW PROCESSLIST;'],
-      ['Threads', "SHOW GLOBAL STATUS LIKE 'Threads_connected';"],
-    ],
-    postgres: [
-      ['Identity', 'SELECT version(), pg_is_in_recovery() AS in_recovery;'],
-      ['Databases', 'SELECT datname, pg_size_pretty(pg_database_size(datname)) AS size FROM pg_database WHERE NOT datistemplate;'],
-      ['Activity', 'SELECT pid, usename, state, left(query, 80) AS query FROM pg_stat_activity;'],
-    ],
-    cockroachdb: [
-      ['Version', 'SELECT version();'],
-      ['Databases', 'SHOW DATABASES;'],
-      ['Queries', 'SHOW QUERIES;'],
-    ],
-    yugabytedb: [
-      ['Version', 'SELECT version();'],
-      ['Databases', 'SELECT datname FROM pg_database;'],
-      ['Servers', 'SELECT host, node_type, status FROM yb_servers();'],
-    ],
-    mongodb: [
-      ['Databases', 'db.adminCommand({ listDatabases: 1 })'],
-      ['ReplicaSet', 'rs.status()'],
-      ['Connections', 'db.serverStatus().connections'],
-    ],
-  };
+  // --- Admin Snapshot, Test DBs & Live Logs ---
 
   function mkTable(headers, rows, emptyMsg, headerTips) {
     if (!rows || !rows.length) return el('div', { cls: 'cat-mut', text: emptyMsg || tr('noRows') });
@@ -591,99 +550,6 @@
       return el('td', { cls: 'cat-num' }, cell === undefined ? '' : cell);
     }))));
     return el('table', { cls: 'tbl' }, thead, tbody);
-  }
-
-  renderConsole = function (ws) {
-    if (!$('cat-q-tabs')) return;
-    const targets = getTargets(ws);
-    if (!targets.length) {
-      clear($('cat-q-tabs'));
-      clear($('cat-q-out'));
-      return;
-    }
-    if (!state.qTarget || !targets.some((t) => t.container === state.qTarget)) {
-      state.qTarget = targets[0].container;
-    }
-    const tabs = $('cat-q-tabs');
-    clear(tabs);
-    targets.forEach((t) => {
-      tabs.appendChild(el('button', {
-        type: 'button', role: 'tab',
-        cls: 'cat-ntab' + (t.container === state.qTarget ? ' on' : ''),
-        tip: 'Switch query console target to container ' + t.container,
-        text: t.label || t.container,
-        on: {
-          click: () => {
-            state.qDrafts[state.qTarget] = $('cat-q-sql').value;
-            state.qTarget = t.container;
-            renderConsole(ws);
-          },
-        },
-      }));
-    });
-
-    const node = (ws.nodes || []).find((n) => n.container === state.qTarget);
-    const dl = $('cat-q-dblist');
-    clear(dl);
-    (node && node.databases || []).forEach((d) => dl.appendChild(el('option', { value: d })));
-    if (!$('cat-q-db').value && ws.default_db) $('cat-q-db').value = ws.default_db;
-
-    const presets = PRESETS[ws.engine] || PRESETS.sql;
-    const pbox = $('cat-q-presets');
-    clear(pbox);
-    presets.forEach(([name, sql]) => {
-      pbox.appendChild(el('button', {
-        type: 'button', cls: 'cat-pill', tip: 'Load preset: ' + sql, text: name,
-        on: { click: () => { $('cat-q-sql').value = sql; state.qDrafts[state.qTarget] = sql; $('cat-q-sql').focus(); } },
-      }));
-    });
-
-    const sqlBox = $('cat-q-sql');
-    sqlBox.value = state.qDrafts[state.qTarget] ?? presets[0][1];
-    renderQueryResult(state.qResults[state.qTarget]);
-  };
-
-  function renderQueryResult(res) {
-    const meta = $('cat-q-meta');
-    const out = $('cat-q-out');
-    clear(meta);
-    clear(out);
-    setErr('cat-q-err', '');
-    if (!res) return;
-    if (!res.ok || res.error) setErr('cat-q-err', res.error || 'Query error');
-    meta.append(
-      el('span', { tip: 'Target container and database engine that executed this query', text: (res.container || '') + ' (' + (res.engine || '') + ')' }),
-      el('span', { tip: 'Execution latency in milliseconds', text: (res.elapsed_ms ?? 0) + ' ms' }),
-      el('span', { tip: 'Number of rows returned by the query', text: (res.row_count ?? 0) + ' ' + tr('rows') }),
-    );
-    if (res.truncated) meta.append(el('span', { cls: 'badge amb', tip: 'Output exceeded display limit and was truncated', text: tr('truncated') }));
-    if (res.columns && res.columns.length) {
-      out.appendChild(mkTable(res.columns, res.rows || []));
-    } else if (res.raw_output) {
-      out.appendChild(el('pre', { cls: 'cat-log', text: res.raw_output }));
-    }
-  }
-
-  async function runQuery() {
-    if (!state.wsEnv || !state.qTarget) return;
-    const query = $('cat-q-sql').value.trim();
-    if (!query) return;
-    state.qDrafts[state.qTarget] = query;
-    const btn = $('cat-q-run');
-    btn.disabled = true;
-    setErr('cat-q-err', '');
-    try {
-      const res = await api('/api/solution/' + encodeURIComponent(state.wsEnv) + '/query', {
-        method: 'POST',
-        body: { container: state.qTarget, database: $('cat-q-db').value.trim(), query },
-      });
-      state.qResults[state.qTarget] = res;
-      renderQueryResult(res);
-    } catch (err) {
-      setErr('cat-q-err', err.message || 'Query execution failed');
-    } finally {
-      btn.disabled = false;
-    }
   }
 
   renderAdminData = function (res) {
@@ -850,12 +716,6 @@
     }
   };
 
-  if ($('cat-q-run')) $('cat-q-run').addEventListener('click', runQuery);
-  if ($('cat-q-sql')) $('cat-q-sql').addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); }
-  });
-  if ($('cat-adm-ctr')) $('cat-adm-ctr').addEventListener('change', loadAdmin);
-  if ($('cat-adm-refresh')) $('cat-adm-refresh').addEventListener('click', loadAdmin);
   if ($('cat-ds-refresh')) $('cat-ds-refresh').addEventListener('click', loadDatasets);
   $('cat-log-ctr').addEventListener('change', loadLogs);
   $('cat-log-tail').addEventListener('change', loadLogs);
