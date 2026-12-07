@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- feat: add StreamRunner, NeedMariaFallback, BuildBackupCmd, and BuildRestoreCmd to pkg/ops/backup.go with MongoDB TLS and CockroachDB SQL schema/guard handling (Closes #1019).
 - feat: add shared pkg/ops package (CommandRunner, EngineFamily, PickPrimaryContainer) with dynamic primary probing for mongo, mongo8, pgpool, repli, innodb, patroni, and pg18-streaming (Closes #1017).
 - refactor: delete dead DefaultProfiles, ClusterProfile, webui.NodeSpec, profileForCatalogEnv, Config.Profile, and Server.profile from pkg/webui/server.go (Closes #1015).
 - refactor: introduce Config.CustomEnv and envStatsPort, migrate all remaining external callers and tests off ClusterProfile/profileForCatalogEnv/Config.Profile, and update findPrimaryNodeFor to catalog.Environment (Closes #1013).
