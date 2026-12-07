@@ -345,7 +345,7 @@ func opsMatchEnvLive(env catalog.Environment, live []opsLiveCtr) []opsLiveCtr {
 			continue
 		}
 		byCompose := len(env.ComposeFiles) > 0 && strings.Contains(strings.ToLower(c.ConfigFiles), strings.ToLower(env.ComposeFiles[0]))
-		byExtra := opsSpecMatchesContainer(env.ID, c.Name, c.Service)
+		byExtra := envMatchesNodeOrProxy(env, c.Name, c.Service)
 		if byCompose || c.Name == env.Container || c.Service == env.Container || byExtra {
 			matched = append(matched, c)
 		}

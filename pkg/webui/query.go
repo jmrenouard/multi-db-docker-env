@@ -129,14 +129,13 @@ func (s *Server) resolveCatalogQueryTarget(ctx context.Context, env catalog.Envi
 	if env.Container != "" && t == env.Container {
 		return t
 	}
-	sp := opsSpecForEnv(env)
-	for _, pd := range sp.pods {
-		if pd.ctr == t {
+	for _, nd := range env.Nodes {
+		if nd.Container == t || nd.ID == t {
 			return t
 		}
 	}
-	for _, px := range sp.proxies {
-		if px.ctr == t && strings.EqualFold(px.ctr, "pgpool") {
+	for _, px := range env.Proxies {
+		if px.Container == t && strings.EqualFold(px.Container, "pgpool") {
 			return t
 		}
 	}
