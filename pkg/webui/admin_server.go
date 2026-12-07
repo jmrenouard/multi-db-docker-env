@@ -279,9 +279,105 @@ func (s *Server) handleAdminKill(w http.ResponseWriter, r *http.Request) {
 	sc.execOnTargetNode(w, r, node.ID, fmt.Sprintf("%s %d;", verb, pid), map[string]any{"ok": true, "env": prof.Env, "target": node.ID, "thread_id": pid, "mode": mode, "message": fmt.Sprintf("executed %s %d on %s", verb, pid, node.ID)})
 }
 
+func (s *Server) resolveMySQLPostEnv(w http.ResponseWriter, r *http.Request, raw string) (catalog.Environment, bool, ClusterProfile, string, bool) {
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, reqEnv(raw, r))
+	if !ok {
+		return env, false, prof, "", false
+	}
+	if isInnoDB {
+		return env, true, prof, prof.Env, true
+	}
+	if engineFamily(env.Engine) != "mysql" {
+		badReq(w, "mysql-family only")
+		return env, false, prof, "", false
+	}
+	return env, false, prof, env.ID, true
+}
+
+func (s *Server) execCatalogMySQL(w http.ResponseWriter, r *http.Request, env catalog.Environment, reqTarget, sql string, raw bool, secret string) (string, []byte, bool) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	target, ok := s.adminCatalogTarget(w, ctx, env, reqTarget)
+	if !ok {
+		return "", nil, false
+	}
+	out, se, code, err := s.execEngine(ctx, env.Engine, target, "", sql, raw, false, "")
+	if err != nil || code != 0 {
+		msg := s.redact(errMsg(se, err))
+		if secret != "" {
+			msg = strings.ReplaceAll(strings.ReplaceAll(msg, escapeMySQLString(secret), "***"), secret, "***")
+		}
+		serverErr(w, msg)
+		return "", nil, false
+	}
+	return target, out, true
+}
+
+func (s *Server) fetchCatalogAdmin(w http.ResponseWriter, r *http.Request, env catalog.Environment) (string, SolutionAdminResp, bool) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	target, ok := s.adminCatalogTarget(w, ctx, env, r.URL.Query().Get("target"))
+	if !ok {
+		return "", SolutionAdminResp{}, false
+	}
+	return target, s.fetchSolutionAdmin(ctx, env, target), true
+}
+
+func (s *Server) queryMySQLFamily(w http.ResponseWriter, r *http.Request, env catalog.Environment, isInnoDB bool, prof ClusterProfile, q string) (string, string, string, [][]string, bool) {
+	if isInnoDB {
+		target, rows, ok := s.forProfile(prof).queryAdminTarget(w, r, q)
+		return prof.Env, "mysql", target, rows, ok
+	}
+	target, out, ok := s.execCatalogMySQL(w, r, env, r.URL.Query().Get("target"), q, true, "")
+	if !ok {
+		return "", "", "", nil, false
+	}
+	_, rows, _ := parseTSVRows(string(out), true, 1000)
+	return env.ID, env.Engine, target, rows, true
+}
+
+func (s *Server) execMySQLAdminMutation(w http.ResponseWriter, r *http.Request, env catalog.Environment, isInnoDB bool, prof ClusterProfile, reqTarget, sql, secret string, mkPayload func(string) map[string]any) {
+	if isInnoDB {
+		sc := s.forProfile(prof)
+		if strings.TrimSpace(reqTarget) == "" {
+			sc.execOnControlNode(w, r, 15*time.Second, sql, secret, mkPayload)
+			return
+		}
+		if node, ok := sc.resolveAdminNode(w, reqTarget, true); ok {
+			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			defer cancel()
+			sc.execAdminMutation(w, ctx, node.ID, sql, secret, mkPayload(node.ID))
+		}
+		return
+	}
+	if target, _, ok := s.execCatalogMySQL(w, r, env, reqTarget, sql, false, secret); ok {
+		writeJSON(w, http.StatusOK, mkPayload(target))
+	}
+}
+
 func (s *Server) handleAdminSchemasList(w http.ResponseWriter, r *http.Request) {
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	if !ok {
+		return
+	}
+	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
+		target, adm, ok := s.fetchCatalogAdmin(w, r, env)
+		if !ok {
+			return
+		}
+		if adm.Error != "" && len(adm.Databases) == 0 {
+			serverErr(w, adm.Error)
+			return
+		}
+		schemas := make([]SchemaSummary, 0, len(adm.Databases))
+		for _, db := range adm.Databases {
+			schemas = append(schemas, SchemaSummary{Name: db.Name, System: isSystemSchema(db.Name), TableCount: int(db.Tables), DataMB: db.SizeMB, Tables: []TableSummary{}})
+		}
+		writeJSON(w, 200, map[string]any{"env": env.ID, "engine": env.Engine, "container": target, "target": target, "supported": true, "schemas": schemas})
+		return
+	}
 	const q = "SELECT s.SCHEMA_NAME,IFNULL(s.DEFAULT_CHARACTER_SET_NAME,''),IFNULL(t.TABLE_NAME,''),IFNULL(t.ENGINE,''),IFNULL(t.TABLE_ROWS,0),ROUND(IFNULL(t.DATA_LENGTH,0)/1048576,2),ROUND(IFNULL(t.INDEX_LENGTH,0)/1048576,2) FROM information_schema.SCHEMATA s LEFT JOIN information_schema.TABLES t ON s.SCHEMA_NAME=t.TABLE_SCHEMA ORDER BY s.SCHEMA_NAME,t.TABLE_NAME;"
-	target, rows, ok := s.queryAdminTarget(w, r, q)
+	envID, eng, target, rows, ok := s.queryMySQLFamily(w, r, env, isInnoDB, prof, q)
 	if !ok {
 		return
 	}
@@ -307,17 +403,23 @@ func (s *Server) handleAdminSchemasList(w http.ResponseWriter, r *http.Request) 
 			sc.DataMB, sc.IndexMB = round2(sc.DataMB+d), round2(sc.IndexMB+i)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"target": target, "schemas": schemas})
+	writeJSON(w, http.StatusOK, map[string]any{"env": envID, "engine": eng, "supported": true, "target": target, "schemas": schemas})
 }
 
 func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Env     string `json:"env"`
+		Target  string `json:"target"`
 		Action  string `json:"action"`
 		Name    string `json:"name"`
 		Charset string `json:"charset"`
 		Confirm bool   `json:"confirm"`
 	}
 	if !decodeAdminJSON(w, r, &req) {
+		return
+	}
+	env, isInnoDB, prof, envID, ok := s.resolveMySQLPostEnv(w, r, req.Env)
+	if !ok {
 		return
 	}
 	if !validDBName.MatchString(req.Name) {
@@ -350,13 +452,34 @@ func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request
 	} else {
 		sql = fmt.Sprintf("CREATE DATABASE `%s`;", req.Name)
 	}
-	s.execOnControlNode(w, r, 15*time.Second, sql, "", func(t string) map[string]any {
-		return map[string]any{"ok": true, "action": req.Action, "name": req.Name, "target": t, "message": fmt.Sprintf("schema %s: %s succeeded on %s", req.Name, req.Action, t)}
+	s.execMySQLAdminMutation(w, r, env, isInnoDB, prof, req.Target, sql, "", func(t string) map[string]any {
+		return map[string]any{"ok": true, "env": envID, "action": req.Action, "name": req.Name, "target": t, "message": fmt.Sprintf("schema %s: %s succeeded on %s", req.Name, req.Action, t)}
 	})
 }
 
 func (s *Server) handleAdminUsersList(w http.ResponseWriter, r *http.Request) {
-	target, rows, ok := s.queryAdminTarget(w, r, "SELECT user, host, IFNULL(plugin,''), IFNULL(account_locked,'N'), IFNULL(ssl_type,'') FROM mysql.user ORDER BY user, host;")
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	if !ok {
+		return
+	}
+	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
+		target, adm, ok := s.fetchCatalogAdmin(w, r, env)
+		if !ok {
+			return
+		}
+		if adm.Error != "" && len(adm.Users) == 0 {
+			serverErr(w, adm.Error)
+			return
+		}
+		users := make([]MySQLUserInfo, 0, len(adm.Users))
+		for _, u := range adm.Users {
+			name, host, _ := strings.Cut(u.Name, "@")
+			users = append(users, MySQLUserInfo{User: name, Host: host, Plugin: u.Role, Protected: isProtectedUser(name)})
+		}
+		writeJSON(w, 200, map[string]any{"env": env.ID, "engine": env.Engine, "container": target, "target": target, "supported": true, "users": users})
+		return
+	}
+	envID, eng, target, rows, ok := s.queryMySQLFamily(w, r, env, isInnoDB, prof, "SELECT user, host, IFNULL(plugin,''), IFNULL(account_locked,'N'), IFNULL(ssl_type,'') FROM mysql.user ORDER BY user, host;")
 	if !ok {
 		return
 	}
@@ -367,11 +490,13 @@ func (s *Server) handleAdminUsersList(w http.ResponseWriter, r *http.Request) {
 		}
 		users = append(users, MySQLUserInfo{colAt(row, 0), colAt(row, 1), colAt(row, 2), parseBoolVal(colAt(row, 3)), colAt(row, 4), isProtectedUser(colAt(row, 0))})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"target": target, "users": users})
+	writeJSON(w, http.StatusOK, map[string]any{"env": envID, "engine": eng, "supported": true, "target": target, "users": users})
 }
 
 func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Env      string `json:"env"`
+		Target   string `json:"target"`
 		Action   string `json:"action"`
 		User     string `json:"user"`
 		Host     string `json:"host"`
@@ -381,6 +506,10 @@ func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) 
 		Confirm  bool   `json:"confirm"`
 	}
 	if !decodeAdminJSON(w, r, &req) {
+		return
+	}
+	env, isInnoDB, prof, envID, ok := s.resolveMySQLPostEnv(w, r, req.Env)
+	if !ok {
 		return
 	}
 	if req.Host == "" {
@@ -432,8 +561,8 @@ func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) 
 		badReq(w, "unsupported action")
 		return
 	}
-	s.execOnControlNode(w, r, 15*time.Second, sql, req.Password, func(t string) map[string]any {
-		return map[string]any{"ok": true, "action": req.Action, "user": req.User, "host": req.Host, "target": t, "message": fmt.Sprintf("user %s@%s %s succeeded", req.User, req.Host, req.Action)}
+	s.execMySQLAdminMutation(w, r, env, isInnoDB, prof, req.Target, sql, req.Password, func(t string) map[string]any {
+		return map[string]any{"ok": true, "env": envID, "action": req.Action, "user": req.User, "host": req.Host, "target": t, "message": fmt.Sprintf("user %s@%s %s succeeded", req.User, req.Host, req.Action)}
 	})
 }
 

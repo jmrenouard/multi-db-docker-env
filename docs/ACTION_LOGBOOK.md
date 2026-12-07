@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-281 -- Lot 4 PR-37e: Schemas & Users (`#935`)
+- **Meta**: `2026-12-07` | `#935` | `feat/issue-935-lot4-multienv-admin-schemas-users` | checks pass (`< 14.8K`).
+
 ### ACT-280 -- Lot 4 PR-37d: Multi-Env Admin (`#933`)
 - **Meta**: `2026-12-07` | `#933` | `feat/issue-933-lot4-multienv-admin-server` (`PR-37e`: schemas/users).
 
