@@ -659,3 +659,83 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
+	var mu sync.Mutex
+	var cmds []string
+	has := strings.Contains
+	r := &mockRunner{fn: func(_ context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
+		cmd, in := name+" "+strings.Join(args, " "), string(stdin)
+		mu.Lock()
+		cmds = append(cmds, cmd+"|"+in)
+		mu.Unlock()
+		switch {
+		case has(cmd, "ps -a"):
+			return []byte("node1\tpg\trunning\tUp\t\tcom.docker.compose.project.config_files=docker-compose-patroni.yml\n" +
+				"mongo1\tmg\trunning\tUp\t\tcom.docker.compose.project.config_files=docker-compose-mongo-rs.yml\n" +
+				"galera_node1\tma\trunning\tUp\t\tcom.docker.compose.project.config_files=docker-compose-galera.yml\n"), nil, 0, nil
+		case has(in, "pg_is_in_recovery"):
+			return []byte("17.1\tf\t0\tpostgres\n"), nil, 0, nil
+		case has(in, "pg_stat_activity"):
+			return []byte("p\tu\th\td\ts\tt\tw\tq\n1\tpostgres\tlocal\tpostgres\tactive\t0\t\tSELECT 1\n"), nil, 0, nil
+		case has(in, "pg_database"):
+			return []byte("d\ts\tt\nappdb\t12.50\t0\n"), nil, 0, nil
+		case has(in, "pg_roles"):
+			return []byte("r\tl\npostgres\tsuperuser\n"), nil, 0, nil
+		case has(cmd, "mongosh") && has(in, "listDatabases"):
+			return []byte(`__MDB__{"databases":[{"name":"shopdb","size_mb":1.5}],"users":[{"name":"madmin","role":"root"}]}` + "\n"), nil, 0, nil
+		case has(in, "SCHEMATA"):
+			return []byte("s\tc\tt\te\tr\td\ti\ndb1\tutf8mb4\tt1\tInnoDB\t1\t0.5\t0.1\n"), nil, 0, nil
+		case has(in, "mysql.user"):
+			return []byte("u\th\tp\tl\ts\nu1\t%\ted25519\tY\t\n"), nil, 0, nil
+		case has(in, "failsec"):
+			return nil, []byte("ERROR 1396: failsec"), 1, errors.New("exit 1")
+		}
+		return []byte("OK\n"), nil, 0, nil
+	}}
+	h := NewServer(Config{Env: "innodb", Runner: r}).Handler()
+	const s, u = "/api/admin/schemas", "/api/admin/users"
+	for _, tc := range [][3]string{
+		{s + "?env=patroni", `"container":"node1"`, `"name":"appdb"`},
+		{u + "?env=patroni", `"user":"postgres"`, `"plugin":"superuser"`},
+		{s + "?env=mongo", `"container":"mongo1"`, `"name":"shopdb"`},
+		{u + "?env=mongo", `"user":"madmin"`, `"plugin":"root"`},
+		{s + "?env=galera&target=galera_node1", `"target":"galera_node1"`, `"name":"db1"`},
+		{u + "?env=galera&target=galera_node1", `"user":"u1"`, `"account_locked":true`},
+		{s + "?env=innodb97&target=mysql97_node2", `"target":"mysql97_node2"`, `"name":"db1"`},
+		{u + "?env=innodb97&target=mysql97_node2", `"env":"innodb97"`, `"user":"u1"`},
+	} {
+		if b := adminReq(t, h, "GET", tc[0], "", 200).Body.String(); !has(b, tc[1]) || !has(b, tc[2]) {
+			t.Fatal(tc[0], b)
+		}
+	}
+	for _, p := range []string{s, u} {
+		adminReq(t, h, "GET", p+"?env=unknown", "", 400)
+	}
+	for _, tc := range []struct {
+		p, b string
+		w    int
+	}{
+		{s, `{"env":"patroni","action":"create","name":"appdb"}`, 400},
+		{u, `{"env":"postgres18","action":"create","user":"app","password":"pw12","role":"readonly"}`, 400},
+		{s, `{"env":"unknown","action":"create","name":"appdb"}`, 400},
+		{s, `{"env":"galera","target":"galera_node1","action":"create","name":"newdb","charset":"utf8mb4"}`, 200},
+		{s, `{"env":"galera","target":"galera_node1","action":"drop","name":"newdb","confirm":true}`, 200},
+		{u, `{"env":"galera","target":"galera_node1","action":"create","user":"gapp","password":"pw12","role":"readwrite","schema":"newdb"}`, 200},
+		{s, `{"env":"innodb97","target":"mysql97_node2","action":"create","name":"db97_new"}`, 200},
+		{u, `{"env":"innodb97","target":"mysql97_node2","action":"create","user":"u97_new","password":"pw12","role":"readonly"}`, 200},
+	} {
+		adminReq(t, h, "POST", tc.p, tc.b, tc.w)
+	}
+	if b := adminReq(t, h, "POST", u, `{"env":"galera","target":"galera_node1","action":"create","user":"gerr","password":"failsec","role":"readonly"}`, 500).Body.String(); has(b, "failsec") {
+		t.Fatal(b)
+	}
+	mu.Lock()
+	joined := strings.Join(cmds, "\n")
+	mu.Unlock()
+	for _, w := range []string{"node1 psql", "mongo1 mongosh", "galera_node1 mariadb", "CREATE DATABASE `newdb` CHARACTER SET utf8mb4;", "DROP DATABASE `newdb`;", "CREATE USER 'gapp'@'%'", "mysql97_node2 mysql", "CREATE DATABASE `db97_new`;"} {
+		if !has(joined, w) {
+			t.Fatal(w)
+		}
+	}
+}
