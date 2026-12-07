@@ -23,6 +23,7 @@ MIXED_STE_DOCS = {
     "docs/03-reference/cli-and-scripts/test-suites-reference.md": "en",
     "docs/03-reference/troubleshooting-codes/error-and-alert-matrix.md": "en",
     "docs/04-explanation/architecture-overview/global-topology-and-routing.md": "en",
+    "docs/04-explanation/architecture-overview/eight-infrastructure-families.md": "en",
     "docs/04-explanation/deep-dives/quorum-replication-and-tls.md": "en",
     "docs/03-reference-fr/produits-supportes-et-eol.md": "fr",
     "docs/03-reference-fr/matrice-topologies-et-ports.md": "fr",

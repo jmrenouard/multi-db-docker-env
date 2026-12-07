@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-300 -- Lot 5B PR-46a: EN Eight Families Explanation & WebUI ADR-003 Sync (`#963`)
+- **Meta**: `2026-12-07` | `#963` | `docs/issue-963-lot5b-en-explanations` | added `eight-infrastructure-families.md`, synced `adr-003-go-webui-and-gr-healthchecks.md` (+ screenshots), updated `04-explanation/index.md`, `mkdocs.yml`, `MIXED_STE_DOCS`; strict MkDocs & STE pass.
+
 ### ACT-299 -- Lot 5B PR-45c: Add FR Release Pipeline Reference (`#959`)
 - **Meta**: `2026-12-07` | `#959` | `docs/issue-959-lot5b-fr-release-ref` | added `docs/03-reference-fr/reference-pipeline-release.md`, updated `03-reference-fr/index.md`, `mkdocs.fr.yml` & `MIXED_STE_DOCS`; strict MkDocs & STF checks pass.
 

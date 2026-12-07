@@ -52,26 +52,49 @@ flowchart LR
 
 ## Decision
 
-1. **Embedded Go Web UI (`pkg/webui/`)**: Serve all 6 views (`Overview`,
-   `SQL Workbench`, `Test DBs`, `GR Admin`, `Solutions`, `Ops & Proxies`) from
-   the `./mdb` binary using Go `embed.FS`, `html/template`, and vanilla
-   JavaScript. Fetch HAProxy stats over direct HTTP first, then fall back to
-   `docker exec -i <proxy> socat` behind `/haproxy-stats`.
-2. **Layer-7 GR HAProxy Health Checks**: Run `gr_healthcheck_innodb`
+1. **Unified Multi-Environment Go Web UI (`pkg/webui/`)**: Serve all 6 views
+   (`Overview`, `SQL Workbench`, `Test DBs`, `Admin`, `Solutions`,
+   `Ops & Proxies`) from `./mdb` with Go `embed.FS`, `html/template`, and
+   vanilla JavaScript. `NewServer` registers unified handlers (`/api/status`,
+   `/api/query`, `/api/datasets`, `/api/admin/*`, `/api/ops/*`) that resolve
+   containers across all 32 environments with `DetectEnv` and `?env=<id>`.
+
+2. **Adaptive Frontend State and Job Isolation**: `#env-select` synchronizes
+   active environment state across `Overview`, `SQL Workbench`, `Test DBs`, and
+   `Admin` (it hides `GR Cluster` outside InnoDB GR). `Solutions` consolidates
+   node telemetry and stdout logs into 2 tabs (`Nodes & Containers` and
+   `Live Logs`), while `jobStore` bounds async logs and redacts credentials.
+
+3. **Hardened HAProxy and WSL2 Bridge (`fetchHAProxy`)**: Query direct HTTP
+   stats first, then fall back to
+   `docker exec -i <proxy> socat - TCP:127.0.0.1:<port>,shut-none` with
+   `Connection: close` behind `/haproxy-stats` and `/api/ops/proxies/{ctr}/raw`.
+   Keeping stdin open with `shut-none` stops HAProxy HTTP truncation and
+   intermittent `502` responses.
+
+4. **Layer-7 GR HAProxy Health Checks**: Run `gr_healthcheck_innodb`
    (`10.9.0.21:9200`, `mysql:8.4`) and `gr_healthcheck_innodb97`
-   (`10.12.0.21:9200`, `mysql:9.7`) as bridge-internal non-root sidecars using
-   `scripts/innodb/gr_healthcheck.py` with TLS `VERIFY_CA` and a 1-second
-   cache. Route HAProxy `mysql_primary` and `mysql_secondaries` across all 3
-   nodes with `option httpchk` against `/rw/%[srv_name]` and `/ro/%[srv_name]`.
+   (`10.12.0.21:9200`, `mysql:9.7`) as bridge-internal non-root sidecars with
+   `scripts/innodb/gr_healthcheck.py`, TLS `VERIFY_CA`, and a 1-second cache.
+   Route HAProxy `mysql_primary` and `mysql_secondaries` across all 3 nodes
+   with `option httpchk` against `/rw/%[srv_name]` and `/ro/%[srv_name]`.
    HAProxy probes every `2s` (`rise 2`, `fall 2`, `timeout check 4s`,
-   `resolvers docker`) with `on-marked-down shutdown-sessions`; `/health` checks
-   liveness, `/rw/<node>` requires `ONLINE` + `PRIMARY` + `@@read_only=0` +
-   `@@super_read_only=0`, and `/ro/<node>` requires `ONLINE` + (`SECONDARY` or
-   `group_replication_single_primary_mode=OFF`).
-3. **Three-Layer Reachability Telemetry**: Enrich `GET /api/status` with
+   `resolvers docker`) with `on-marked-down shutdown-sessions`.
+
+5. **Three-Layer Reachability Telemetry**: Enrich `GET /api/status` with
    `proxy_rw_status`, `proxy_ro_status`, and `proxy_routable`, and compute
-   `haproxy_primary_match` from live HAProxy `UP` servers instead of assuming
-   static `mysql_node1`.
+   `haproxy_primary_match` from live HAProxy `UP` servers instead of static
+   `mysql_node1`.
+
+## Live Visual Architecture
+
+![Unified Web UI Overview on InnoDB Cluster](../../assets/screenshots/webui-overview.png)
+
+*InnoDB Cluster Overview showing 3/3 ONLINE telemetry and HAProxy routing.*
+
+![Unified Web UI SQL Workbench on PostgreSQL 18](../../assets/screenshots/webui-multi-engine.png)
+
+*Live `#env-select` switch to PostgreSQL 18 executing SQL in SQL Workbench.*
 
 ## Consequences
 
