@@ -103,6 +103,7 @@ nav:
     - Aperçu du projet: overview-fr.md
     - Explications:
       - 04-explications/index.md
+      - 04-explications/huit-familles-infrastructure.md
       - 04-explications/architecture-clusters-et-routage.md
       - 04-explications/architecture-webui-et-healthchecks-gr.md
       - 04-explications/pipeline-release-github-actions.md

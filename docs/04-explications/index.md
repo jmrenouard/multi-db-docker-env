@@ -6,6 +6,7 @@ laboratoire `multi-db-docker-env`.
 ## Notes d'architecture
 
 - [Architecture des clusters, routage et internes](architecture-clusters-et-routage.md) — Topologies Galera, GTID, Patroni, PgPool-II, InnoDB GR, MongoDB, PFS et sondes L7.
+- [Huit familles d'infrastructure et 37 topologies](huit-familles-infrastructure.md) — Taxonomie des 8 familles, 32 piles actives et 5 garde-fous EOL.
 - [Architecture de la console Web et des sondes GR](architecture-webui-et-healthchecks-gr.md) — Serveur Go `html/template`, JS natif, sondes HAProxy L7 Group Replication et pont `socat` WSL2.
 - [Pipeline de release et publication Docker Hub (GitHub Actions)](pipeline-release-github-actions.md) — Workflows `release.yml`, `docker_publish.yml`, `docs-publish.yml`, `release_notes.py` et matrice des secrets.
 

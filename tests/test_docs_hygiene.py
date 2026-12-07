@@ -37,6 +37,7 @@ MIXED_STE_DOCS = {
     "docs/03-reference-fr/suites-de-tests.md": "fr",
     "docs/03-reference-fr/reference-pipeline-release.md": "fr",
     "docs/04-explications/architecture-clusters-et-routage.md": "fr",
+    "docs/04-explications/huit-familles-infrastructure.md": "fr",
 }
 
 PROCEDURAL_STE_DOCS = {

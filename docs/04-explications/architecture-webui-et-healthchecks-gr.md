@@ -22,23 +22,28 @@ flowchart LR
   N3 <-->|"Group Replication TLS"| N1
 ```
 
-## Console Web Go intégrée (`./mdb ui`)
+## Console Web Go unifiée (`./mdb ui`)
 
 La commande `./mdb ui [env] [--port 8090]` démarre un serveur HTTP local lié
-exclusivement à `127.0.0.1`. Le binaire Go embarque les gabarits
+exclusivement à `127.0.0.1` (`NewServer`). Le binaire Go embarque les gabarits
 `html/template`, les feuilles CSS et le JS natif dans `embed.FS`. Cette
 architecture supprime toute dépendance Node.js ou CDN externe.
+
+`DetectEnv` et le paramètre `?env=<id>` pilotent les gestionnaires unifiés
+(`/api/status`, `/api/query`, `/api/datasets`, `/api/admin/*`, `/api/ops/*`) sur
+les 32 environnements. Dans le navigateur, le sélecteur `#env-select` bascule
+l'état actif entre moteurs et `jobStore` borne et masque les journaux.
 
 ### Couverture fonctionnelle des six vues
 
 | Vue | Rôle principal | Mécanismes clés |
 | :--- | :--- | :--- |
-| **Vue d'ensemble** | Télémétrie temps réel HAProxy et nœuds | Sondage 5 s, badges 3 couches (`MYSQL UP`, `GR ONLINE`, `FRONTEND RW/RO`, `NOT ROUTABLE`), pont `/haproxy-stats` |
-| **Workbench SQL** | Console SQL multi-onglets par cible | État isolé par onglet (nœuds et proxys RW/RO), exécution par `stdin` |
+| **Vue d'ensemble** | Télémétrie temps réel HAProxy et nœuds | Sondage 5 s, badges 3 couches (`MYSQL UP`, `GR ONLINE`, `FRONTEND RW/RO`), pont `/haproxy-stats` |
+| **Workbench SQL** | Console SQL multi-onglets par cible | État isolé par onglet (nœuds et proxys), compatibilité multi-moteur (`?env=<id>`) |
 | **Bases test_db** | Injection asynchrone de jeux de données | `sakila`, `employees`, `employees_partitioned`, `employees_objects`, `pg_employees`, `sirene` |
-| **Admin GR** | Pilotage Group Replication MySQL | Promotion primaire, Single/Multi-Primary, `START`/`STOP GR`, `Processlist` + `KILL`, schémas, comptes, `SET GLOBAL` |
-| **Solutions** | Centre de contrôle des 32 environnements | Filtres sur 7 moteurs, cycle `up`/`stop`/`restart`/`delete`, actions par pod |
-| **Ops & Proxies** | Exploitation transverse et proxys | Sauvegarde/restauration `./backups/`, accès clients Proxy/Pods (`$DB_ROOT_PASSWORD`), inspecteur HAProxy/Traefik/PgPool-II |
+| **Admin** | Administration multi-moteur adaptative | 5 onglets (`GR Cluster` masqué hors InnoDB GR, `Processlist`, `Schemas`, `Users`, `Variables`) |
+| **Solutions** | Centre de contrôle des 32 environnements | Filtres sur 7 moteurs, jobs cycle de vie et espace à 2 onglets (`Nœuds`, `Logs Direct`) |
+| **Ops & Proxies** | Exploitation transverse et proxys | Sauvegarde/restauration `./backups/`, accès clients (`$DB_ROOT_PASSWORD`), `/api/ops/proxies/<ctr>/raw` |
 
 Un commutateur **Aide: ON/OFF** masque ou rétablit les descriptions
 contextuelles et les infobulles flottantes sur chaque métrique, badge et code
@@ -134,18 +139,26 @@ La cause se situe dans le chemin noyau Linux de WSL2 :
 4. Le noyau du conteneur rejette silencieusement le paquet comme *martian
    packet*, sans renvoyer de `SYN-ACK`.
 
-La console Web `./mdb ui` contourne ce blocage de façon transparente :
+La console Web `./mdb ui` (`fetchHAProxy`) contourne ce blocage :
 
 - Elle tente d'abord une requête HTTP directe vers `127.0.0.1:<stats_port>`
   avec un délai maximal court (`1 s`).
-- En cas d'échec ou d'expiration, elle bascule automatiquement sur un pont
-  `docker exec -i <proxy> socat - TCP:127.0.0.1:<stats_port>` (ou socket Unix
-  `/tmp/haproxy.sock` pour le CSV).
+- En cas d'échec ou d'expiration, elle bascule sur
+  `docker exec -i <proxy> socat - TCP:127.0.0.1:<stats_port>,shut-none` avec
+  `Connection: close` (ou `/tmp/haproxy.sock` pour le CSV). Maintenir stdin
+  ouvert avec `shut-none` empêche la troncature HTTP et les erreurs `502`.
 - Les routes locales `/haproxy-stats` et `/api/ops/proxies/<ctr>/raw` exposent
   ainsi la page native HAProxy sur le port `8090` de l'hôte Windows.
-- Pour rétablir l'accès direct, ajoutez la règle `nat/PREROUTING` `RETURN` sur
-  `loopback0` vers `127.0.0.0/8`. Le retour au mode réseau NAT de WSL2 résout
-  aussi le blocage.
+
+## Aperçu visuel de la console unifiée
+
+![Vue d'ensemble console Web en français sur InnoDB Cluster](../assets/screenshots/webui-overview-fr.png)
+
+*Vue d'ensemble française : nœuds `3/3 EN LIGNE` et routage HAProxy.*
+
+![Workbench SQL multi-moteur sur PostgreSQL 18](../assets/screenshots/webui-multi-engine.png)
+
+*Bascule dynamique `#env-select` vers PostgreSQL 18 et requête SQL dans le Workbench.*
 
 ## Liens associés
 
