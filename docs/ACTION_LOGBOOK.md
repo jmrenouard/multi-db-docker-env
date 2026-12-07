@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-325 -- PR-3b-2b: Migrate `status.go` & `datasets.go` to `pkg/catalog` (`#1005`)
+- **Meta**: `2026-12-07` | `#1005` | `refactor/issue-1005-webui-status-datasets-catalog` | migrated `pkg/webui/status.go` and `pkg/webui/datasets.go` from `s.profile`/`DefaultProfiles()`/`ClusterProfile` to `s.env` and `pkg/catalog` while preserving custom `Config.Profile` overlay, and verified Go and Python suites (`< 15,000` bytes).
+
 ### ACT-324 -- PR-3b-2a: Catalog Env Helpers & Core Caller Migration (`#1003`)
 - **Meta**: `2026-12-07` | `#1003` | `refactor/issue-1003-delete-default-profiles` | added `env`, `statsPort`, `envRoutes`, `envTargetInfos`, and `envNodeHostPort` in `pkg/webui/server.go` (preserving `Config.Profile` custom overlay and `ROPort == 0` guard); migrated `cmd/mdb/commands_ui.go`, `pkg/webui/{embed,haproxy,core_test,status_test}.go` directly to `pkg/catalog`; verified Go and Python suites (`< 15,000` bytes).
 

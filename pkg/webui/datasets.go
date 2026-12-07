@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
-	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 // DatasetSpec defines an allowlisted dataset under test_db.
@@ -123,32 +123,28 @@ func (s *Server) datasetAvailable(spec DatasetSpec) bool {
 	return len(spec.Files) > 0
 }
 
-func (s *Server) resolveEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, ClusterProfile, bool) {
+func (s *Server) resolveEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, bool) {
 	if raw = strings.TrimSpace(raw); raw == "" {
-		raw = s.profile.Env
+		raw = s.env.ID
+	}
+	if s.cfg.Profile != nil && strings.EqualFold(raw, s.env.ID) {
+		return s.env, true, true
 	}
 	env, found := catalog.DefaultCatalog().Lookup(raw)
-	custom := s.cfg.Profile != nil && strings.EqualFold(raw, s.profile.Env) && !found
-	if !custom && (!found || env.Status != catalog.StatusActive) {
+	if !found || env.Status != catalog.StatusActive {
 		writeCatErr(w, 400, "unknown or EOL env")
-		return env, false, ClusterProfile{}, false
+		return env, false, false
 	}
-	if !custom && env.ID != "innodb" && env.ID != "innodb97" {
-		return env, false, ClusterProfile{}, true
-	}
-	if !custom && !strings.EqualFold(s.profile.Env, env.ID) {
-		return env, true, DefaultProfiles()[env.ID], true
-	}
-	return env, true, s.profile, true
+	return env, env.ID == "innodb" || env.ID == "innodb97", true
 }
 
-func (s *Server) nodeDBs(ctx context.Context, prof ClusterProfile) map[string]map[string]bool {
-	res := make(map[string]map[string]bool, len(prof.Nodes))
+func (s *Server) nodeDBs(ctx context.Context, env catalog.Environment) map[string]map[string]bool {
+	res := make(map[string]map[string]bool, len(env.Nodes))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for _, node := range prof.Nodes {
+	for _, node := range env.Nodes {
 		wg.Add(1)
-		go func(n NodeSpec) {
+		go func(n catalog.NodeSpec) {
 			defer wg.Done()
 			dbs := map[string]bool{}
 			if out, _, code, err := s.runMySQLStdin(ctx, n.Container, "127.0.0.1", 3306, "", "SHOW DATABASES;\n", "", false); err == nil && code == 0 {
@@ -167,9 +163,9 @@ func (s *Server) nodeDBs(ctx context.Context, prof ClusterProfile) map[string]ma
 	return res
 }
 
-func (s *Server) schemaNodes(nodeDBs map[string]map[string]bool, prof ClusterProfile, schema string) []string {
+func (s *Server) schemaNodes(nodeDBs map[string]map[string]bool, env catalog.Environment, schema string) []string {
 	present := []string{}
-	for _, n := range prof.Nodes {
+	for _, n := range env.Nodes {
 		if nodeDBs[n.ID][schema] {
 			present = append(present, n.ID)
 		}
@@ -181,7 +177,7 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	env, isInnoDB, prof, ok := s.resolveEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, ok := s.resolveEnv(w, r.URL.Query().Get("env"))
 	if !ok {
 		return
 	}
@@ -189,10 +185,10 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	respEnv, eng, sup, list := env.ID, env.Engine, false, []DatasetInfo{}
 	if isInnoDB {
-		respEnv, eng, sup = prof.Env, "mysql", true
-		ndbs := s.nodeDBs(ctx, prof)
+		eng, sup = "mysql", true
+		ndbs := s.nodeDBs(ctx, env)
 		for _, sp := range s.datasets {
-			p := s.schemaNodes(ndbs, prof, sp.Schema)
+			p := s.schemaNodes(ndbs, env, sp.Schema)
 			list = append(list, DatasetInfo{sp.ID, sp.Name, sp.Schema, sp.Description, s.datasetAvailable(sp), len(p) > 0, p})
 		}
 	} else if fam := engineFamily(env.Engine); fam == "mysql" || fam == "postgres" {
@@ -255,7 +251,7 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
-	env, isInnoDB, prof, ok := s.resolveEnv(w, req.Env)
+	env, isInnoDB, ok := s.resolveEnv(w, req.Env)
 	if !ok {
 		return
 	}
@@ -270,7 +266,7 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isInnoDB {
-		s.runDSJob(w, prof.Env, spec.ID, "Queued "+spec.ID, func(j *Job) { s.runInjectJob(j, spec, prof) })
+		s.runDSJob(w, env.ID, spec.ID, "Queued "+spec.ID, func(j *Job) { s.runInjectJob(j, spec, env) })
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
@@ -334,10 +330,10 @@ func (s *Server) failJob(j *Job, code int, prefix string, out, se []byte, err er
 	s.finishJob(j, "failed", max(code, 1), prefix+": "+msg, []string{})
 }
 
-func (s *Server) runInjectJob(j *Job, spec DatasetSpec, prof ClusterProfile) {
+func (s *Server) runInjectJob(j *Job, spec DatasetSpec, env catalog.Environment) {
 	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, 5*time.Minute)
 	defer cancel()
-	primary, workDir := s.findPrimaryNodeFor(ctx, prof), ""
+	primary, workDir := s.findPrimaryNodeFor(ctx, profileForCatalogEnv(env)), ""
 	s.appendJobLog(j, "Primary: "+primary)
 	if !spec.PipeStdin {
 		src := filepath.ToSlash(filepath.Join(s.cfg.TestDBDir, spec.Dir))
@@ -369,7 +365,7 @@ func (s *Server) runInjectJob(j *Job, spec DatasetSpec, prof ClusterProfile) {
 	var verified []string
 verifyLoop:
 	for attempt := 0; attempt < 3; attempt++ {
-		if verified = s.schemaNodes(s.nodeDBs(ctx, prof), prof, spec.Schema); len(verified) == len(prof.Nodes) {
+		if verified = s.schemaNodes(s.nodeDBs(ctx, env), env, spec.Schema); len(verified) == len(env.Nodes) {
 			break
 		}
 		select {
@@ -378,7 +374,7 @@ verifyLoop:
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	s.appendJobLog(j, fmt.Sprintf("Verified %s on %d/%d nodes", spec.Schema, len(verified), len(prof.Nodes)))
+	s.appendJobLog(j, fmt.Sprintf("Verified %s on %d/%d nodes", spec.Schema, len(verified), len(env.Nodes)))
 	s.finishJob(j, "succeeded", 0, "", verified)
 }
 
