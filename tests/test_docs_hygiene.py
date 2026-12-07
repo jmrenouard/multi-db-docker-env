@@ -26,6 +26,8 @@ MIXED_STE_DOCS = {
     "docs/04-explanation/deep-dives/quorum-replication-and-tls.md": "en",
     "docs/03-reference-fr/produits-supportes-et-eol.md": "fr",
     "docs/03-reference-fr/matrice-topologies-et-ports.md": "fr",
+    "docs/03-reference-fr/matrice-environnement-et-tls.md": "fr",
+    "docs/03-reference-fr/matrice-erreurs-et-alertes.md": "fr",
     "docs/03-reference-fr/tde-et-chiffrement.md": "fr",
     "docs/03-reference-fr/cli-mdb-et-makefile.md": "fr",
     "docs/03-reference-fr/pg-multimaster-et-benchmarks.md": "fr",
