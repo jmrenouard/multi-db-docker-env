@@ -48,7 +48,7 @@ func TestStatusHAProxySocatAndInnoDB97(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
 		t.Fatal(err)
 	}
-	if !st.Proxy.StatsReachable || len(st.Proxy.Frontends) != 1 || len(st.Proxy.Backends) != 6 || st.Proxy.StatsURL != "/haproxy-stats" {
+	if !st.SupportsKill || !st.Proxy.StatsReachable || len(st.Proxy.Frontends) != 1 || len(st.Proxy.Backends) != 6 || st.Proxy.StatsURL != "/haproxy-stats" {
 		t.Fatalf("proxy: %+v", st.Proxy)
 	}
 	if len(st.Nodes) != 3 || st.Nodes[0].MemberRole != "PRIMARY" || !st.Nodes[1].SuperReadOnly || st.Nodes[2].Reachable {
@@ -218,14 +218,20 @@ func TestStatusMultiEnvQueryParamAndValidation(t *testing.T) {
 		return rec.Code
 	}
 	var sr StatusResponse
-	if c := get("/api/status?env=postgres18", &sr); c != 200 || sr.Env != "postgres18" || sr.Engine != "postgres" || len(sr.Nodes) != 1 || sr.Nodes[0].HostPort != 5432 || len(sr.Targets) != 1 || sr.Targets[0].Port != 5432 || !strings.Contains(pgExec, "postgres-18") || !strings.Contains(pgExec, "psql") {
+	if c := get("/api/status?env=postgres18", &sr); c != 200 || sr.Env != "postgres18" || sr.Engine != "postgres" || !sr.SupportsKill || len(sr.Nodes) != 1 || sr.Nodes[0].HostPort != 5432 || len(sr.Targets) != 1 || sr.Targets[0].Port != 5432 || !strings.Contains(pgExec, "postgres-18") || !strings.Contains(pgExec, "psql") {
 		t.Fatalf("pg18: %d %+v exec=%q", c, sr, pgExec)
 	}
-	if c := get("/api/status?env=patroni", &sr); c != 200 || len(sr.Nodes) != 1 || sr.Nodes[0].Container != "node1" || sr.Nodes[0].HostPort != 15432 || sr.Targets[0].Port != 15432 || sr.Proxy.DirectStatsURL == "" {
+	if c := get("/api/status?env=patroni", &sr); c != 200 || !sr.SupportsKill || len(sr.Nodes) != 1 || sr.Nodes[0].Container != "node1" || sr.Nodes[0].HostPort != 15432 || sr.Targets[0].Port != 15432 || sr.Proxy.DirectStatsURL == "" {
 		t.Fatalf("patroni: %d %+v", c, sr)
 	}
-	if c := get("/api/status?env=innodb97", &sr); c != 200 || sr.Env != "innodb97" || sr.Proxy.Container != "haproxy_innodb97" {
+	if c := get("/api/status?env=innodb97", &sr); c != 200 || sr.Env != "innodb97" || !sr.SupportsKill || sr.Proxy.Container != "haproxy_innodb97" {
 		t.Fatalf("innodb97: %d %+v", c, sr)
+	}
+	if c := get("/api/status?env=cockroach", &sr); c != 200 || sr.SupportsKill {
+		t.Fatalf("cockroach supports_kill must be false: %d %+v", c, sr)
+	}
+	if c := get("/api/status?env=yugabyte", &sr); c != 200 || !sr.SupportsKill {
+		t.Fatalf("yugabyte supports_kill must be true: %d %+v", c, sr)
 	}
 	if c := get("/api/status?env=unknown", nil); c != 400 {
 		t.Fatalf("unknown: want 400 got %d", c)

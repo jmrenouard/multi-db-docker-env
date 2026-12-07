@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-315 -- PR-1b-1: Web UI Kill Alignment, Citus DefaultDB & Config TestDBDir (`#985`)
+- **Meta**: `2026-12-07` | `#985` | `fix/issue-985-kill-and-targeting-bugs` | added `SupportsKill` (`supports_kill`) to `StatusResponse` (`pkg/webui/status.go`) and aligned `admin.js`; set `citus` `DefaultDB: "labdb"` in `pkg/catalog/catalog.go`; changed `DefaultConfig().TestDBDir` to `"test_db"`; verified Go, Python, and WSL test suites (`< 15,000` diff chars).
+
 ### ACT-314 -- PR-1a: Wrapper Staleness, CI Go 1.24 Setup & Baseline Test Fixes (`#983`)
 - **Meta**: `2026-12-07` | `#983` | `fix/issue-983-wrapper-ci-baseline` | extended `mdb`, `mdb.cmd`, and `scripts/aggregate_reports.sh` staleness checks to `pkg/webui/assets/*`, `pkg/report/templates/*`, `VERSION`, and `go.sum`; added `actions/setup-go@v5` (`1.24`) to `.github/workflows/ci.yml`; isolated `TestResolveVersion` in `t.TempDir()`; captured `proc.returncode` before `tearDownClass()` in `tests/test_webui_e2e.py`; synced `v2.7.0` + `RCA-171`.
 

@@ -33,6 +33,7 @@ type StatusResponse struct {
 	Timestamp          string       `json:"timestamp"`
 	SupportsGRAdmin    bool         `json:"supports_gr_admin"`
 	SupportsSwitchover bool         `json:"supports_switchover"`
+	SupportsKill       bool         `json:"supports_kill"`
 	Proxy              ProxyStatus  `json:"proxy"`
 	Nodes              []NodeStatus `json:"nodes"`
 	Targets            []TargetInfo `json:"targets"`
@@ -212,7 +213,7 @@ func (s *Server) writeInnoDBStatus(w http.ResponseWriter, ctx context.Context, p
 	annotateNodeProxyStatus(nodes, proxy.Backends)
 	writeJSON(w, http.StatusOK, StatusResponse{
 		prof.Env, "mysql", string(catalog.CategoryCluster), prof.EngineVersion,
-		time.Now().UTC().Format(time.RFC3339), true, true, proxy, nodes, prof.targetInfos(),
+		time.Now().UTC().Format(time.RFC3339), true, true, engineSupportsKill("mysql"), proxy, nodes, prof.targetInfos(),
 	})
 }
 
@@ -260,7 +261,7 @@ func (s *Server) buildCatalogStatus(ctx context.Context, env catalog.Environment
 		}
 	}
 	proxy := s.catalogProxyStatus(ctx, sp, ctrs, nodes)
-	return StatusResponse{env.ID, env.Engine, string(env.Category), env.Version, time.Now().UTC().Format(time.RFC3339), envSupportsGRAdmin(env.ID), envSupportsSwitchover(env.ID), proxy, nodes, targets}, nil
+	return StatusResponse{env.ID, env.Engine, string(env.Category), env.Version, time.Now().UTC().Format(time.RFC3339), envSupportsGRAdmin(env.ID), envSupportsSwitchover(env.ID), engineSupportsKill(env.Engine), proxy, nodes, targets}, nil
 }
 
 func (s *Server) catalogProxyStatus(ctx context.Context, sp opsTopoSpec, ctrs []catContainer, nodes []NodeStatus) ProxyStatus {

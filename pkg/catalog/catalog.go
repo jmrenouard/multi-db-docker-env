@@ -127,7 +127,7 @@ var baseEnvs = []Environment{
 	pgLab("pg18-birep", "18.6", "pg18_birep_node1", "pg18_birep/setup_pg18_birep.sh", "PG 18.6 bidirectional (uuidv7)", 15540, nil),
 	pgLab("pgedge", "17", "pgedge_node1", "pgedge/setup_pgedge.sh", "PG 17 pgEdge Spock 5 mesh", 15450, nil),
 	pgLab("bucardo", "17", "bucardo_node1", "bucardo/setup_bucardo.sh", "PG 17 Bucardo 5 multi-master", 15461, nil),
-	pgC("citus", "17", "citus_coord", "citus/setup_citus.sh", "Citus 14.2 distributed PG 17", 15490, nil),
+	pgLab("citus", "17", "citus_coord", "citus/setup_citus.sh", "Citus 14.2 distributed PG 17", 15490, nil),
 	cEnv("cockroach", "cockroachdb", "25.4", "", "crdb_node1", "cockroach/setup_cockroach.sh", "CockroachDB v25.4 3-node Raft", 15481, nil),
 	cEnv("yugabyte", "yugabytedb", "2026.1.3", "", "yb_node1", "yugabyte/setup_yugabyte.sh", "YugabyteDB 2026.1.3 3-node Raft", 15471, nil),
 	pgLab("yt-cluster", "18.7", "yt1", "yt_cluster/setup_yt_cluster.sh", "YT Cluster 1.21.3 (PG 18.7) active-active", 5491, nil),
