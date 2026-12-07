@@ -43,19 +43,17 @@ func parseUIArgs(args []string, cat *catalog.Catalog) (uiOptions, error) {
 	env := ""
 	if len(pos) > 0 {
 		env = strings.ToLower(strings.TrimSpace(pos[0]))
-		if _, isGR := webui.DefaultProfiles()[env]; !isGR {
-			if cat == nil {
-				cat = activeCatalog()
-			}
-			e, ok := cat.Lookup(env)
-			if !ok {
-				return uiOptions{}, fmt.Errorf("unknown environment %q", env)
-			}
-			if e.Status == catalog.StatusEOL {
-				return uiOptions{}, checkEOLError(e)
-			}
-			env = e.ID
+		if cat == nil {
+			cat = activeCatalog()
 		}
+		e, ok := cat.Lookup(env)
+		if !ok {
+			return uiOptions{}, fmt.Errorf("unknown environment %q", env)
+		}
+		if e.Status == catalog.StatusEOL {
+			return uiOptions{}, checkEOLError(e)
+		}
+		env = e.ID
 	}
 	return uiOptions{Env: env, Port: *port, StatsPort: *statsPort, TestDBDir: *testDB}, nil
 }

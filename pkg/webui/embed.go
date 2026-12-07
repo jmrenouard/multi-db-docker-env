@@ -75,12 +75,12 @@ func (s *Server) renderIndex(w http.ResponseWriter, root, sub fs.FS) {
 	}
 	envName := s.cfg.Env
 	if envName == "" {
-		envName = s.profile.Env
+		envName = s.env.ID
 	}
 	pd := PageData{
 		Title: "Multi-DB Cluster UI — " + envName, Env: envName, Version: s.cfg.Version,
 		Port: s.cfg.Port, StatsURL: "/haproxy-stats", DirectStatsURL: s.directStatsURL(),
-		Targets:    s.profile.targetInfos(),
+		Targets:    envTargetInfos(s.env),
 		HasAdmin:   adminRouteRegistrar != nil || hasAsset(sub, "admin_panel.html"),
 		HasCatalog: catalogRouteRegistrar != nil || hasAsset(sub, "catalog_panel.html"),
 		HasOps:     opsRouteRegistrar != nil || hasAsset(sub, "ops_panel.html"),

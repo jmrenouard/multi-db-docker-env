@@ -60,6 +60,41 @@ type TargetInfo struct {
 	Port  int    `json:"port"`
 }
 
+func envNodeHostPort(env catalog.Environment, nd catalog.NodeSpec) int {
+	if nd.HostPort > 0 {
+		return nd.HostPort
+	}
+	return max(nd.InternalPort, env.DefaultPort)
+}
+
+func envRoutes(env catalog.Environment) []targetRoute {
+	out := make([]targetRoute, 0, len(env.Nodes)+2)
+	for i, n := range env.Nodes {
+		role := "Secondary"
+		if i == 0 {
+			role = "Primary"
+		}
+		hp := envNodeHostPort(env, n)
+		out = append(out, targetRoute{n.ID, n.Container, "127.0.0.1", fmt.Sprintf("%s (%s :%d)", n.ID, role, hp), "node", 3306, hp})
+	}
+	if px, ok := catalog.PrimaryProxy(env); ok && px.Type == "haproxy" {
+		out = append(out, targetRoute{"haproxy_rw", "", px.Container, fmt.Sprintf("HAProxy RW (:%d)", px.RWPort), "proxy", px.RWPort, px.RWPort})
+		if px.ROPort > 0 {
+			out = append(out, targetRoute{"haproxy_ro", "", px.Container, fmt.Sprintf("HAProxy RO (:%d)", px.ROPort), "proxy", px.ROPort, px.ROPort})
+		}
+	}
+	return out
+}
+
+func envTargetInfos(env catalog.Environment) []TargetInfo {
+	rs := envRoutes(env)
+	out := make([]TargetInfo, len(rs))
+	for i, r := range rs {
+		out[i] = TargetInfo{r.ID, r.Label, r.Kind, r.HostPort}
+	}
+	return out
+}
+
 // DefaultProfiles returns built-in MySQL Group Replication profiles (8.4 and 9.7).
 func DefaultProfiles() map[string]ClusterProfile {
 	return map[string]ClusterProfile{
@@ -155,14 +190,16 @@ func (r *realRunner) Run(ctx context.Context, stdin []byte, name string, args ..
 
 // Server serves the Web UI and JSON API endpoints.
 type Server struct {
-	cfg      Config
-	profile  ClusterProfile
-	routes   map[string]targetRoute
-	nodes    map[string]NodeSpec
-	datasets []DatasetSpec
-	dsMap    map[string]DatasetSpec
-	mu       sync.Mutex
-	jobs     *jobStore
+	cfg       Config
+	env       catalog.Environment
+	statsPort int
+	profile   ClusterProfile
+	routes    map[string]targetRoute
+	nodes     map[string]NodeSpec
+	datasets  []DatasetSpec
+	dsMap     map[string]DatasetSpec
+	mu        sync.Mutex
+	jobs      *jobStore
 }
 
 // DetectEnv returns the active running environment ("innodb", "innodb97", or matching catalog env).
@@ -196,11 +233,7 @@ func DetectEnv(ctx context.Context, r Runner) string {
 func profileForCatalogEnv(env catalog.Environment) ClusterProfile {
 	p := ClusterProfile{Env: env.ID, EngineVersion: env.Version}
 	for _, nd := range env.Nodes {
-		hp := nd.HostPort
-		if hp == 0 {
-			hp = max(nd.InternalPort, env.DefaultPort)
-		}
-		p.Nodes = append(p.Nodes, NodeSpec{ID: nd.ID, Container: nd.Container, HostPort: hp})
+		p.Nodes = append(p.Nodes, NodeSpec{ID: nd.ID, Container: nd.Container, HostPort: envNodeHostPort(env, nd)})
 	}
 	if px, ok := catalog.PrimaryProxy(env); ok && px.Type == "haproxy" {
 		p.ProxyContainer, p.RWPort, p.ROPort, p.StatsPort = px.Container, px.RWPort, px.ROPort, px.StatsPort
@@ -262,13 +295,28 @@ func NewServer(cfg Config) *Server {
 	for _, d := range specs {
 		dsMap[d.ID] = d
 	}
-	s := &Server{cfg: cfg, profile: prof, routes: routes, nodes: nodeMap, datasets: specs, dsMap: dsMap}
+	env, ok := catalog.DefaultCatalog().Lookup(prof.Env)
+	if !ok || env.Status != catalog.StatusActive {
+		env = catalog.Environment{ID: prof.Env, Category: catalog.CategoryCluster, Engine: "mysql", Version: prof.EngineVersion, Status: catalog.StatusActive}
+	}
+	if cfg.Profile != nil {
+		env.ID, env.Version = prof.Env, prof.EngineVersion
+		env.Nodes = make([]catalog.NodeSpec, 0, len(prof.Nodes))
+		for _, n := range prof.Nodes {
+			env.Nodes = append(env.Nodes, catalog.NodeSpec{ID: n.ID, Container: n.Container, HostPort: n.HostPort, InternalPort: 3306})
+		}
+		env.Proxies = nil
+		if prof.ProxyContainer != "" {
+			env.Proxies = []catalog.ProxySpec{{Name: "HAProxy", Container: prof.ProxyContainer, Type: "haproxy", RWPort: prof.RWPort, ROPort: prof.ROPort, StatsPort: prof.StatsPort}}
+		}
+	}
+	s := &Server{cfg: cfg, env: env, statsPort: prof.StatsPort, profile: prof, routes: routes, nodes: nodeMap, datasets: specs, dsMap: dsMap}
 	s.jobs = newJobStore(s.redact)
 	return s
 }
 
 func (s *Server) directStatsURL() string {
-	return fmt.Sprintf("http://127.0.0.1:%d/", s.profile.StatsPort)
+	return fmt.Sprintf("http://127.0.0.1:%d/", s.statsPort)
 }
 
 // Handler builds the HTTP router for the Web UI and API.

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 type mockRunner struct {
@@ -104,12 +106,12 @@ func TestDetectEnvOriginGuardAndRedaction(t *testing.T) {
 
 func TestNewServerAndDetectEnvMultiCatalog(t *testing.T) {
 	pSrv := NewServer(Config{Env: "patroni"})
-	if pSrv.profile.Env != "patroni" || pSrv.profile.ProxyContainer != "haproxy-patroni" || len(pSrv.profile.Nodes) != 3 || pSrv.profile.Nodes[0].HostPort != 5432 {
-		t.Fatalf("patroni profile mismatch: %+v", pSrv.profile)
+	if pSrv.env.ID != "patroni" || pSrv.statsPort != 7000 || len(pSrv.env.Nodes) != 3 || envNodeHostPort(pSrv.env, pSrv.env.Nodes[0]) != 5432 {
+		t.Fatalf("patroni env mismatch: %+v", pSrv.env)
 	}
 	pgSrv := NewServer(Config{Env: "postgres18"})
-	if pgSrv.profile.Env != "postgres18" || len(pgSrv.profile.Nodes) != 1 || pgSrv.profile.Nodes[0].HostPort != 5432 || len(pgSrv.routes) != 1 {
-		t.Fatalf("postgres18 profile mismatch: %+v routes=%+v", pgSrv.profile, pgSrv.routes)
+	if pgSrv.env.ID != "postgres18" || len(pgSrv.env.Nodes) != 1 || envNodeHostPort(pgSrv.env, pgSrv.env.Nodes[0]) != 5432 || len(pgSrv.routes) != 1 {
+		t.Fatalf("postgres18 env mismatch: %+v routes=%+v", pgSrv.env, pgSrv.routes)
 	}
 	r := &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
 		if strings.Contains(strings.Join(a, " "), "-a --format") {
@@ -119,5 +121,24 @@ func TestNewServerAndDetectEnvMultiCatalog(t *testing.T) {
 	}}
 	if got := DetectEnv(context.Background(), r); got != "postgres18" {
 		t.Fatalf("DetectEnv: got %s, want postgres18", got)
+	}
+	gal, _ := catalog.DefaultCatalog().Lookup("galera")
+	if rs := envRoutes(gal); len(rs) != 4 {
+		t.Fatalf("galera ROPort=0 must omit haproxy_ro, got %+v", rs)
+	}
+	cSrv := NewServer(Config{
+		Profile: &ClusterProfile{Env: "custom_gr", ProxyContainer: "haproxy_custom", StatsPort: 8499, Nodes: []NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}},
+		Runner: &mockRunner{fn: func(_ context.Context, _ []byte, _ string, _ ...string) ([]byte, []byte, int, error) {
+			return []byte("ok\n"), nil, 0, nil
+		}},
+	})
+	if px, ok := catalog.PrimaryProxy(cSrv.env); cSrv.env.ID != "custom_gr" || !ok || px.Container != "haproxy_custom" || cSrv.statsPort != 8499 {
+		t.Fatalf("custom profile env mismatch: %+v px=%+v", cSrv.env, px)
+	}
+	qRec := httptest.NewRecorder()
+	qReq := httptest.NewRequest(http.MethodPost, "/api/query", strings.NewReader(`{"target":"c1","sql":"SELECT 1"}`))
+	cSrv.Handler().ServeHTTP(qRec, qReq)
+	if qRec.Code != 200 {
+		t.Fatalf("custom profile /api/query want 200 got %d: %s", qRec.Code, qRec.Body.String())
 	}
 }

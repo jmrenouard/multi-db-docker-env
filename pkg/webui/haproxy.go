@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 var (
@@ -22,11 +24,11 @@ var (
 )
 
 type haProxyFetchOpts struct {
-	ctr, hostURL, path                    string
-	intPort                               int
-	isTLS, csvMode, useStatsFetcher       bool
-	useUnix, useWget                      bool
-	httpGet                               func(context.Context, string) (string, error)
+	ctr, hostURL, path              string
+	intPort                         int
+	isTLS, csvMode, useStatsFetcher bool
+	useUnix, useWget                bool
+	httpGet                         func(context.Context, string) (string, error)
 }
 
 func defaultHAHTTPGet(ctx context.Context, targetURL string) (string, error) {
@@ -145,8 +147,9 @@ func (s *Server) fetchHAProxyPath(ctx context.Context, p string) (string, error)
 	if u == "" || p == "/" {
 		u = s.directStatsURL() + strings.TrimPrefix(p, "/")
 	}
+	px, _ := catalog.PrimaryProxy(s.env)
 	b, _, err := s.fetchHAProxy(ctx, haProxyFetchOpts{
-		ctr: s.profile.ProxyContainer, hostURL: u, intPort: s.profile.StatsPort,
+		ctr: px.Container, hostURL: u, intPort: s.statsPort,
 		path: p, csvMode: p == "/;csv", useStatsFetcher: true, useUnix: p == "/;csv", useWget: true,
 	})
 	return b, err
