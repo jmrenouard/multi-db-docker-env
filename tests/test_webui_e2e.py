@@ -91,6 +91,24 @@ class TestWebUIStaticContracts(unittest.TestCase):
             res = subprocess.run([node_bin, "--check", str(js)], capture_output=True, text=True, check=False)
             self.assertEqual(res.returncode, 0, f"node --check failed for {js.name}: {res.stderr}")
 
+    def test_js_browser_startup_no_reference_error(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        js = (
+            "const fs=require('fs'),vm=require('vm'),p=require('path'),f=()=>{},a=()=>[];"
+            "const el=new Proxy(f,{get:(_,k)=>k==='classList'?{toggle:f,add:f,remove:f,contains:()=>false}:"
+            "k==='dataset'||k==='style'?{}:k==='options'?[]:k==='textContent'||k==='value'?''"
+            ":k==='querySelectorAll'?a:k==='closest'?()=>null:el,apply:()=>el});"
+            "const c={console,document:el,localStorage:{getItem:()=>null,setItem:f},CustomEvent:function(){},Option:function(){},"
+            "fetch:()=>Promise.resolve({ok:true,json:()=>Promise.resolve({})}),location:{pathname:'/'},"
+            "setInterval:()=>1,clearInterval:f,setTimeout:()=>1,clearTimeout:f,addEventListener:f,dispatchEvent:f};"
+            "c.window=c;c.globalThis=c;for(const n of ['common.js','app.js','admin.js','catalog.js','ops.js'])"
+            "{vm.runInNewContext(fs.readFileSync(p.join(process.argv[1],n),'utf8'),c,{filename:n});}"
+        )
+        r = subprocess.run([node, "-e", js, str(ASSETS)], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_html_template_blocks_and_defines_pair(self) -> None:
         index_html = (ASSETS / "index.html").read_text(encoding="utf-8")
         blocks = set(re.findall(r'\{\{block\s+"([^"]+)"', index_html))
