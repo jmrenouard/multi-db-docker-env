@@ -1272,6 +1272,13 @@
 - **Applied Change / Fix**: Isolated `TestResolveVersion` inside `t.TempDir()` (`os.Chdir` + `t.Cleanup`), checked `os.Remove("VERSION")` error, and captured `rc = cls.proc.returncode if cls.proc else None` before `cls.tearDownClass()`.
 - **Result & Non-Regression Test**: `go test ./...`, `python -m unittest discover -s tests -v`, and WSL `make test-go` pass.
 
+### RCA-172 -- `repli` Catalog Container & Verifier `ExpectedNodes` Mismatch (`#987`)
+- **Date / Linked Action**: `2026-12-07` (`ACT-316` / `#987`)
+- **Observed Symptom**: `pkg/catalog` set `repli` `Container` to `mariadb_02` (forcing a special-case override in `cmd/mdb/commands_admin.go`), while `pkg/dbclient/mysql.go` set `ExpectedNodes = 2` despite the 3-node `mariadb_01..03` topology and queried only a single container.
+- **Root Cause Analysis**: Catalog entry pointed at a replica to satisfy single-container `SHOW REPLICA STATUS` polling instead of targeting primary `mariadb_01` and probing both replicas.
+- **Applied Change / Fix**: Set `repli` `Container: "mariadb_01"`, removed the `commands_admin.go` override, set `ExpectedNodes = 3`, and updated `verifyRepli` to probe `mariadb_01` + `mariadb_02`/`mariadb_03`.
+- **Result & Non-Regression Test**: `go test -count=1 ./...` (`repli_primary_probes_both_replicas`), `python -m unittest discover -s tests -v`, and WSL `make test-go` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

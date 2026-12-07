@@ -68,6 +68,39 @@ func TestMySQLVerifier_VerifyCluster(t *testing.T) {
 			t.Fatalf("expected failure, got h=%v err=%v", h, err)
 		}
 	})
+	t.Run("repli_primary_probes_both_replicas", func(t *testing.T) {
+		if def := NewMySQLVerifier(Config{ClusterType: "repli"}); def.cfg.ExpectedNodes != 3 {
+			t.Fatalf("repli ExpectedNodes=%d want 3", def.cfg.ExpectedNodes)
+		}
+		for _, tc := range []struct {
+			r2, r3 string
+			err3   error
+			wantSt HealthStatus
+			wantN  int
+		}{
+			{"Replica_IO_Running: Yes\nReplica_SQL_Running: Yes\nSeconds_Behind_Source: 0\n", "Replica_IO_Running: Yes\nReplica_SQL_Running: Yes\nSeconds_Behind_Source: 0\n", nil, StatusHealthy, 3},
+			{"Replica_IO_Running: Yes\nReplica_SQL_Running: Yes\nSeconds_Behind_Source: 0\n", "", fmt.Errorf("down"), StatusDegraded, 2},
+			{"Replica_IO_Running: Yes\nReplica_SQL_Running: Yes\nSeconds_Behind_Source: 90\n", "Replica_IO_Running: Yes\nReplica_SQL_Running: Yes\nSeconds_Behind_Source: 0\n", nil, StatusDegraded, 3},
+			{"Replica_IO_Running: No\nReplica_SQL_Running: No\n", "Replica_IO_Running: No\nReplica_SQL_Running: No\n", nil, StatusUnhealthy, 1},
+		} {
+			exec := &mockExecutor{response: func(_ context.Context, c string, _ []string, _ ...string) (string, error) {
+				switch c {
+				case "mariadb_01":
+					return "1\n", nil
+				case "mariadb_02":
+					return tc.r2, nil
+				case "mariadb_03":
+					return tc.r3, tc.err3
+				default:
+					return "", fmt.Errorf("unexpected container %s", c)
+				}
+			}}
+			h, err := NewMySQLVerifier(Config{ClusterType: "repli", Container: "mariadb_01", Executor: exec}).VerifyCluster(ctx)
+			if err != nil || h.Status != tc.wantSt || h.NodesActive != tc.wantN || h.NodesExpected != 3 {
+				t.Fatalf("repli primary: got %+v err=%v want status=%s active=%d", h, err, tc.wantSt, tc.wantN)
+			}
+		}
+	})
 }
 
 func TestMySQLVerifier_Ping(t *testing.T) {

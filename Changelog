@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- fix: target repli primary mariadb_01, set ExpectedNodes=3, probe both replicas in verifyRepli, and remove commands_admin.go workaround (Closes #987).
 - fix: expose supports_kill on StatusResponse aligned with admin.js, set citus DefaultDB to labdb, and set config.DefaultConfig().TestDBDir to test_db (Closes #985).
 - fix: extend mdb, mdb.cmd, and aggregate_reports.sh staleness checks to embedded assets, VERSION, and go.sum, add Go 1.24 setup to CI, isolate TestResolveVersion in t.TempDir(), and capture proc.returncode before tearDownClass in test_webui_e2e.py (Closes #983).
 
