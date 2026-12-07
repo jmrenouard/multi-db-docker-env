@@ -160,3 +160,34 @@ func TestCatalog_ClusterComposeAndCerts(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalog_MetadataAndHelpers(t *testing.T) {
+	c, want := DefaultCatalog(), []string{"ssl", "ssl/innodb", "ssl/innodb97", "certs_patroni", "ssl/pgpool", "ssl/mongo", "ssl/certs/mongo8"}
+	if got := c.TLSDirs(); !slices.Equal(got, want) || !slices.Equal(TLSDirs(), want) {
+		t.Fatalf("TLSDirs=%v", got)
+	}
+	if e, _ := c.Lookup("mysql84"); len(e.Nodes) != 1 || e.Nodes[0].Role != "STANDALONE" {
+		t.Fatalf("standalone: %+v", e)
+	} else if px, ok := PrimaryProxy(e); !ok || px.Type != "traefik" {
+		t.Fatalf("px: %+v", px)
+	}
+	for id, rw := range map[string]int{"galera": 3306, "repli": 3406, "innodb": 6446, "innodb97": 6946, "patroni": 5000, "pgpool": 5100, "mongo": 27100, "mongo8": 27200} {
+		e, _ := c.Lookup(id)
+		px, ok := PrimaryProxy(e)
+		if len(e.Nodes) != 3 || !ok || px.Type != "haproxy" || px.RWPort != rw || px.RWBackend == "" || px.TLS != (id == "patroni") {
+			t.Fatalf("%s: %+v", id, px)
+		}
+		e.Nodes[0].ID, e.Proxies[0].Container = "x", "x"
+		if a, _ := c.Lookup(id); a.Nodes[0].ID == "x" || a.Proxies[0].Container == "x" {
+			t.Fatalf("%s mutated", id)
+		}
+	}
+	if _, ok := PrimaryProxy(Environment{}); ok {
+		t.Fatal("empty")
+	}
+	if fb, ok := PrimaryProxy(Environment{Proxies: []ProxySpec{{Container: "pgpool", Type: "pgpool"}}}); !ok || fb.Container != "pgpool" {
+		t.Fatalf("fb: %+v", fb)
+	} else if b, _ := c.Lookup("bucardo"); !b.ComposeBuild {
+		t.Fatal("bucardo")
+	}
+}
