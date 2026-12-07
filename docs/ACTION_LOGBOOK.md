@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-298 -- Lot 5B PR-45b: Add FR WebUI API & Admin Reference (`#959`)
+- **Meta**: `2026-12-07` | `#959` | `docs/issue-959-lot5b-fr-webui-ref` (`PR-45c` next) | added `docs/03-reference-fr/reference-api-webui-et-admin.md`, updated `03-reference-fr/index.md`, `mkdocs.fr.yml` & `MIXED_STE_DOCS`; strict MkDocs & STF checks pass.
+
 ### ACT-297 -- Lot 5B PR-45a: Sync EN WebUI API & Admin Reference (`#959`)
 - **Meta**: `2026-12-07` | `#959` | `docs/issue-959-lot5b-webui-ref-en-fr` (`PR-45b`/`c` next for FR) | synced `webui-api-and-admin-reference.md` & `03-reference/index.md` for Lot 4 `?env=<id>`, `#env-select`, 2-tab Solutions workspace, and `/api/ops/proxies/{ctr}/raw`; strict MkDocs & STE checks pass.
 
