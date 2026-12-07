@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-296 -- Lot 5B PR-44b: FR Env/TLS & Errors/Alerts Reference Matrices (`#956`)
+- **Meta**: `2026-12-07` | `#956` | `docs/issue-956-lot5b-fr-ref-matrices` (`PR-44b`) | added `matrice-environnement-et-tls.md` & `matrice-erreurs-et-alertes.md`, wired `mkdocs.fr.yml` & `MIXED_STE_DOCS`; strict MkDocs & STF checks pass (`< 14.8K`).
+
 ### ACT-295 -- Lot 5B PR-44a: FR Topologies & Ports Matrix (`#956`)
 - **Meta**: `2026-12-07` | `#956` | `docs/issue-956-lot5b-fr-ref-matrices` (`PR-44b` next) | added `docs/03-reference-fr/matrice-topologies-et-ports.md` (32+5), wired `mkdocs.fr.yml` & `MIXED_STE_DOCS`; strict MkDocs & STF checks pass (`< 14.8K`).
 
