@@ -101,3 +101,23 @@ func TestDetectEnvOriginGuardAndRedaction(t *testing.T) {
 		t.Fatalf("localhost origin must pass, got %d", rec.Code)
 	}
 }
+
+func TestNewServerAndDetectEnvMultiCatalog(t *testing.T) {
+	pSrv := NewServer(Config{Env: "patroni"})
+	if pSrv.profile.Env != "patroni" || pSrv.profile.ProxyContainer != "haproxy-patroni" || len(pSrv.profile.Nodes) != 3 || pSrv.profile.Nodes[0].HostPort != 5432 {
+		t.Fatalf("patroni profile mismatch: %+v", pSrv.profile)
+	}
+	pgSrv := NewServer(Config{Env: "postgres18"})
+	if pgSrv.profile.Env != "postgres18" || len(pgSrv.profile.Nodes) != 1 || pgSrv.profile.Nodes[0].HostPort != 5432 || len(pgSrv.routes) != 1 {
+		t.Fatalf("postgres18 profile mismatch: %+v routes=%+v", pgSrv.profile, pgSrv.routes)
+	}
+	r := &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
+		if strings.Contains(strings.Join(a, " "), "-a --format") {
+			return []byte("postgres-18\tpostgres:18\trunning\tUp 5m\t0.0.0.0:5432->5432/tcp\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n"), nil, 0, nil
+		}
+		return []byte("postgres-18\n"), nil, 0, nil
+	}}
+	if got := DetectEnv(context.Background(), r); got != "postgres18" {
+		t.Fatalf("DetectEnv: got %s, want postgres18", got)
+	}
+}

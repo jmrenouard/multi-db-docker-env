@@ -86,6 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-276 -- Lot 4 PR-36b: Multi-Env `NewServer`/`DetectEnv` & `/api/query` (`#925`)
+- **Date / Issue / Branch**: `2026-12-07T01:01Z` | `#925` | `feat/issue-925-lot4-multienv-query`
+- **Request**: Support active catalog envs in `NewServer`/`DetectEnv` and unify `/api/query`.
+- **Changes / Result**: Added `profileForCatalogEnv`, `execMySQLRoutes`, multi-env `DetectEnv`, unified `/api/query`, tests; `go vet`, `go test -race`, `go test`, `unittest` pass (`< 14.8K`).
+
 ### ACT-275 -- Lot 4 PR-36a: Multi-Env `/api/status?env=<id>` (`#923`)
 - **Date / Issue / Branch**: `2026-12-07T00:40Z` | `#923` | `feat/issue-923-lot4-multienv-status-query`
 - **Request**: Support active catalog environments in `/api/status?env=<id>` (multi-env `NewServer`/`DetectEnv` + unified `/api/query` follow in `PR-36b`).
