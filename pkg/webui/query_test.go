@@ -55,3 +55,46 @@ func TestQueryPerNodeErrorsAllowlistAndTruncation(t *testing.T) {
 		t.Fatalf("want 405, got %d", rec.Code)
 	}
 }
+
+func TestQueryMultiEnvCatalogAndCrossEnvRouting(t *testing.T) {
+	r := &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
+		j := strings.Join(a, " ")
+		if strings.Contains(j, "ps -a") {
+			return []byte("postgres-18\tpostgres:18\trunning\tUp 2m\t\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n" +
+				"node1\tpatroni\trunning\tUp 2m\t\tcom.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
+				"mongo1\tmongo:7\trunning\tUp 2m\t\tcom.docker.compose.service=mongo1,com.docker.compose.project.config_files=/repo/docker-compose-mongo-rs.yml\n"), nil, 0, nil
+		}
+		if strings.Contains(j, "mongosh") {
+			return []byte("{ ok: 1 }\n"), nil, 0, nil
+		}
+		if strings.Contains(j, "mysql97_node1") {
+			return []byte("__mdb_host\t__mdb_ro\nmysql97_node1\t0\nv\n9.7\n"), nil, 0, nil
+		}
+		return []byte("id\tname\n1\tok\n"), nil, 0, nil
+	}}
+	h := NewServer(Config{Env: "patroni", Runner: r}).Handler()
+	for _, tc := range []struct {
+		body, eng, tgt string
+		code           int
+	}{
+		{`{"target":"node1","sql":"SELECT 1"}`, "postgres", "node1", 200},
+		{`{"env":"postgres18","target":"postgres-18","sql":"SELECT 1"}`, "postgres", "postgres-18", 200},
+		{`{"env":"mongo","target":"mongo1","sql":"db.runCommand({ping:1})"}`, "mongodb", "mongo1", 200},
+		{`{"env":"innodb97","target":"mysql97_node1","sql":"SELECT @@version"}`, "mysql", "mysql97_node1", 200},
+		{`{"env":"postgres18","target":"mongo1","sql":"SELECT 1"}`, "", "", 400},
+		{`{"env":"unknown","target":"postgres-18","sql":"SELECT 1"}`, "", "", 400},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/query", strings.NewReader(tc.body)))
+		if rec.Code != tc.code {
+			t.Fatalf("%s: %d %s", tc.body, rec.Code, rec.Body.String())
+		}
+		if tc.code == 200 {
+			var qr QueryResponse
+			_ = json.Unmarshal(rec.Body.Bytes(), &qr)
+			if !qr.OK || qr.Engine != tc.eng || qr.Target != tc.tgt || qr.RowCount != 1 {
+				t.Fatalf("%s: %+v", tc.body, qr)
+			}
+		}
+	}
+}

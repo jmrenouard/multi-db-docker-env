@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 const (
@@ -85,6 +87,9 @@ func (p ClusterProfile) routes() []targetRoute {
 			role = "Primary"
 		}
 		out = append(out, targetRoute{n.ID, n.Container, "127.0.0.1", fmt.Sprintf("%s (%s :%d)", n.ID, role, n.HostPort), "node", 3306, n.HostPort})
+	}
+	if p.ProxyContainer == "" {
+		return out
 	}
 	return append(out,
 		targetRoute{"haproxy_rw", "", p.ProxyContainer, fmt.Sprintf("HAProxy RW (:%d)", p.RWPort), "proxy", p.RWPort, p.RWPort},
@@ -160,16 +165,59 @@ type Server struct {
 	jobs *jobStore
 }
 
-// DetectEnv returns "innodb97" if MySQL 9.7 is running and 8.4 is not, else "innodb".
+// DetectEnv returns the active running environment ("innodb", "innodb97", or matching catalog env).
 func DetectEnv(ctx context.Context, r Runner) string {
 	if r == nil {
 		r = &realRunner{maxOut: 64 << 10}
 	}
 	out, _, code, err := r.Run(ctx, nil, "docker", "ps", "--format", "{{.Names}}")
-	if err == nil && code == 0 && strings.Contains(string(out), "mysql97_node1") && !strings.Contains(string(out), "mysql_node1") {
+	if err != nil || code != 0 || strings.TrimSpace(string(out)) == "" {
+		return "innodb"
+	}
+	names := string(out)
+	if strings.Contains(names, "mysql_node1") {
+		return "innodb"
+	}
+	if strings.Contains(names, "mysql97_node1") {
 		return "innodb97"
 	}
+	if all, err := (&Server{cfg: Config{Runner: r}}).listDockerContainers(ctx); err == nil {
+		for _, env := range catalog.DefaultCatalog().Filter("", "", true, false) {
+			for _, c := range matchEnvContainers(env, all) {
+				if c.State == "running" {
+					return env.ID
+				}
+			}
+		}
+	}
 	return "innodb"
+}
+
+func profileForCatalogEnv(env catalog.Environment) ClusterProfile {
+	p, sp := ClusterProfile{Env: env.ID, EngineVersion: env.Version}, opsSpecForEnv(env)
+	for _, pd := range sp.pods {
+		hp := pd.hostPort
+		if hp == 0 {
+			hp = max(pd.intPort, env.DefaultPort)
+		}
+		p.Nodes = append(p.Nodes, NodeSpec{ID: pd.ctr, Container: pd.ctr, HostPort: hp})
+	}
+	for _, px := range sp.proxies {
+		if px.pType == "haproxy" {
+			if p.ProxyContainer == "" {
+				p.ProxyContainer = px.ctr
+			}
+			switch px.role {
+			case "RW":
+				p.RWPort = px.hostPort
+			case "RO":
+				p.ROPort = px.hostPort
+			case "Stats":
+				p.StatsPort = px.hostPort
+			}
+		}
+	}
+	return p
 }
 
 // NewServer creates a configured Web UI Server.
@@ -180,6 +228,8 @@ func NewServer(cfg Config) *Server {
 		prof = *cfg.Profile
 	} else if p, ok := profiles[strings.ToLower(cfg.Env)]; ok {
 		prof = p
+	} else if env, ok := catalog.DefaultCatalog().Lookup(cfg.Env); ok && env.Status == catalog.StatusActive {
+		prof = profileForCatalogEnv(env)
 	}
 	if cfg.StatsPort > 0 {
 		prof.StatsPort = cfg.StatsPort
@@ -332,15 +382,19 @@ func (s *Server) runMySQLStdin(ctx context.Context, ctr, host string, port int, 
 }
 
 func (s *Server) execMySQL(ctx context.Context, target, db, sql string) ([]byte, []byte, int, error) {
-	rt, ok := s.routes[target]
+	return s.execMySQLRoutes(ctx, s.profile, s.routes, target, db, sql)
+}
+
+func (s *Server) execMySQLRoutes(ctx context.Context, prof ClusterProfile, routes map[string]targetRoute, target, db, sql string) ([]byte, []byte, int, error) {
+	rt, ok := routes[target]
 	if !ok {
 		return nil, nil, 1, errors.New("invalid target")
 	}
 	ctr := rt.Container
-	if ctr == "" && len(s.profile.Nodes) > 0 {
-		ctr = s.profile.Nodes[0].Container
+	if ctr == "" && len(prof.Nodes) > 0 {
+		ctr = prof.Nodes[0].Container
 		ctrs := s.dockerContainers(ctx)
-		for _, n := range s.profile.Nodes {
+		for _, n := range prof.Nodes {
 			if ctrs[n.Container].state == "running" {
 				ctr = n.Container
 				break
