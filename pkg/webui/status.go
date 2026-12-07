@@ -2,12 +2,15 @@ package webui
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 const nodeTelemetrySQL = "SELECT @@hostname,@@read_only,@@super_read_only,@@version," +
@@ -23,12 +26,16 @@ const nodeTelemetrySQL = "SELECT @@hostname,@@read_only,@@super_read_only,@@vers
 
 // StatusResponse represents live proxy and cluster node telemetry.
 type StatusResponse struct {
-	Env           string       `json:"env"`
-	EngineVersion string       `json:"engine_version"`
-	Timestamp     string       `json:"timestamp"`
-	Proxy         ProxyStatus  `json:"proxy"`
-	Nodes         []NodeStatus `json:"nodes"`
-	Targets       []TargetInfo `json:"targets"`
+	Env                string       `json:"env"`
+	Engine             string       `json:"engine"`
+	Category           string       `json:"category"`
+	EngineVersion      string       `json:"engine_version"`
+	Timestamp          string       `json:"timestamp"`
+	SupportsGRAdmin    bool         `json:"supports_gr_admin"`
+	SupportsSwitchover bool         `json:"supports_switchover"`
+	Proxy              ProxyStatus  `json:"proxy"`
+	Nodes              []NodeStatus `json:"nodes"`
+	Targets            []TargetInfo `json:"targets"`
 }
 
 type ProxyStatus struct {
@@ -114,28 +121,60 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
+	reqEnv := strings.TrimSpace(r.URL.Query().Get("env"))
+	if reqEnv == "" {
+		reqEnv = s.profile.Env
+	}
+	env, found := catalog.DefaultCatalog().Lookup(reqEnv)
+	if !found || env.Status != catalog.StatusActive {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown or EOL environment"})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
 	defer cancel()
+	if env.ID == "innodb" || env.ID == "innodb97" {
+		prof := DefaultProfiles()[env.ID]
+		if strings.EqualFold(s.profile.Env, env.ID) {
+			prof = s.profile
+		}
+		s.writeInnoDBStatus(w, ctx, prof)
+		return
+	}
+	resp, err := s.buildCatalogStatus(ctx, env)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": s.redact(err.Error())})
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) writeInnoDBStatus(w http.ResponseWriter, ctx context.Context, prof ClusterProfile) {
 	ctrs := s.dockerContainers(ctx)
+	directURL, u := fmt.Sprintf("http://127.0.0.1:%d/", prof.StatsPort), ""
+	if strings.EqualFold(prof.Env, s.profile.Env) {
+		directURL, u = s.directStatsURL(), s.cfg.StatsURL
+	}
+	if u == "" {
+		u = directURL + ";csv"
+	}
 	proxy := ProxyStatus{
-		Container: s.profile.ProxyContainer, State: "missing",
-		RWPort: s.profile.RWPort, ROPort: s.profile.ROPort, StatsPort: s.profile.StatsPort,
-		StatsURL: "/haproxy-stats", DirectStatsURL: s.directStatsURL(),
+		Container: prof.ProxyContainer, State: "missing", RWPort: prof.RWPort, ROPort: prof.ROPort,
+		StatsPort: prof.StatsPort, StatsURL: "/haproxy-stats", DirectStatsURL: directURL,
 		Frontends: []HAProxyFrontend{}, Backends: []HAProxyBackend{},
 	}
-	if m, ok := ctrs[s.profile.ProxyContainer]; ok {
+	if m, ok := ctrs[prof.ProxyContainer]; ok {
 		proxy.State, proxy.Status = m.state, m.status
 	}
-	nodes := make([]NodeStatus, len(s.profile.Nodes))
+	nodes := make([]NodeStatus, len(prof.Nodes))
 	var wg sync.WaitGroup
-	wg.Add(1 + len(s.profile.Nodes))
+	wg.Add(1 + len(prof.Nodes))
 	go func() {
 		defer wg.Done()
 		if proxy.State != "running" && s.cfg.StatsFetcher == nil {
 			proxy.Error = "container not running"
 			return
 		}
-		raw, err := s.fetchHAProxyPath(ctx, "/;csv")
+		raw, _, err := s.fetchHAProxy(ctx, haProxyFetchOpts{ctr: prof.ProxyContainer, hostURL: u, intPort: prof.StatsPort, path: "/;csv", csvMode: true, useStatsFetcher: true, useUnix: true, useWget: true})
 		if err != nil {
 			proxy.Error = s.redact(err.Error())
 			return
@@ -147,7 +186,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		proxy.StatsReachable, proxy.Frontends, proxy.Backends = true, fe, be
 	}()
-	for i, n := range s.profile.Nodes {
+	for i, n := range prof.Nodes {
 		idx, node := i, n
 		go func() {
 			defer wg.Done()
@@ -172,8 +211,106 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	wg.Wait()
 	annotateNodeProxyStatus(nodes, proxy.Backends)
 	writeJSON(w, http.StatusOK, StatusResponse{
-		s.profile.Env, s.profile.EngineVersion, time.Now().UTC().Format(time.RFC3339), proxy, nodes, s.profile.targetInfos(),
+		prof.Env, "mysql", string(catalog.CategoryCluster), prof.EngineVersion,
+		time.Now().UTC().Format(time.RFC3339), true, true, proxy, nodes, prof.targetInfos(),
 	})
+}
+
+func (s *Server) buildCatalogStatus(ctx context.Context, env catalog.Environment) (StatusResponse, error) {
+	all, err := s.listDockerContainers(ctx)
+	if err != nil {
+		return StatusResponse{}, err
+	}
+	ctrs := matchEnvContainers(env, all)
+	probed := make([]SolutionNode, len(ctrs))
+	var wg sync.WaitGroup
+	for i, c := range ctrs {
+		wg.Add(1)
+		go func(i int, c catContainer) { defer wg.Done(); probed[i] = s.probeSolutionNode(ctx, env, c) }(i, c)
+	}
+	wg.Wait()
+	sp, pods := opsSpecForEnv(env), map[string]opsPodDef{}
+	for _, pd := range sp.pods {
+		pods[pd.ctr] = pd
+	}
+	nodes, targets := []NodeStatus{}, []TargetInfo{}
+	for i, sn := range probed {
+		c := ctrs[i]
+		if c.Kind == "infra" || (c.Kind == "proxy" && !isQueryableContainer(c)) {
+			continue
+		}
+		pd, ok := pods[c.Service]
+		if !ok {
+			pd = pods[c.Name]
+		}
+		hp := pd.hostPort
+		if hp == 0 {
+			intP := max(pd.intPort, env.DefaultPort)
+			if hp = opsParsePublishedPorts(c.Ports)[intP]; hp == 0 {
+				hp = intP
+			}
+		}
+		nodes = append(nodes, NodeStatus{ID: sn.Container, Container: sn.Container, HostPort: hp, DockerState: sn.State, DockerStatus: sn.Status, Reachable: sn.Reachable, MemberRole: sn.Role, MemberVersion: sn.EngineVersion, ReadOnly: sn.ReadOnly, Databases: sn.Databases, Error: sn.Error})
+		if isQueryableContainer(c) && sn.State == "running" {
+			lbl := sn.Container
+			if sn.Role != "" {
+				lbl += " (" + sn.Role + ")"
+			}
+			targets = append(targets, TargetInfo{ID: sn.Container, Label: lbl, Kind: c.Kind, Port: hp})
+		}
+	}
+	proxy := s.catalogProxyStatus(ctx, sp, ctrs, nodes)
+	return StatusResponse{env.ID, env.Engine, string(env.Category), env.Version, time.Now().UTC().Format(time.RFC3339), envSupportsGRAdmin(env.ID), envSupportsSwitchover(env.ID), proxy, nodes, targets}, nil
+}
+
+func (s *Server) catalogProxyStatus(ctx context.Context, sp opsTopoSpec, ctrs []catContainer, nodes []NodeStatus) ProxyStatus {
+	proxy := ProxyStatus{State: "missing", Frontends: []HAProxyFrontend{}, Backends: []HAProxyBackend{}}
+	var sd opsProxyDef
+	for _, px := range sp.proxies {
+		if proxy.Container == "" || (sd.pType != "haproxy" && px.pType == "haproxy") {
+			proxy.Container, sd.pType, proxy.RWPort, proxy.ROPort, proxy.StatsPort = px.ctr, px.pType, 0, 0, 0
+		}
+		if px.pType != sd.pType {
+			continue
+		}
+		if px.role == "RW" {
+			proxy.RWPort = px.hostPort
+		} else if px.role == "RO" {
+			proxy.ROPort = px.hostPort
+		} else if px.role == "Stats" || px.role == "Dashboard" {
+			proxy.StatsPort, sd = px.hostPort, px
+		}
+	}
+	if proxy.Container == "" {
+		return proxy
+	}
+	for _, c := range ctrs {
+		if c.Name == proxy.Container || (c.Kind == "proxy" && (c.Service == proxy.Container || strings.HasPrefix(c.Name, sd.pType))) {
+			proxy.Container, proxy.State, proxy.Status = c.Name, c.State, c.Status
+			break
+		}
+	}
+	proxy.StatsURL = "/api/ops/proxies/" + proxy.Container + "/raw"
+	if sd.hostPort > 0 {
+		scheme := "http"
+		if sd.tls && proxy.Container == "haproxy-patroni" {
+			scheme = "https"
+		}
+		proxy.DirectStatsURL = fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, sd.hostPort, sd.statsURI)
+	}
+	if proxy.State != "running" {
+		proxy.Error = "container not running"
+	} else if sd.pType == "haproxy" && sd.statsURI != "" {
+		if raw, _, err := s.opsFetchHAProxy(ctx, proxy.Container, sd.hostPort, sd.intPort, sd.statsURI, sd.tls, true); err != nil {
+			proxy.Error = s.redact(err.Error())
+		} else if fe, be, err := parseHAProxyCSV(raw); err != nil {
+			proxy.Error = s.redact(err.Error())
+		} else {
+			proxy.StatsReachable, proxy.Frontends, proxy.Backends = true, fe, be
+			annotateNodeProxyStatus(nodes, be)
+		}
+	}
+	return proxy
 }
 
 func isHAProxyBackendUp(status string) bool {
