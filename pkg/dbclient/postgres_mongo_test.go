@@ -44,6 +44,22 @@ func TestPostgresVerifier_VerifyCluster(t *testing.T) {
 			_ = v.Close()
 		})
 	}
+	t.Run("dynamic_container_hosts", func(t *testing.T) {
+		for _, tc := range []struct{ topo, ctr, want string }{
+			{"cockroach", "crdb_node2", "--host=crdb_node2:26257"},
+			{"yugabyte", "yb_node2", "-h yb-node2"},
+		} {
+			exec := &mockExecutor{response: func(_ context.Context, _ string, _ []string, cmd ...string) (string, error) {
+				if joined := strings.Join(cmd, " "); !strings.Contains(joined, tc.want) {
+					t.Fatalf("%s: got %q, want %q", tc.topo, joined, tc.want)
+				}
+				return "3\n", nil
+			}}
+			if h, err := NewPostgresVerifier(Config{ClusterType: tc.topo, Container: tc.ctr, Executor: exec}).VerifyCluster(ctx); err != nil || h.Status != StatusHealthy {
+				t.Fatalf("%s: h=%+v err=%v", tc.topo, h, err)
+			}
+		}
+	})
 	t.Run("patronictl_error", func(t *testing.T) {
 		exec := &mockExecutor{response: func(ctx context.Context, c string, e []string, cmd ...string) (string, error) {
 			return "", fmt.Errorf("cmd failed")

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/config"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/dbclient"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
@@ -20,7 +21,6 @@ import (
 	"github.com/jmrenouard/multi-db-docker-env/pkg/pki"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/report"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/runner"
-	"github.com/jmrenouard/multi-db-docker-env/pkg/topology"
 )
 
 var version = "2.7.0"
@@ -152,14 +152,12 @@ func main() {
 		rep := report.NewReport(resolveVersion())
 		client, ctx := docker.NewClient(), context.Background()
 
+		cat := activeCatalog()
 		topos := fs.Args()
 		if len(topos) == 0 {
-			for _, t := range topology.DefaultRegistry().List() {
-				topos = append(topos, t.Name())
-			}
+			topos = defaultReportTargets(cat)
 		}
 
-		cat := activeCatalog()
 		var mu sync.Mutex
 		steps := make([]runner.Step, 0, len(topos))
 		for _, name := range topos {
@@ -216,6 +214,15 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Unknown command: %s\n", os.Args[1])
 		os.Exit(1)
 	}
+}
+
+func defaultReportTargets(cat *catalog.Catalog) []string {
+	envs := cat.Filter("", "", true, false)
+	targets := make([]string, 0, len(envs))
+	for _, e := range envs {
+		targets = append(targets, e.ID)
+	}
+	return targets
 }
 
 func runReportAggregateCmd(args []string, stdout, stderr io.Writer) (bool, error) {
