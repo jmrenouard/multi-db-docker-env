@@ -86,9 +86,8 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
-### ACT-278 -- Lot 4 PR-37b: Multi-Env `/api/datasets?env=<id>` (`#929`)
-- **Date / Issue / Branch**: `2026-12-07T01:23Z` | `#929` | `feat/issue-929-lot4-multienv-datasets`
-- **Request / Result**: Multi-env `/api/datasets` & `/api/datasets/inject` (`PR-37c` next); checks pass (`< 14.8K`).
+### ACT-278 -- Lot 4 PR-37b: Multi-Env `/api/datasets` (`#929`)
+- **Meta**: `2026-12-07` | `#929` | `feat/issue-929-lot4-multienv-datasets` (`PR-37c` next); checks pass.
 
 ### ACT-277 -- Lot 4 PR-37a: Unify Dataset Specs & Availability in `datasets.go` (`#927`)
 - **Date / Issue / Branch**: `2026-12-07T01:10Z` | `#927` | `feat/issue-927-lot4-unified-datasets`

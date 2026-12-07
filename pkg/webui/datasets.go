@@ -187,39 +187,46 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
 	defer cancel()
+	respEnv, eng, sup, list := env.ID, env.Engine, false, []DatasetInfo{}
 	if isInnoDB {
-		ndbs, list := s.nodeDBs(ctx, prof), make([]DatasetInfo, 0, len(s.datasets))
-		for _, spec := range s.datasets {
-			p := s.schemaNodes(ndbs, prof, spec.Schema)
-			list = append(list, DatasetInfo{spec.ID, spec.Name, spec.Schema, spec.Description, s.datasetAvailable(spec), len(p) > 0, p})
-		}
-		writeJSON(w, 200, DatasetsResponse{prof.Env, "mysql", true, s.cfg.TestDBDir, list, s.snapshotJobs()})
-		return
-	}
-	fam := engineFamily(env.Engine)
-	if fam != "mysql" && fam != "postgres" {
-		writeJSON(w, 200, DatasetsResponse{env.ID, env.Engine, false, s.cfg.TestDBDir, []DatasetInfo{}, s.snapshotJobs()})
-		return
-	}
-	all, _ := s.listDockerContainers(ctx)
-	bySchema, list := map[string][]string{}, []DatasetInfo{}
-	for _, c := range matchEnvContainers(env, all) {
-		if c.State == "running" && c.Kind == "node" {
-			for _, db := range s.probeSolutionNode(ctx, env, c).Databases {
-				bySchema[db] = append(bySchema[db], c.Name)
-			}
-		}
-	}
-	for _, sp := range catalogDatasets() {
-		if sp.Family == fam {
-			p := bySchema[sp.Schema]
-			if p == nil {
-				p = []string{}
-			}
+		respEnv, eng, sup = prof.Env, "mysql", true
+		ndbs := s.nodeDBs(ctx, prof)
+		for _, sp := range s.datasets {
+			p := s.schemaNodes(ndbs, prof, sp.Schema)
 			list = append(list, DatasetInfo{sp.ID, sp.Name, sp.Schema, sp.Description, s.datasetAvailable(sp), len(p) > 0, p})
 		}
+	} else if fam := engineFamily(env.Engine); fam == "mysql" || fam == "postgres" {
+		all, err := s.listDockerContainers(ctx)
+		if err != nil {
+			writeCatErr(w, 502, s.redact(err.Error()))
+			return
+		}
+		sup = true
+		bySchema := map[string][]string{}
+		for _, c := range matchEnvContainers(env, all) {
+			if c.State == "running" && c.Kind == "node" {
+				for _, db := range s.probeSolutionNode(ctx, env, c).Databases {
+					bySchema[db] = append(bySchema[db], c.Name)
+				}
+			}
+		}
+		for _, sp := range catalogDatasets() {
+			if sp.Family == fam {
+				p := bySchema[sp.Schema]
+				if p == nil {
+					p = []string{}
+				}
+				list = append(list, DatasetInfo{sp.ID, sp.Name, sp.Schema, sp.Description, s.datasetAvailable(sp), len(p) > 0, p})
+			}
+		}
 	}
-	writeJSON(w, 200, DatasetsResponse{env.ID, env.Engine, true, s.cfg.TestDBDir, list, s.snapshotJobs()})
+	jobs := []Job{}
+	for _, j := range s.snapshotJobs() {
+		if j.Env == "" || strings.EqualFold(j.Env, respEnv) {
+			jobs = append(jobs, j)
+		}
+	}
+	writeJSON(w, 200, DatasetsResponse{respEnv, eng, sup, s.cfg.TestDBDir, list, jobs})
 }
 
 func (s *Server) runDSJob(w http.ResponseWriter, envID, dsID, log string, run func(*Job)) {
@@ -259,7 +266,7 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 		spec, ok = findCatalogDataset(engineFamily(env.Engine), req.Dataset)
 	}
 	if !ok || !s.datasetAvailable(spec) {
-		writeCatErr(w, 400, "invalid or missing dataset")
+		writeCatErr(w, 400, "invalid dataset")
 		return
 	}
 	if isInnoDB {
@@ -288,7 +295,7 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 			s.failJob(j, 1, "inject", nil, nil, err)
 			return
 		}
-		s.appendJobLog(j, "Injected "+spec.ID)
+		s.appendJobLog(j, "Done")
 		s.finishJob(j, "succeeded", 0, "", []string{target})
 	})
 }
