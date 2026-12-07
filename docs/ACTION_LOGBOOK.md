@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-330 -- PR-3b-2g: Delete Dead `ClusterProfile` & `DefaultProfiles` Registry from `pkg/webui/server.go` (`#1015`)
+- **Meta**: `2026-12-07` | `#1015` | `refactor/issue-1015-delete-server-dead-profiles` | deleted `DefaultProfiles()`, `ClusterProfile`, `webui.NodeSpec`, `profileForCatalogEnv()`, `Config.Profile`, `Server.profile`, `routes()`, and `targetInfos()` from `pkg/webui/server.go`, driving `NewServer` directly from `catalog.DefaultCatalog()` and `Config.CustomEnv`; verified Go, Python, and WSL suites (`< 15,000` bytes).
+
 ### ACT-329 -- PR-3b-2f: Migrate Callers & Tests to `Config.CustomEnv` & `catalog.Environment` (`#1013`)
 - **Meta**: `2026-12-07` | `#1013` | `refactor/issue-1013-delete-server-default-profiles` | added `Config.CustomEnv`/`envStatsPort`, switched `execMySQLRoutes`/`findPrimaryNodeFor` to `s.env`, migrated `admin_gr`/`datasets`/`status`/`query` and tests (`admin_test`, `core_test`, `status_test`, `query_test`) off `ClusterProfile`/`Config.Profile`; verified Go/Python/WSL suites (`< 15K`).
 
