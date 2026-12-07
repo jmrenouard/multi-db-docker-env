@@ -405,15 +405,19 @@ func (s *Server) execMySQLRoutes(ctx context.Context, prof ClusterProfile, route
 }
 
 func (s *Server) findPrimaryNode(ctx context.Context) string {
-	for _, n := range s.profile.Nodes {
+	return s.findPrimaryNodeFor(ctx, s.profile)
+}
+
+func (s *Server) findPrimaryNodeFor(ctx context.Context, prof ClusterProfile) string {
+	for _, n := range prof.Nodes {
 		if out, _, code, err := s.runMySQLStdin(ctx, n.Container, "127.0.0.1", 3306, "", "SELECT @@read_only;\n", "", false); err == nil && code == 0 {
 			if ls := splitNonEmptyLines(string(out)); len(ls) > 0 && strings.TrimSpace(ls[len(ls)-1]) == "0" {
 				return n.Container
 			}
 		}
 	}
-	if len(s.profile.Nodes) > 0 {
-		return s.profile.Nodes[0].Container
+	if len(prof.Nodes) > 0 {
+		return prof.Nodes[0].Container
 	}
 	return "mysql_node1"
 }

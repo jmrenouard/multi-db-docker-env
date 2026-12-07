@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -97,4 +98,63 @@ func TestDatasetsDiscoveryInjectAndConflict(t *testing.T) {
 		t.Fatalf("objects used docker cp: %v", cmds)
 	}
 	mu.Unlock()
+}
+
+func TestDatasetsMultiEnvDiscoveryInjectAndValidation(t *testing.T) {
+	tmp, has := t.TempDir(), strings.Contains
+	for _, d := range []string{"sakila", "postgresql", "employees"} {
+		_ = os.MkdirAll(filepath.Join(tmp, d), 0755)
+	}
+	files := []string{"sakila/sakila-mv-schema.sql", "sakila/sakila-mv-data.sql", "postgresql/employees.sql"}
+	for _, d := range strings.Fields("departments employees dept_emp dept_manager titles salaries1 salaries2 salaries3") {
+		files = append(files, "employees/load_"+d+".dump")
+	}
+	for _, f := range files {
+		_ = os.WriteFile(filepath.Join(tmp, f), []byte("1\n"), 0644)
+	}
+	var saw97, sawPG atomic.Bool
+	r := &mockRunner{fn: func(_ context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
+		cmd, in := name+" "+strings.Join(args, " "), string(stdin)
+		if has(cmd, "mysql97_node1") {
+			saw97.Store(true)
+		} else if has(cmd, "postgres-18") && has(cmd, "employees.sql") {
+			sawPG.Store(true)
+		}
+		switch {
+		case has(cmd, "ps -a"):
+			return []byte("postgres-18\tpostgres:18\trunning\tUp 1m\t\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n"), nil, 0, nil
+		case has(in, "pg_is_in_recovery"):
+			return []byte("18.6\tf\t0\temployees,postgres\n"), nil, 0, nil
+		case has(in, "SELECT @@read_only"):
+			return []byte("@@read_only\n0\n"), nil, 0, nil
+		case has(in, "SHOW DATABASES") && has(cmd, "mysql97_node"):
+			return []byte("Database\nsakila\n"), nil, 0, nil
+		}
+		return []byte("OK\n"), nil, 0, nil
+	}}
+	h := NewServer(Config{Env: "innodb", TestDBDir: tmp, Runner: r}).Handler()
+	for _, tc := range []struct { p string; s bool; n, np int }{{"postgres18", true, 2, 1}, {"mongo", false, 0, 0}, {"innodb97", true, 4, 3}} {
+		var ds DatasetsResponse
+		rec := doReq(h, "GET", "/api/datasets?env="+tc.p, "")
+		_ = json.Unmarshal(rec.Body.Bytes(), &ds)
+		if rec.Code != 200 || ds.Supported != tc.s || len(ds.Datasets) != tc.n || (tc.np > 0 && len(ds.Datasets[0].NodesPresent) != tc.np) {
+			t.Fatal(tc.p, rec.Code, ds)
+		}
+	}
+	for _, tc := range [][3]string{{"GET", "/api/datasets?env=unknown", ""}, {"POST", "/api/datasets/inject", `{"env":"unknown","dataset":"sakila"}`}, {"POST", "/api/datasets/inject", `{"env":"postgres18","dataset":"sakila"}`}, {"POST", "/api/datasets/inject", `{"env":"mongo","dataset":"pg_employees"}`}} {
+		if c := doReq(h, tc[0], tc[1], tc[2]).Code; c != 400 {
+			t.Fatal(tc, c)
+		}
+	}
+	for _, tc := range []struct{ b, e string }{{`{"dataset":"sakila","env":"innodb97"}`, "innodb97"}, {`{"dataset":"pg_employees","env":"postgres18"}`, "postgres18"}} {
+		var j Job
+		rec := doReq(h, "POST", "/api/datasets/inject", tc.b)
+		_ = json.Unmarshal(rec.Body.Bytes(), &j)
+		if rec.Code != 202 || j.Env != tc.e || pollJob(t, h, j.ID).Status != "succeeded" {
+			t.Fatal(tc.b, rec.Code, j)
+		}
+	}
+	if !saw97.Load() || !sawPG.Load() {
+		t.Fail()
+	}
 }

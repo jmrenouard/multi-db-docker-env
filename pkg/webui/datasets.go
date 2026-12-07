@@ -34,17 +34,23 @@ type DatasetInfo struct {
 }
 
 type DatasetsResponse struct {
+	Env       string        `json:"env"`
+	Engine    string        `json:"engine"`
+	Supported bool          `json:"supported"`
 	TestDBDir string        `json:"test_db_dir"`
 	Datasets  []DatasetInfo `json:"datasets"`
 	Jobs      []Job         `json:"jobs"`
 }
 
 type InjectRequest struct {
-	Dataset string `json:"dataset"`
+	Dataset   string `json:"dataset"`
+	Env       string `json:"env,omitempty"`
+	Container string `json:"container,omitempty"`
 }
 
 type Job struct {
 	ID            string   `json:"id"`
+	Env           string   `json:"env,omitempty"`
 	Dataset       string   `json:"dataset"`
 	Status        string   `json:"status"`
 	StartedAt     string   `json:"started_at"`
@@ -117,11 +123,30 @@ func (s *Server) datasetAvailable(spec DatasetSpec) bool {
 	return len(spec.Files) > 0
 }
 
-func (s *Server) nodeDatabases(ctx context.Context) map[string]map[string]bool {
-	res := make(map[string]map[string]bool, len(s.profile.Nodes))
+func (s *Server) resolveEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, ClusterProfile, bool) {
+	if raw = strings.TrimSpace(raw); raw == "" {
+		raw = s.profile.Env
+	}
+	env, found := catalog.DefaultCatalog().Lookup(raw)
+	custom := s.cfg.Profile != nil && strings.EqualFold(raw, s.profile.Env) && !found
+	if !custom && (!found || env.Status != catalog.StatusActive) {
+		writeCatErr(w, 400, "unknown or EOL env")
+		return env, false, ClusterProfile{}, false
+	}
+	if !custom && env.ID != "innodb" && env.ID != "innodb97" {
+		return env, false, ClusterProfile{}, true
+	}
+	if !custom && !strings.EqualFold(s.profile.Env, env.ID) {
+		return env, true, DefaultProfiles()[env.ID], true
+	}
+	return env, true, s.profile, true
+}
+
+func (s *Server) nodeDBs(ctx context.Context, prof ClusterProfile) map[string]map[string]bool {
+	res := make(map[string]map[string]bool, len(prof.Nodes))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for _, node := range s.profile.Nodes {
+	for _, node := range prof.Nodes {
 		wg.Add(1)
 		go func(n NodeSpec) {
 			defer wg.Done()
@@ -142,9 +167,9 @@ func (s *Server) nodeDatabases(ctx context.Context) map[string]map[string]bool {
 	return res
 }
 
-func (s *Server) schemaNodes(nodeDBs map[string]map[string]bool, schema string) []string {
+func (s *Server) schemaNodes(nodeDBs map[string]map[string]bool, prof ClusterProfile, schema string) []string {
 	present := []string{}
-	for _, n := range s.profile.Nodes {
+	for _, n := range prof.Nodes {
 		if nodeDBs[n.ID][schema] {
 			present = append(present, n.ID)
 		}
@@ -156,14 +181,61 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
+	env, isInnoDB, prof, ok := s.resolveEnv(w, r.URL.Query().Get("env"))
+	if !ok {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
 	defer cancel()
-	nodeDBs, list := s.nodeDatabases(ctx), make([]DatasetInfo, 0, len(s.datasets))
-	for _, spec := range s.datasets {
-		present := s.schemaNodes(nodeDBs, spec.Schema)
-		list = append(list, DatasetInfo{spec.ID, spec.Name, spec.Schema, spec.Description, s.datasetAvailable(spec), len(present) > 0, present})
+	if isInnoDB {
+		ndbs, list := s.nodeDBs(ctx, prof), make([]DatasetInfo, 0, len(s.datasets))
+		for _, spec := range s.datasets {
+			p := s.schemaNodes(ndbs, prof, spec.Schema)
+			list = append(list, DatasetInfo{spec.ID, spec.Name, spec.Schema, spec.Description, s.datasetAvailable(spec), len(p) > 0, p})
+		}
+		writeJSON(w, 200, DatasetsResponse{prof.Env, "mysql", true, s.cfg.TestDBDir, list, s.snapshotJobs()})
+		return
 	}
-	writeJSON(w, http.StatusOK, DatasetsResponse{s.cfg.TestDBDir, list, s.snapshotJobs()})
+	fam := engineFamily(env.Engine)
+	if fam != "mysql" && fam != "postgres" {
+		writeJSON(w, 200, DatasetsResponse{env.ID, env.Engine, false, s.cfg.TestDBDir, []DatasetInfo{}, s.snapshotJobs()})
+		return
+	}
+	all, _ := s.listDockerContainers(ctx)
+	bySchema, list := map[string][]string{}, []DatasetInfo{}
+	for _, c := range matchEnvContainers(env, all) {
+		if c.State == "running" && c.Kind == "node" {
+			for _, db := range s.probeSolutionNode(ctx, env, c).Databases {
+				bySchema[db] = append(bySchema[db], c.Name)
+			}
+		}
+	}
+	for _, sp := range catalogDatasets() {
+		if sp.Family == fam {
+			p := bySchema[sp.Schema]
+			if p == nil {
+				p = []string{}
+			}
+			list = append(list, DatasetInfo{sp.ID, sp.Name, sp.Schema, sp.Description, s.datasetAvailable(sp), len(p) > 0, p})
+		}
+	}
+	writeJSON(w, 200, DatasetsResponse{env.ID, env.Engine, true, s.cfg.TestDBDir, list, s.snapshotJobs()})
+}
+
+func (s *Server) runDSJob(w http.ResponseWriter, envID, dsID, log string, run func(*Job)) {
+	snap, err := s.jobStore().create("job", func(e *jobEntry) error {
+		if e.Dataset == dsID && e.Env == envID && e.Status == "running" {
+			return fmt.Errorf("injection already running")
+		}
+		return nil
+	}, func(e *jobEntry) { e.Dataset, e.Env, e.Logs = dsID, envID, []string{log} })
+	if err != nil {
+		writeCatErr(w, 409, err.Error())
+		return
+	}
+	job := jobToDTO(snap)
+	go run(&job)
+	writeJSON(w, 202, job)
 }
 
 func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
@@ -176,27 +248,49 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
-	spec, ok := s.dsMap[strings.ToLower(strings.TrimSpace(req.Dataset))]
+	env, isInnoDB, prof, ok := s.resolveEnv(w, req.Env)
+	if !ok {
+		return
+	}
+	var spec DatasetSpec
+	if isInnoDB {
+		spec, ok = s.dsMap[strings.ToLower(strings.TrimSpace(req.Dataset))]
+	} else {
+		spec, ok = findCatalogDataset(engineFamily(env.Engine), req.Dataset)
+	}
 	if !ok || !s.datasetAvailable(spec) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dataset unknown or missing under test_db"})
+		writeCatErr(w, 400, "invalid or missing dataset")
 		return
 	}
-	snap, err := s.jobStore().create("job", func(e *jobEntry) error {
-		if e.Dataset == spec.ID && e.Status == "running" {
-			return fmt.Errorf("injection already running")
+	if isInnoDB {
+		s.runDSJob(w, prof.Env, spec.ID, "Queued "+spec.ID, func(j *Job) { s.runInjectJob(j, spec, prof) })
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
+	defer cancel()
+	ctrs, ok := s.envContainers(w, ctx, env)
+	if !ok {
+		return
+	}
+	target := s.pickDatasetTarget(ctx, env, ctrs, req.Container)
+	if target == "" {
+		c, m := 409, "no running node"
+		if strings.TrimSpace(req.Container) != "" {
+			c, m = 400, "invalid container"
 		}
-		return nil
-	}, func(e *jobEntry) {
-		e.Dataset = spec.ID
-		e.Logs = []string{"Queued " + spec.ID}
-	})
-	if err != nil {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		writeCatErr(w, c, m)
 		return
 	}
-	job := jobToDTO(snap)
-	go s.runInjectJob(&job, spec)
-	writeJSON(w, http.StatusAccepted, job)
+	s.runDSJob(w, env.ID, spec.ID, "Queued "+spec.ID, func(j *Job) {
+		jCtx, jCancel := context.WithTimeout(s.cfg.BaseCtx, catJobTimeout)
+		defer jCancel()
+		if err := s.injectSolutionDataset(jCtx, env, target, spec, func(l string) { s.appendJobLog(j, l) }); err != nil {
+			s.failJob(j, 1, "inject", nil, nil, err)
+			return
+		}
+		s.appendJobLog(j, "Injected "+spec.ID)
+		s.finishJob(j, "succeeded", 0, "", []string{target})
+	})
 }
 
 func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
@@ -233,10 +327,10 @@ func (s *Server) failJob(j *Job, code int, prefix string, out, se []byte, err er
 	s.finishJob(j, "failed", max(code, 1), prefix+": "+msg, []string{})
 }
 
-func (s *Server) runInjectJob(j *Job, spec DatasetSpec) {
+func (s *Server) runInjectJob(j *Job, spec DatasetSpec, prof ClusterProfile) {
 	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, 5*time.Minute)
 	defer cancel()
-	primary, workDir := s.findPrimaryNode(ctx), ""
+	primary, workDir := s.findPrimaryNodeFor(ctx, prof), ""
 	s.appendJobLog(j, "Primary: "+primary)
 	if !spec.PipeStdin {
 		src := filepath.ToSlash(filepath.Join(s.cfg.TestDBDir, spec.Dir))
@@ -268,7 +362,7 @@ func (s *Server) runInjectJob(j *Job, spec DatasetSpec) {
 	var verified []string
 verifyLoop:
 	for attempt := 0; attempt < 3; attempt++ {
-		if verified = s.schemaNodes(s.nodeDatabases(ctx), spec.Schema); len(verified) == len(s.profile.Nodes) {
+		if verified = s.schemaNodes(s.nodeDBs(ctx, prof), prof, spec.Schema); len(verified) == len(prof.Nodes) {
 			break
 		}
 		select {
@@ -277,7 +371,7 @@ verifyLoop:
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	s.appendJobLog(j, fmt.Sprintf("Verified %s on %d/%d nodes", spec.Schema, len(verified), len(s.profile.Nodes)))
+	s.appendJobLog(j, fmt.Sprintf("Verified %s on %d/%d nodes", spec.Schema, len(verified), len(prof.Nodes)))
 	s.finishJob(j, "succeeded", 0, "", verified)
 }
 
@@ -291,5 +385,5 @@ func (s *Server) snapshotJobs() []Job {
 }
 
 func jobToDTO(e jobEntry) Job {
-	return Job{ID: e.ID, Dataset: e.Dataset, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, Logs: e.Logs, NodesVerified: e.NodesVerified, Error: e.Error}
+	return Job{ID: e.ID, Env: e.Env, Dataset: e.Dataset, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, Logs: e.Logs, NodesVerified: e.NodesVerified, Error: e.Error}
 }
