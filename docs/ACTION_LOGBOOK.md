@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-283 -- Lot 4 PR-38b: `#env-select` & Overview (`#937`)
+- **Meta**: `2026-12-07` | `#937` | `feat/issue-937-lot4-appjs-multienv` (`PR-38c` next) | checks pass (`< 14.8K`).
+
 ### ACT-282 -- Lot 4 PR-38a: Shell HTML/CSS & Lot 5D Brand Tokens (`#937`)
 - **Meta**: `2026-12-07` | `#937` | `feat/issue-937-lot4-unified-shell-ui` (`PR-38b` next for `app.js`); checks pass (`< 14.8K`).
 
