@@ -52,10 +52,10 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 | `GET` | `/api/status` | `[?env=<id>]` | Proxy stats, node telemetry, SQL targets (`200`, `400` on unknown `env`). |
 | `POST` | `/api/query` | `{"env","target","database","sql"}` | Multi-engine columns, rows, routed host, `read_only`, `elapsed_ms` (`200`, `400`). |
 | `GET` | `/api/datasets` | `[?env=<id>]` | `test_db` compatibility, per-node schemas, recent jobs (`200`, `400`). |
-| `POST` | `/api/datasets/inject` | `{"env","dataset","target"}` | Starts async `test_db` load on MySQL, MariaDB, Percona, or PostgreSQL (`202`, `400`, `409`). |
-| `GET` | `/api/jobs` | `[?env=<id>]` | Recent dataset injection jobs (`200`). |
+| `POST` | `/api/datasets/inject` | `{"env","dataset","container"}` | Starts async `test_db` load on MySQL, MariaDB, Percona, or PostgreSQL (`202`, `400`, `409`). |
+| `GET` | `/api/jobs` | `None` | Recent dataset injection jobs (`200`). |
 | `GET` | `/api/jobs/{id}` | Path `{id}` | Single injection job status and logs (`200`, `404`). |
-| `GET` | `/haproxy-stats` | `[?env=<id>]` | Native HAProxy HTML stats bridged over direct HTTP or container `socat` (`200`, `502`). |
+| `GET` | `/haproxy-stats` | `None` | Native HAProxy HTML stats for startup profile (`200`, `502`; use `/api/ops/proxies/{ctr}/raw` for any env). |
 
 ### Group Replication and Multi-Engine Admin
 
@@ -67,7 +67,7 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 | `GET` | `/api/admin/processlist` | `[?env=<id>&target=<node>]` | Active sessions on MySQL/MariaDB/Percona, PostgreSQL, YugabyteDB, or MongoDB (`200`). |
 | `POST` | `/api/admin/kill` | `{"env","target","thread_id","mode"}` | Cancels query or terminates session (`200`, `400`). |
 | `GET` | `/api/admin/schemas` | `[?env=<id>&target=<node>]` | Schemas/databases, charset, table count, size MB (`200`). |
-| `POST` | `/api/admin/schemas` | `{"env","target","action","name","confirm"}` | `create` or `drop` user schema on MySQL/MariaDB/Percona (`400` on PG/Mongo, `403` on system). |
+| `POST` | `/api/admin/schemas` | `{"env","target","action","name","charset","confirm"}` | `create` or `drop` user schema on MySQL/MariaDB/Percona (`400` on PG/Mongo, `403` on system). |
 | `GET` | `/api/admin/users` | `[?env=<id>&target=<node>]` | Users/roles with lock and TLS metadata (`200`). |
 | `POST` | `/api/admin/users` | `{"env","target","action","user","host","password","role","schema","confirm"}` | `create`, `lock`, `unlock`, `drop` on MySQL/MariaDB/Percona (`403` on protected users). |
 | `GET` | `/api/admin/variables` | `[?env=<id>&target=<node>&prefix=<p>]` | Global variables and tunable allowlist (`200`). |
