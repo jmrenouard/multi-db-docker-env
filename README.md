@@ -144,100 +144,29 @@ Run `make <database_version>` to start a database instance. The Makefile stops a
 > [!NOTE]
 > **End-of-Life (EOL) Decommissioning**: MySQL 5.7, MySQL 8.0, MySQL 9.6, MariaDB 10.6, Percona Server 8.0, Traefik v2.11, and HAProxy 2.9 have reached official community EOL and have been decommissioned. See the full [Supported Products & Decommissioned EOL Matrix](docs/03-reference/architecture-specs/supported-products-and-eol-matrix.md#decommissioned-versions-end-of-life) for official EOL dates and recommended replacements.
 
-## 🏗️ Technical Environment
+## 🗂️ 8 Infrastructure Families (32 Active Topologies)
 
-### 🌐 Networking
+All 32 active topologies (11 standalone and 21 HA clusters, plus 5 EOL = 37 total) organize into 8 families:
 
-The project uses standardized private subnets for cluster isolation:
-
-* **Galera Cluster**: `10.6.0.0/24`
-* **Replication Cluster**: `10.5.0.0/24`
-* **PgPool-II Cluster**: `10.8.0.0/24`
-* **InnoDB Cluster**: `10.9.0.0/24`
-* **MongoDB ReplicaSet**: `10.10.0.0/24`
-* **Patroni Cluster**: Docker bridge (auto-assigned)
-
-These ranges are consistent across `docker-compose` configurations and internal orchestration scripts.
-
-### 🔐 Credentials
-
-Default credentials live in the `.env` file as `DB_ROOT_PASSWORD`.
-
-* **Default User**: `root`
-* **Default Database**: `employees` (after injection)
-
-**MariaDB Clusters (Galera & Replication)**
-
-Advanced MariaDB architectures with synchronous clustering or master/slave replication.
-
-| Command            | Icon | Description                                   |
-| :----------------- | :--- | :-------------------------------------------- |
-| `make up-galera`   | 🌐   | Starts MariaDB Galera Cluster (3 nodes)       |
-| `make up-repli`    | 🔄   | Starts MariaDB Replication Cluster (3 nodes)  |
-| `make test-galera` | 🧪   | Runs functional tests on Galera               |
-| `make test-repli`  | 🧪   | Runs functional tests on Replication          |
+| Family | Scope | Topologies (`./mdb up <env>`) | Routing & TLS |
+| :--- | :--- | :--- | :--- |
+| **1. Standalone** | 11 profiles | `mysql97`, `mysql84`, `mariadb123`, `mariadb118`, `mariadb114`, `mariadb1011`, `percona84`, `postgres18`, `postgres17`, `postgres16`, `postgres15` | `traefik:v3` (`:3306`, `:5432`, `:8088`) |
+| **2. MariaDB HA** | 2 clusters | `galera` (`10.6.0.0/24`), `repli` (`10.5.0.0/24`) | `haproxy_galera :3306`, `haproxy_repli :3406`, TLS |
+| **3. MySQL InnoDB** | 2 clusters | `innodb` (`8.4`, `10.9.0.0/24`), `innodb97` (`9.7`, `10.12.0.0/24`) | HAProxy `:6446`/`:6946`, sidecar `:9200`, TLS |
+| **4. PG HA & Pool** | 2 clusters | `patroni` (PG 17 + etcd mTLS), `pgpool` (`10.8.0.0/24`) | HAProxy `:5000`/`:5100`, PgPool `:9999`, mTLS |
+| **5. PG Replication** | 7 stacks | `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep` | Host ports `:15431`–`:15549` |
+| **6. PG Multi-Master** | 6 stacks | `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, `yt-cluster` | Distributed SQL + `make bench-pg*` |
+| **7. MongoDB NoSQL** | 2 clusters | `mongo` (`7.0`, `10.10.0.0/24`), `mongo8` (`8.0`, `10.11.0.0/24`) | HAProxy `:27100`/`:27200`, `requireTLS` |
+| **8. Control Plane** | Unified CLI | `./mdb` (`12` Go pkgs), `./mdb ui`, `./mdb pki`, `./mdb images` (`31` imgs), `./mdb backup`/`restore`/`audit`/`bench` | Localhost `127.0.0.1` + CI gates |
 
 > [!NOTE]
-> MariaDB clusters use a custom `mariadb_ssh` image and have dedicated ports (e.g., 3511-3513 for Galera, 3411-3413 for Replication).
+> Default credentials live in `.env` (`DB_ROOT_PASSWORD`, user `root`, database `employees`). For `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt)), note the MIT (`DBinvent/yt-cluster-lite`) vs PolyForm/Commercial license split. See [Eight Infrastructure Families](docs/04-explanation/architecture-overview/eight-infrastructure-families.md) and [PostgreSQL Multi-Master & Benchmarks](docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md).
 
-**PostgreSQL HA Clusters (Patroni & PgPool-II)**
-
-Advanced PostgreSQL architectures with automatic failover or connection pooling.
-
-| Command              | Icon | Description                                        |
-| :------------------- | :--- | :------------------------------------------------- |
-| `make patroni-up`    | 🐘   | Starts Patroni HA Cluster (`mdb up patroni`)       |
-| `make patroni-status`| 📊   | Shows Patroni cluster status (`mdb status patroni`)|
-| `make patroni-test`  | 🧪   | Runs Patroni functional tests (`mdb test patroni`) |
-| `make patroni-down`  | 🛑   | Stops Patroni cluster (`mdb down patroni`)         |
-| `make pgpool-up`     | 🐘   | Starts PgPool-II Cluster (3 PG + PgPool + HAProxy)  |
-| `make pgpool-status` | 📊   | Shows PgPool-II node status                        |
-| `make test-pgpool`   | 🧪   | Runs PgPool-II functional tests (20 tests)         |
-| `make pgpool-down`   | 🛑   | Stops PgPool-II cluster                            |
-
-> [!NOTE]
-> Patroni builds self-contained non-root images from `scripts/patroni/Dockerfile.{etcd,postgresql,haproxy}` (auto-built on `./mdb up patroni` or `./mdb images build patroni`) and uses ports 5000 (Primary RW), 5001 (Replicas RO), 7000 (HTTPS Stats), 8008 (mTLS REST API), and 2379 (etcd mTLS). PgPool-II uses ports 5100 (RW) / 5101 (RO) / 8406 (Stats).
-
-**MySQL InnoDB Cluster (Group Replication & HAProxy)**
-
-Advanced MySQL architecture with Group Replication and transparent routing.
-
-| Command              | Icon | Description                                        |
-| :------------------- | :--- | :------------------------------------------------- |
-| `make innodb-up`     | 🐬   | Starts InnoDB Cluster (3 MySQL + HAProxy)           |
-| `make innodb-status` | 📊   | Shows Group Replication status                     |
-| `make test-innodb`   | 🧪   | Runs InnoDB Cluster functional tests               |
-| `make innodb-down`   | 🛑   | Stops InnoDB Cluster                               |
-
-> [!NOTE]
-> InnoDB Cluster uses HAProxy ports 6446 (RW) and 6447 (RO). Stats use port 8407. Direct access uses ports 4411-4413.
-
-**MongoDB ReplicaSet**
-
-MongoDB architecture with ReplicaSet and HAProxy routing.
-
-| Command              | Icon | Description                                        |
-| :------------------- | :--- | :------------------------------------------------- |
-| `make mongo-up`      | 🍃   | Starts MongoDB 7.0 ReplicaSet (3 nodes + HAProxy)  |
-| `make mongo-status`  | 📊   | Shows MongoDB 7.0 ReplicaSet status                |
-| `make test-mongo`    | 🧪   | Runs MongoDB 7.0 ReplicaSet functional tests       |
-| `make mongo-down`    | 🛑   | Stops MongoDB 7.0 ReplicaSet                       |
-| `make mongo8-up`     | 🍃   | Starts MongoDB 8.0 ReplicaSet (3 nodes + HAProxy)  |
-| `make test-mongo8`   | 🧪   | Runs MongoDB 8.0 ReplicaSet functional tests       |
-| `make mongo8-down`   | 🛑   | Stops MongoDB 8.0 ReplicaSet                       |
-
-> [!NOTE]
-> MongoDB 7.0 uses port 27100 (HAProxy), stats 8408, direct 27411-27413 (`10.10.0.0/24`). MongoDB 8.0 uses port 27200 (HAProxy), stats 8409, direct 27511-27513 (`10.11.0.0/24`). Both enforce TLS (`requireTLS`).
-
-**PostgreSQL Replication, Multi-Master & Distributed SQL (13 Compose Stacks, `v2.1.0`–`v2.6.4`)**
-
-All 13 PostgreSQL Compose topologies (`pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`) expose `./mdb up|setup|test|down <stack>`, `make up-<stack>|setup-<stack>|test-<stack>|down-<stack>`, `<stack>-{up,down,status,logs,ps,test}`, `make lint`, `make test`, `make test-pg-extended` (T11–T18), `make bench-pg-v2`, `make bench-pg18`, and `make bench-yt-cluster`. For `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt), [Overview](https://dbinvent.com/30p), [`agent.md`](https://dbinvent.com/agent.md)), note the MIT ([`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) single-DB leaf) vs PolyForm Noncommercial 1.0.0 / Commercial (`ytserv` + `ytctl`) license split and the [Jepsen report](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `51` initial -> `49/49` retested). See [PostgreSQL Multi-Master & Benchmarks Reference](docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md).
-
-**Example: Switching Databases**
+**Example: Switch Databases**
 
 ```bash
 ./mdb up mysql84   # Start MySQL 8.4 LTS (or `make mysql84`)
-./mdb up percona84 # Automatically stops mysql84 and starts Percona 8.4 LTS
+./mdb up percona84 # Stop mysql84 and start Percona 8.4 LTS
 ./mdb status && ./mdb lint && ./mdb doctor
 ```
 

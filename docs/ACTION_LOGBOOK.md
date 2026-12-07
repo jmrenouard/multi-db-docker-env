@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-308 -- Lot 5A PR-49b: README.md 8-Family 32-Topology Matrix (`#973`)
+- **Meta**: `2026-12-07` | `#973` | `docs/issue-973-lot5a-readme-p2` (`PR-49c` next for Verified Ecosystem & STE cleanup) | replaced `Technical Environment` with the 8-family 32-topology matrix inside `18 KB` Docker Hub trim; STE (`0 errors`) & strict MkDocs pass.
+
 ### ACT-307 -- Lot 5A PR-49a: Overhaul README.md Top Hero, Quick Start, WebUI Showcase & CLI (`#973`)
 - **Meta**: `2026-12-07` | `#973` | `docs/issue-973-lot5a-readme-p1` (`PR-49b` next for bottom half) | updated `README.md` top half (`<picture>` adaptive banner, `32 = 11+21` status, 60s quick start, 5-screenshot WebUI showcase, updated `./mdb` CLI table, `L80` typo fix, `pkg/webui` tree entry); STE & strict MkDocs pass.
 
