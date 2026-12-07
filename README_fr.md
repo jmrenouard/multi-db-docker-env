@@ -1,4 +1,12 @@
-![multi-db-docker-env](logo.png)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/header-banner-light.svg">
+  <img src="docs/assets/header-banner.svg" alt="Multi-DB Docker Environment — 32 Topologies, CLI Unifiée ./mdb et Console Web">
+</picture>
+
+# Multi-DB Docker Environment
+
+Déployez 32 topologies de bases avec une CLI Go unifiée (`./mdb`) et une console Web (`./mdb ui`).
+Exécutez moteurs autonomes, clusters HA et SQL distribué avec Go pur, routage Traefik/HAProxy, PKI TLS et tests E2E.
 
 | MariaDB | MySQL | Percona | PostgreSQL | MongoDB | Traefik | Docker |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -11,64 +19,79 @@
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg?style=flat-square)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-multi--db--docker--env.lightpath.fr-0088cc?style=flat-square)](https://multi-db-docker-env.lightpath.fr/)
 
-Le **proxy inverse Traefik** route les connexions vers l'instance active. Connectez vos clients sur `localhost:3306` (MySQL/MariaDB) ou `localhost:5432` (PostgreSQL).
-
-> [!IMPORTANT]
-> **Politique d'Anglais Uniquement** : Tous les commentaires techniques dans le code, les fichiers de configuration et la documentation de ce projet DOIVENT être en anglais UNIQUEMENT.
+Le **proxy inverse Traefik** route le trafic vers les conteneurs autonomes sur `localhost:3306` ou `localhost:5432`.
 
 ## 🛰️ État de Vérification
 
 | Niveau | Nom du Niveau | Dernière Vérification | État |
 | :--- | :--- | :--- | :--- |
-| **T2** | **Matrice Standalone** | 2026-11-21 | ✅ 11/11 Profils Actifs Vérifiés E2E |
-| **T3** | **Cluster, HA & Multi-Maître (`v2.6.4`)** | 2026-11-22 | ✅ 20/20 Clusters Actifs Vérifiés E2E (31/31 Total, Patroni Autonome) |
-| **IMG** | **Inventaire Images Docker E2E** | 2026-11-21 | ✅ 31/31 Images (`7` Custom + `24` Upstream) avec `./mdb images check` |
+| **T2** | **Matrice Autonome** | 2026-12-06 | ✅ 11/11 Profils Actifs Vérifiés E2E |
+| **T3** | **Cluster, HA & Multi-Maître (`v2.6.4`)** | 2026-12-06 | ✅ 21/21 Clusters Actifs Vérifiés E2E (32 Actifs + 5 EOL = 37 Total) |
+| **IMG** | **Inventaire Images Docker E2E** | 2026-12-06 | ✅ 31/31 Images (`7` Personnalisées + `24` Amont) avec `./mdb images check` |
+
+## ⚡ Démarrage Rapide en 60 Secondes
+
+Copiez `.env.example` vers `.env`, définissez `DB_ROOT_PASSWORD`, vérifiez les outils hôtes, démarrez InnoDB Cluster puis ouvrez la console Web.
+
+```bash
+cp .env.example .env
+./mdb doctor
+./mdb up innodb
+./mdb ui innodb --port 8090
+```
+
+> [!NOTE]
+> Si `.env` reste absent, `./mdb` utilise `DB_ROOT_PASSWORD=rootpass` avec un avertissement. Tout fichier `~/.my.cnf` actif bascule vers `~/.my.cnf.bak` (`0600`).
+
+## 🖥️ Console Web en Direct (`./mdb ui`)
+
+Changez d'environnement, exécutez SQL multi-moteur, injectez des données et pilotez Group Replication ou les 32 solutions.
+
+| Vue | Capture en Direct | Capacités |
+| :--- | :--- | :--- |
+| **Vue d'ensemble FR (`#env-select`)** | ![Vue d'ensemble Web UI en français](docs/assets/screenshots/webui-overview-fr.png) | Sondes L7 HAProxy, cartes nœuds, sélecteur `#env-select` et bascule `EN`/`FR`. |
+| **Workbench Multi-Moteur** | ![Workbench SQL multi-moteur](docs/assets/screenshots/webui-multi-engine.png) | Passez de MySQL vers PostgreSQL 18, MariaDB ou MongoDB sans coupure. |
+| **Workbench SQL** | ![Workbench SQL Web UI](docs/assets/screenshots/webui-workbench.png) | Exécutez SQL sur chaque nœud ou proxy avec badges d'hôte et lecture seule. |
+| **Admin GR & Serveur** | ![Vue Admin Group Replication](docs/assets/screenshots/webui-gr-admin.png) | Promouvez un primaire, changez le mode GR, coupez les sessions et éditez `SET GLOBAL`. |
+| **Centre de Contrôle 32 Solutions** | ![Gestion des 32 solutions](docs/assets/screenshots/webui-solutions.png) | Démarrez, stoppez, redémarrez, testez, supprimez et examinez les 32 solutions. |
 
 ## 📋 Prérequis
 
 Exécutez `./mdb doctor` (`mdb.cmd doctor` sous Windows) pour vérifier vos prérequis :
 
 * [Docker](https://docs.docker.com/get-docker/) & [Docker Compose v2](https://docs.docker.com/compose/install/) (Docker Desktop sous Windows/macOS)
-* `./mdb` (`mdb.cmd` sous Windows) : exécute `bin/mdb` si compilé, ou bascule vers [Go](https://go.dev/) (`>= 1.22`) avec `go run ./cmd/mdb`
-* **macOS** : Docker Desktop + outils Homebrew (`brew install go bash openssl git python`)
-* **Windows** : exécutez `mdb.cmd` nativement dans PowerShell/CMD. Utilisez **WSL2**, **Git Bash** ou `choco install make` pour les wrappers `make` et les tests bash.
-* Liste complète multi-OS : voir [`PREREQUISITES.txt`](PREREQUISITES.txt).
-
-## ⚙️ Configuration Initiale
-
-1. *(Recommandé)* Copiez `.env.example` vers `.env` (`cp .env.example .env`) et définissez `DB_ROOT_PASSWORD` (sans guillemets) :
-
-    ```env
-    # Fichier : .env
-    DB_ROOT_PASSWORD=your_super_secret_password
-    ```
-
-> [!NOTE]
-> Si `.env` est absent, `./mdb` et `Makefile` utilisent par défaut `DB_ROOT_PASSWORD=rootpass` avec un avertissement au lieu d'échouer. Tout `~/.my.cnf` existant est sauvegardé vers `~/.my.cnf.bak` (`0600`).
+* `./mdb` (`mdb.cmd` sous Windows) : exécute `bin/mdb` si compilé, ou lance [Go](https://go.dev/) (`>= 1.22`)
+* **macOS** : Docker Desktop et outils Homebrew (`brew install go bash openssl git python`)
+* **Windows** : exécutez `mdb.cmd` dans PowerShell ou utilisez WSL2/Git Bash pour `make`
+* Liste complète multi-OS : [`PREREQUISITES.txt`](PREREQUISITES.txt)
 
 ## ✨ Point d'Entrée Unique Unifié : `./mdb` (`mdb.cmd` sous Windows)
 
-`./mdb` (`mdb.cmd` sous Windows) est le **point d'entrée unique unifié** pour toutes les opérations. `Makefile`, `interactive_runner.py` et `mysql_docker.py` servent de wrappers de compatibilité et d'helpers historiques déléguant à `./mdb`.
+`./mdb` (`mdb.cmd` sous Windows) fournit le **point d'entrée unique unifié** pour toutes les opérations. Les cibles `Makefile` jouent le rôle de wrappers de compatibilité qui appellent `./mdb`.
 
 ### Commandes Générales
 
 | Commande | Description | Exemple |
 | :--- | :--- | :--- |
-| `./mdb help` | Affiche l'aide CLI catégorisée (`--help`, `-h`). | `./mdb help` |
-| `./mdb catalog` | Liste les 31 environnements actifs + 5 EOL (`--category`, `--engine`, `--eol`, `--all`, `--json`). | `./mdb catalog --all` |
-| `./mdb up <env>` | Démarre un profil standalone ou cluster (auto-PKI, rejette EOL ; `start` défaut `mariadb114`). | `./mdb up mysql84` |
-| `./mdb setup <env>` | Exécute le script de configuration d'une topologie à la demande. | `./mdb setup yt-cluster` |
-| `./mdb down [env\|all]` | Arrête l'environnement ciblé ou toutes les piles actives (`alias` : `stop`). | `./mdb down` |
-| `./mdb status` / `info` | Affiche les conteneurs actifs sur toutes les piles (`--json`) + logs récents. | `./mdb status` |
-| `./mdb logs [env\|svc]` | Affiche ou suit les logs des conteneurs (`--tail N`, `-f`). | `./mdb logs galera` |
-| `./mdb client` / `mycnf` | Shell adaptatif (`mariadb`/`psql`/`mongosh`/etc.) ou `~/.my.cnf` + `.bak` (`0600`). | `./mdb client` |
-| `./mdb interactive` | Assistant bilingue natif (`-a`, `-i`, `-l en\|fr` ; `alias` : `wizard`). | `./mdb interactive -l fr` |
-| `./mdb lint` / `test` | Valide `.sh` + 21 Compose YAML ; lance le vérifieur Go (`--suite` exécute `tests/test_<env>.sh`). | `./mdb lint` |
-| `./mdb bench` / `doctor` | Benchmarks multi-moteurs (`bench`) et diagnostic des dépendances (`doctor`). | `./mdb doctor` |
-| `./mdb pki` / `report` | Certificats TLS x509 natifs (`pki`) et rapports JSON/HTML (`report`). | `./mdb pki verify all` |
-| `./mdb images` | Liste (`--json`), construit (`all\|mariadb\|bucardo\|patroni\|bench`), télécharge (`all\|standalone\|clusters\|helpers`) et vérifie les 31 images E2E. | `./mdb images check` |
+| `./mdb help` | Affiche l'aide CLI (`--help`, `-h`). | `./mdb help` |
+| `./mdb catalog` | Liste 32 environnements actifs + 5 EOL (`--category`, `--engine`, `--all`, `--json`). | `./mdb catalog --all` |
+| `./mdb up <env>` | Démarre un profil autonome ou cluster (auto-PKI, rejette EOL). | `./mdb up mysql84` |
+| `./mdb ui [env]` | Ouvre la console Web à 6 vues sur `127.0.0.1` (`--port 8090`). | `./mdb ui innodb --port 8090` |
+| `./mdb setup <env>` | Exécute le script d'installation d'une topologie. | `./mdb setup yt-cluster` |
+| `./mdb down [env\|all]` | Arrête l'environnement ciblé ou toutes les piles (`alias` : `stop`). | `./mdb down` |
+| `./mdb status` / `info` | Affiche les conteneurs actifs (`--json`), ports et logs. | `./mdb status` |
+| `./mdb logs [env\|svc]` | Suit ou affiche les logs des conteneurs (`--tail N`, `-f`). | `./mdb logs galera` |
+| `./mdb client` / `mycnf` | Ouvre le shell moteur ou écrit `~/.my.cnf`. | `./mdb client` |
+| `./mdb inject` | Charge `sakila` ou `employees` (`pg_employees`/`sirene` avec `./mdb ui`). | `./mdb inject employees` |
+| `./mdb backup` / `restore` | Sauvegarde/restaure le volume `/backups` de `<galera\|repli>` (`./backups/` dans `./mdb ui`). | `./mdb backup galera` |
+| `./mdb audit` | Exécute les audits MySQLTuner sur les piles actives. | `./mdb audit galera` |
+| `./mdb interactive` | Lance l'assistant bilingue (`en`/`fr`) (`-a`, `-i`, `-l fr`). | `./mdb interactive -l fr` |
+| `./mdb lint` / `test` | Valide `.sh` + Compose YAML et lance les tests (`--suite`). | `./mdb lint` |
+| `./mdb bench` / `doctor` | Exécute les benchmarks multi-moteurs et le diagnostic hôte. | `./mdb doctor` |
+| `./mdb pki` / `report` | Génère/vérifie les certificats x509 et rapports JSON/HTML. | `./mdb pki verify all` |
+| `./mdb images` | Liste, construit, télécharge et vérifie les 31 images E2E. | `./mdb images check` |
 
-> **Wrappers** : `make help|catalog|status|info|stop|client|mycnf|doctor|interactive|lint` et `make build-images|pull-images|check-images` (`TARGET=<groupe>` optionnel) délèguent à `./mdb`. `interactive_runner.py` et `mysql_docker.py` affichent des bannières de migration vers `./mdb`.
+> **Wrappers** : `make help|catalog|status|info|stop|client|mycnf|doctor|interactive|lint` et `make build-images|pull-images|check-images` appellent directement `./mdb`.
 
 ### Gestion des Données
 
@@ -259,7 +282,7 @@ graph TD
 ├── 🐳 docker-compose-patroni.yml # Cluster PostgreSQL HA Patroni
 ├── 🐳 docker-compose-pgpool.yml  # Cluster PostgreSQL PgPool-II
 ├── 🚀 mdb / mdb.cmd        # Point d'entrée CLI unifié multi-OS (Linux/macOS/Windows)
-├── 🚀 cmd/mdb/ & pkg/      # Source Go native (`catalog`, `interactive`, `docker`, `topology`, `pki`, `dbclient`, `bench`, `report`)
+├── 🚀 cmd/mdb/ & pkg/      # Source Go native (`bench`, `catalog`, `config`, `dbclient`, `docker`, `interactive`, `pki`, `report`, `runner`, `topology`, `webui`)
 ├── 🛠️ Makefile             # Wrapper de compatibilité déléguant à `./mdb` (plus cibles CI/tests)
 ├── 📂 docs/               # Portail Diataxis et registres de gouvernance
 ├── 📂 reports/            # Rapports de performance et de tests
