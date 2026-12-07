@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-312 -- Lot 5A PR-50c: README_fr.md FR Links, Ecosystem, Governance & `test_portal_and_readmes` (`#977`)
+- **Meta**: `2026-12-07` | `#977` | `docs/issue-977-lot5a-readme-fr-p3` | switched `README_fr.md` + `test_portal_and_readmes` to FR Diataxis links, added `12` Go pkgs + Verified Ecosystem, relocated `Politique Anglais`, fixed STF warnings (`0 errors, 0 warnings`); strict MkDocs & unittest pass.
+
 ### ACT-311 -- Lot 5A PR-50b: README_fr.md 8-Family 32-Topology Matrix (`#977`)
 - **Meta**: `2026-12-07` | `#977` | `docs/issue-977-lot5a-readme-fr-p2` (`PR-50c` next for FR links, Ecosystem & STF cleanup) | replaced cluster prose with 8-family 32-topology matrix inside `README_fr.md`; STF (`0 errors`) & strict MkDocs pass.
 

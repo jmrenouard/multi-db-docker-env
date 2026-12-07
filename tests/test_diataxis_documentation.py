@@ -218,9 +218,13 @@ class TestDiataxisDocumentation(unittest.TestCase):
         portal = (DOCS / "index.md").read_text(encoding="utf-8")
         for tok in (*[f"{q}/index.md" for q in QUADS], "ACTION_LOGBOOK.md", "RCA_REGISTER.md", PORTAL):
             self.assertIn(tok, portal)
-        for name in ("README.md", "README_fr.md"):
+        # Enforce language-matched Diataxis portal and quadrant index links per README.
+        for name, idx, quads in (
+            ("README.md", "docs/index.md", QUADS),
+            ("README_fr.md", "docs/index_fr.md", ("01-tutoriels", "02-guides-pratiques", "03-reference-fr", "04-explications")),
+        ):
             txt = (ROOT / name).read_text(encoding="utf-8")
-            self.assertTrue("docs/index.md" in txt and PORTAL in txt and all(f"docs/{q}/index.md" in txt for q in QUADS))
+            self.assertTrue(idx in txt and PORTAL in txt and all(f"docs/{q}/index.md" in txt for q in quads), name)
 
 
 def _load_mkdocs_yaml(path):
