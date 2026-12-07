@@ -142,21 +142,37 @@ func haPx(ctr string, rwH, rwI, roH, roI, stH, stI int, stURI, rwBE, roBE string
 	return append([]ProxySpec{{"HAProxy", ctr, "haproxy", rwH, roH, stH, rwI, roI, stI, stURI, rwBE, roBE, tls}}, extra...)
 }
 
+func pgPx(ctr string, rwH, rwI, stH int, be string) []ProxySpec {
+	return haPx(ctr, rwH, rwI, 0, 0, stH, 8404, "/stats", be, "", false)
+}
+
 var clusterMeta = map[string]struct {
 	t string
 	n []NodeSpec
 	p []ProxySpec
 	b bool
 }{
-	"galera":   {"ssl", nd(3306, "galera_01:NODE:3511", "galera_02:NODE:3512", "galera_03:NODE:3513"), haPx("haproxy_galera", 3306, 3306, 0, 0, 8404, 8404, "/stats", "galera_nodes", "", false), false},
-	"repli":    {"ssl", nd(3306, "mariadb_01:PRIMARY:3411", "mariadb_02:SECONDARY:3412", "mariadb_03:SECONDARY:3413"), haPx("haproxy_repli", 3406, 3306, 3407, 3307, 8405, 8404, "/stats", "repli_master", "repli_slaves", false), false},
-	"innodb":   {"ssl/innodb", nd(3306, "mysql_node1:PRIMARY:4411", "mysql_node2:SECONDARY:4412", "mysql_node3:SECONDARY:4413"), haPx("haproxy_innodb", 6446, 6446, 6447, 6447, 8407, 8407, "/", "mysql_primary", "mysql_secondaries", false), false},
-	"innodb97": {"ssl/innodb97", nd(3306, "mysql97_node1:PRIMARY:4911", "mysql97_node2:SECONDARY:4912", "mysql97_node3:SECONDARY:4913"), haPx("haproxy_innodb97", 6946, 6946, 6947, 6947, 8410, 8410, "/", "mysql_primary", "mysql_secondaries", false), false},
-	"patroni":  {"certs_patroni", nd(5432, "node1:NODE:0", "node2:NODE:0", "node3:NODE:0"), haPx("haproxy-patroni", 5000, 5000, 5001, 5001, 7000, 7000, "/", "pg_primary", "pg_replicas", true), false},
-	"pgpool":   {"ssl/pgpool", nd(5432, "pg_node1:PRIMARY:5611", "pg_node2:SECONDARY:5612", "pg_node3:SECONDARY:5613"), haPx("haproxy_pgpool", 5100, 5100, 5101, 5101, 8406, 8404, "/stats", "pgpool_rw", "pgpool_ro", false, ProxySpec{Name: "PgPool-II", Container: "pgpool", Type: "pgpool", RWPort: 9999, InternalRWPort: 9999}), false},
-	"mongo":    {"ssl/mongo", nd(27017, "mongo1:PRIMARY:27411", "mongo2:SECONDARY:27412", "mongo3:SECONDARY:27413"), haPx("haproxy_mongo", 27100, 27100, 0, 0, 8408, 8408, "/", "mongo_primary", "", false), false},
-	"mongo8":   {"ssl/certs/mongo8", nd(27017, "mongo8_n1:PRIMARY:27511", "mongo8_n2:SECONDARY:27512", "mongo8_n3:SECONDARY:27513"), haPx("haproxy_mongo8", 27200, 27200, 0, 0, 8409, 8409, "/", "mongo8_primary", "", false), false},
-	"bucardo":  {b: true},
+	"galera":         {"ssl", nd(3306, "galera_01:NODE:3511", "galera_02:NODE:3512", "galera_03:NODE:3513"), haPx("haproxy_galera", 3306, 3306, 0, 0, 8404, 8404, "/stats", "galera_nodes", "", false), false},
+	"repli":          {"ssl", nd(3306, "mariadb_01:PRIMARY:3411", "mariadb_02:SECONDARY:3412", "mariadb_03:SECONDARY:3413"), haPx("haproxy_repli", 3406, 3306, 3407, 3307, 8405, 8404, "/stats", "repli_master", "repli_slaves", false), false},
+	"innodb":         {"ssl/innodb", nd(3306, "mysql_node1:PRIMARY:4411", "mysql_node2:SECONDARY:4412", "mysql_node3:SECONDARY:4413"), haPx("haproxy_innodb", 6446, 6446, 6447, 6447, 8407, 8407, "/", "mysql_primary", "mysql_secondaries", false), false},
+	"innodb97":       {"ssl/innodb97", nd(3306, "mysql97_node1:PRIMARY:4911", "mysql97_node2:SECONDARY:4912", "mysql97_node3:SECONDARY:4913"), haPx("haproxy_innodb97", 6946, 6946, 6947, 6947, 8410, 8410, "/", "mysql_primary", "mysql_secondaries", false), false},
+	"patroni":        {"certs_patroni", nd(5432, "node1:NODE:0", "node2:NODE:0", "node3:NODE:0"), haPx("haproxy-patroni", 5000, 5000, 5001, 5001, 7000, 7000, "/", "pg_primary", "pg_replicas", true), false},
+	"pgpool":         {"ssl/pgpool", nd(5432, "pg_node1:PRIMARY:5611", "pg_node2:SECONDARY:5612", "pg_node3:SECONDARY:5613"), haPx("haproxy_pgpool", 5100, 5100, 5101, 5101, 8406, 8404, "/stats", "pgpool_rw", "pgpool_ro", false, ProxySpec{Name: "PgPool-II", Container: "pgpool", Type: "pgpool", RWPort: 9999, InternalRWPort: 9999}), false},
+	"mongo":          {"ssl/mongo", nd(27017, "mongo1:PRIMARY:27411", "mongo2:SECONDARY:27412", "mongo3:SECONDARY:27413"), haPx("haproxy_mongo", 27100, 27100, 0, 0, 8408, 8408, "/", "mongo_primary", "", false), false},
+	"mongo8":         {"ssl/certs/mongo8", nd(27017, "mongo8_n1:PRIMARY:27511", "mongo8_n2:SECONDARY:27512", "mongo8_n3:SECONDARY:27513"), haPx("haproxy_mongo8", 27200, 27200, 0, 0, 8409, 8409, "/", "mongo8_primary", "", false), false},
+	"pg17-baseline":  {n: nd(5432, "pg17_standalone:STANDALONE:15431", "pg17_sync_primary:PRIMARY:15432", "pg17_sync_standby:SECONDARY:15433")},
+	"pg-streaming":   {n: nd(5432, "pg_stream_primary:PRIMARY:15434", "pg_stream_standby:SECONDARY:15435")},
+	"pg-logical":     {n: nd(5432, "pg_logical_pub:PUBLISHER:15436", "pg_logical_sub:SUBSCRIBER:15437")},
+	"pg-birep":       {n: nd(5432, "pg_birep_node1:NODE:15441", "pg_birep_node2:NODE:15442"), p: pgPx("haproxy_pg_birep", 15440, 5432, 15449, "pg_birep_nodes")},
+	"pg18-streaming": {n: nd(5432, "pg18_standalone:STANDALONE:15531", "pg18_stream_primary:PRIMARY:15534", "pg18_stream_standby:SECONDARY:15535")},
+	"pg18-logical":   {n: nd(5432, "pg18_logical_pub:PUBLISHER:15536", "pg18_logical_sub:SUBSCRIBER:15537")},
+	"pg18-birep":     {n: nd(5432, "pg18_birep_node1:NODE:15541", "pg18_birep_node2:NODE:15542"), p: pgPx("haproxy_pg18_birep", 15540, 5432, 15549, "pg18_birep_nodes")},
+	"pgedge":         {n: nd(5432, "pgedge_node1:NODE:15451", "pgedge_node2:NODE:15452", "pgedge_node3:NODE:15453"), p: pgPx("haproxy_pgedge", 15450, 5432, 15459, "pgedge_nodes")},
+	"bucardo":        {n: nd(5432, "bucardo_node1:NODE:15461", "bucardo_node2:NODE:15462"), b: true},
+	"citus":          {n: nd(5432, "citus_coord:COORDINATOR:15490", "citus_worker1:WORKER:15491", "citus_worker2:WORKER:15492")},
+	"cockroach":      {n: nd(26257, "crdb_node1:NODE:15481", "crdb_node2:NODE:15482", "crdb_node3:NODE:15483"), p: pgPx("haproxy_cockroach", 15480, 26257, 15489, "cockroach_nodes")},
+	"yugabyte":       {n: nd(5433, "yb_node1:NODE:15471", "yb_node2:NODE:15472", "yb_node3:NODE:15473"), p: pgPx("haproxy_yugabyte", 15470, 5433, 15479, "yugabyte_nodes")},
+	"yt-cluster":     {n: nd(5432, "yt1:NODE:5491", "yt2:NODE:5492", "yt3:NODE:5493")},
 }
 
 func eEnv(id, eng, ver, eol, repl, desc string) Environment {

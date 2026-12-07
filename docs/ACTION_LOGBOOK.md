@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-319 -- PR-2b: `pkg/catalog` 13 PG Stack Nodes & 5 HAProxy Proxies (`#993`)
+- **Meta**: `2026-12-07` | `#993` | `feat/issue-993-catalog-pg-stacks-metadata` | populated `Nodes` for all 13 `PG_STACKS` and `Proxies` for the 5 HAProxy-fronted PG stacks (`pg-birep`, `pg18-birep`, `pgedge`, `cockroach`, `yugabyte`) in `pkg/catalog/catalog.go`, expanded `catalog_test.go` and `test_catalog_makefile_docs_parity.py`, and verified Go, Python, and WSL suites (`< 15,000` bytes).
+
 ### ACT-318 -- PR-2a: `pkg/catalog` Metadata & JSON Parity (`#991`)
 - **Meta**: `2026-12-07` | `#991` | `feat/issue-991-catalog-metadata-json-parity` | added `NodeSpec`, `ProxySpec`, `TLSDirs()`, `PrimaryProxy()`, standalone/core-8/`bucardo` metadata, and `catalog --json` parity test; Go/Python/WSL pass.
 
