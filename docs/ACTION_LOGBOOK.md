@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-297 -- Lot 5B PR-45a: Sync EN WebUI API & Admin Reference (`#959`)
+- **Meta**: `2026-12-07` | `#959` | `docs/issue-959-lot5b-webui-ref-en-fr` (`PR-45b`/`c` next for FR) | synced `webui-api-and-admin-reference.md` & `03-reference/index.md` for Lot 4 `?env=<id>`, `#env-select`, 2-tab Solutions workspace, and `/api/ops/proxies/{ctr}/raw`; strict MkDocs & STE checks pass.
+
 ### ACT-296 -- Lot 5B PR-44b: FR Env/TLS & Errors/Alerts Reference Matrices (`#956`)
 - **Meta**: `2026-12-07` | `#956` | `docs/issue-956-lot5b-fr-ref-matrices` (`PR-44b`) | added `matrice-environnement-et-tls.md` & `matrice-erreurs-et-alertes.md`, wired `mkdocs.fr.yml` & `MIXED_STE_DOCS`; strict MkDocs & STF checks pass (`< 14.8K`).
 

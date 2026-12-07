@@ -13,7 +13,7 @@ Ports, environment config, CLI flags, and error matrices.
 | Utility Scripts | [Utility Scripts Reference](cli-and-scripts/utility-scripts-reference.md) | Backup, PKI, setup, audit, and report scripts. |
 | Test Suites | [Test Suites Reference](cli-and-scripts/test-suites-reference.md) | `T2`, `test_config`, Galera, Repli, Patroni, PgPool suites. |
 | Release CI | [Release Pipeline Reference](cli-and-scripts/release-pipeline-reference.md) | GitHub Actions release, binaries, Docker Hub, docs. |
-| Web UI & API | [Web UI API and Admin Reference](cli-and-scripts/webui-api-and-admin-reference.md) | `./mdb ui` flags, REST APIs, `test_db`, proxies. |
+| Web UI & API | [Web UI API and Admin Reference](cli-and-scripts/webui-api-and-admin-reference.md) | `./mdb ui` flags, `?env=<id>` APIs, `test_db`, 2-tab workspace, proxies. |
 | Troubleshooting | [Error and Alert Matrix](troubleshooting-codes/error-and-alert-matrix.md) | Errors and remediation links. |
 
 See also: [Supported Products](architecture-specs/supported-products-and-eol-matrix.md), [TDE Reference](configuration/tde-and-encryption-reference.md).
