@@ -178,8 +178,9 @@ class TestWebUILiveClusterE2E(unittest.TestCase):
         while time.monotonic() < deadline:
             if cls.proc.poll() is not None:
                 out, err = cls.proc.communicate()
+                rc = cls.proc.returncode if cls.proc else None
                 cls.tearDownClass()
-                raise RuntimeError(f"mdb ui exited ({cls.proc.returncode}): {out}\n{err}")
+                raise RuntimeError(f"mdb ui exited ({rc}): {out}\n{err}")
             try:
                 code, raw = _http_req(cls.base_url, "/api/status", timeout=2.0)
                 if code == 200:

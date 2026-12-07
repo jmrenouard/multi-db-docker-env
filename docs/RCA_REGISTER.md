@@ -1265,6 +1265,13 @@
 - **Applied Change / Fix**: Added `Connection: close` to the HTTP/1.0 probe and `,shut-none` to the `socat` TCP address (`pkg/webui/haproxy.go`), plus regression assertion in `pkg/webui/status_test.go`.
 - **Result & Non-Regression Test**: 10/10 live `socat` calls return full 37 KB HTML (`</html>` present), `go test -race ./pkg/webui/...` and live `TestWebUILiveClusterE2E` pass.
 
+### RCA-171 -- `TestResolveVersion` Windows/Dropbox CWD Race & `setUpClass` `NoneType` Error (`#983`)
+- **Date / Linked Action**: `2026-12-07` (`ACT-314` / `#983`)
+- **Observed Symptom**: `TestResolveVersion` (`cmd/mdb/main_test.go`) failed intermittently on Windows/Dropbox with `expected injected version 2.0.99-injected, got 2.0.99-custom`, and `TestWebUILiveClusterE2E.setUpClass` (`tests/test_webui_e2e.py`) raised `AttributeError: 'NoneType' object has no attribute 'returncode'` under WSL when `mdb ui` exited early.
+- **Root Cause Analysis**: `TestResolveVersion` mutated `cmd/mdb/VERSION` in the synced workspace and ignored `os.Remove("VERSION")` errors; `setUpClass` called `cls.tearDownClass()` (setting `cls.proc = None`) before formatting `cls.proc.returncode`.
+- **Applied Change / Fix**: Isolated `TestResolveVersion` inside `t.TempDir()` (`os.Chdir` + `t.Cleanup`), checked `os.Remove("VERSION")` error, and captured `rc = cls.proc.returncode if cls.proc else None` before `cls.tearDownClass()`.
+- **Result & Non-Regression Test**: `go test ./...`, `python -m unittest discover -s tests -v`, and WSL `make test-go` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

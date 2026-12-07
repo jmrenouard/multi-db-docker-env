@@ -1,3 +1,6 @@
+2.7.0 2026-12-07
+- fix: extend mdb, mdb.cmd, and aggregate_reports.sh staleness checks to embedded assets, VERSION, and go.sum, add Go 1.24 setup to CI, isolate TestResolveVersion in t.TempDir(), and capture proc.returncode before tearDownClass in test_webui_e2e.py (Closes #983).
+
 2.6.4 2026-11-23
 - doc: add bilingual TDE & Data-at-Rest guides (`documentation/tde_encryption.md`, `tde_encryption_fr.md`), add `TDE` columns in `supported_products*.md`, cross-link `tls_setup.md`/`INDEX*.md`/`pg_multimaster*.md`, and record `APP-032`/`IDEA-015` (Closes #516, #518, #520).
 - test: register `documentation/tde_encryption.md` and `tde_encryption_fr.md` in `tests/test_docs_hygiene.py` (`MIXED_STE_DOCS`) with `0` STE/STF errors (Closes #516).

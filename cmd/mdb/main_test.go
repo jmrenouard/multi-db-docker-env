@@ -65,28 +65,28 @@ func TestResolveVersion(t *testing.T) {
 	orig := version
 	defer func() { version = orig }()
 
-	origContent, hadOrig := os.ReadFile("VERSION")
-	defer func() {
-		if hadOrig == nil {
-			_ = os.WriteFile("VERSION", origContent, 0644)
-		} else {
-			_ = os.Remove("VERSION")
-		}
-	}()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	if err := os.Chdir(tmp); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(wd) })
 
 	// Fallback to package-level version when VERSION file is absent
-	_ = os.Remove("VERSION")
-	if got := resolveVersion(); got != "2.6.4" {
-		t.Errorf("expected fallback 2.6.4, got %s", got)
+	if got := resolveVersion(); got != orig {
+		t.Errorf("expected fallback %s, got %s", orig, got)
 	}
 
 	// Reads and trims VERSION file from disk when present
-	if err := os.WriteFile("VERSION", []byte("  2.6.4 \n"), 0644); err != nil {
+	if err := os.WriteFile("VERSION", []byte("  2.7.0 \n"), 0644); err != nil {
 		t.Fatalf("failed to write test VERSION file: %v", err)
 	}
 
-	if got := resolveVersion(); got != "2.6.4" {
-		t.Errorf("expected 2.6.4 from VERSION file, got %s", got)
+	if got := resolveVersion(); got != "2.7.0" {
+		t.Errorf("expected 2.7.0 from VERSION file, got %s", got)
 	}
 
 	// Trim whitespace / custom release version
@@ -98,7 +98,9 @@ func TestResolveVersion(t *testing.T) {
 	}
 
 	// Fallback to ldflags-injected version when VERSION file is absent
-	_ = os.Remove("VERSION")
+	if err := os.Remove("VERSION"); err != nil {
+		t.Fatalf("failed to remove test VERSION file: %v", err)
+	}
 	version = "2.0.99-injected"
 	if got := resolveVersion(); got != "2.0.99-injected" {
 		t.Errorf("expected injected version 2.0.99-injected, got %s", got)

@@ -445,6 +445,13 @@ grep -q "PositionalDir" "$tmp/out/custom.html"
         self.assertGreater(len(go_vals), 0)
         self.assertEqual(sorted(v for v in go_vals if v not in spec_keys), [])
 
+    def test_wrappers_check_embedded_assets_and_version_staleness(self):
+        for rel in ("mdb", "mdb.cmd", "scripts/aggregate_reports.sh"):
+            txt = (ROOT / rel).read_text(encoding="utf-8")
+            for tok in ("pkg/webui/assets", "pkg/report/templates", "go.sum", "VERSION"):
+                norm = tok.replace("/", "\\") if rel == "mdb.cmd" else tok
+                self.assertIn(norm, txt, f"{rel} missing staleness check for {norm}")
+
 
 if __name__ == "__main__":
     unittest.main()
