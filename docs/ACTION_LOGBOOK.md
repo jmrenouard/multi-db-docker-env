@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-331 -- PR-4a-1: Add Shared `pkg/ops` Primary Discovery (`ops.go`, `ops_test.go`) (`#1017`)
+- **Meta**: `2026-12-07` | `#1017` | `feat/issue-1017-pkg-ops-shared` | added `pkg/ops/ops.go` and `pkg/ops/ops_test.go` (`CommandRunner`, `EngineFamily`, `PickPrimaryContainer` for `mongo`/`mongo8`/`pgpool`/`repli`/`innodb`/`patroni`/`pg18-streaming`), queued `backup.go` and `datasets.go` for `PR-4a-2`/`PR-4a-3` (`< 15,000` bytes); verified Go and Python suites.
+
 ### ACT-330 -- PR-3b-2g: Delete Dead `ClusterProfile` & `DefaultProfiles` Registry from `pkg/webui/server.go` (`#1015`)
 - **Meta**: `2026-12-07` | `#1015` | `refactor/issue-1015-delete-server-dead-profiles` | deleted `DefaultProfiles()`, `ClusterProfile`, `webui.NodeSpec`, `profileForCatalogEnv()`, `Config.Profile`, `Server.profile`, `routes()`, and `targetInfos()` from `pkg/webui/server.go`, driving `NewServer` directly from `catalog.DefaultCatalog()` and `Config.CustomEnv`; verified Go, Python, and WSL suites (`< 15,000` bytes).
 
