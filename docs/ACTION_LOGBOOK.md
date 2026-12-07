@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-305 -- Lot 5A PR-48a: Overhaul EN Portal Page with Brand Assets & WebUI Showcase (`#970`)
+- **Meta**: `2026-12-07` | `#970` | `docs/issue-970-lot5a-portals` (`PR-48b` next for `docs/index_fr.md`) | upgraded `docs/index.md` (`<picture>` adaptive banner, 4 `.mdb-metric` cards, `./mdb` quick start, `.mdb-gallery` WebUI screenshots, updated Diataxis cards, fixed `26 legacy` text); strict MkDocs & unittest pass.
+
 ### ACT-304 -- Lot 5B PR-47c: Sync FR WebUI Cluster Administration Guide & Screenshots (`#966`)
 - **Meta**: `2026-12-07` | `#966` | `docs/issue-966-lot5b-fr-webui-howto` | synced `administrer-clusters-avec-webui.md` (`#env-select`, adaptive 5-tab `Admin`, 2-tab `Solutions` workspace, all 8 Lot 5C screenshots); STF100 & strict MkDocs pass.
 
