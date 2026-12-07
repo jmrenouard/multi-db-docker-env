@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 )
@@ -17,6 +18,32 @@ const (
 	StatusActive       = "active"
 	StatusEOL          = "eol"
 )
+
+// NodeSpec describes one database container node within an environment.
+type NodeSpec struct {
+	ID           string `json:"id"`
+	Container    string `json:"container"`
+	Role         string `json:"role,omitempty"`
+	HostPort     int    `json:"host_port,omitempty"`
+	InternalPort int    `json:"internal_port,omitempty"`
+}
+
+// ProxySpec describes a proxy or load-balancer endpoint for an environment.
+type ProxySpec struct {
+	Name              string `json:"name"`
+	Container         string `json:"container"`
+	Type              string `json:"type"`
+	RWPort            int    `json:"rw_port,omitempty"`
+	ROPort            int    `json:"ro_port,omitempty"`
+	StatsPort         int    `json:"stats_port,omitempty"`
+	InternalRWPort    int    `json:"internal_rw_port,omitempty"`
+	InternalROPort    int    `json:"internal_ro_port,omitempty"`
+	InternalStatsPort int    `json:"internal_stats_port,omitempty"`
+	StatsURI          string `json:"stats_uri,omitempty"`
+	RWBackend         string `json:"rw_backend,omitempty"`
+	ROBackend         string `json:"ro_backend,omitempty"`
+	TLS               bool   `json:"tls,omitempty"`
+}
 
 // Environment describes a runnable or decommissioned database environment.
 type Environment struct {
@@ -37,6 +64,11 @@ type Environment struct {
 	SetupArgs     []string `json:"setup_args,omitempty"`
 	SetupEnv      []string `json:"setup_env,omitempty"`
 	RequiredCerts []string `json:"required_certs,omitempty"`
+	TLSDir        string   `json:"tls_dir,omitempty"`
+	ComposeBuild  bool     `json:"compose_build,omitempty"`
+
+	Nodes   []NodeSpec  `json:"nodes,omitempty"`
+	Proxies []ProxySpec `json:"proxies,omitempty"`
 }
 
 // Catalog holds an ordered collection of database environments.
@@ -65,7 +97,10 @@ func sEnv(id, eng, ver string) Environment {
 	} else {
 		desc += " LTS"
 	}
-	return Environment{ID: id, Category: CategoryStandalone, Engine: eng, Version: ver, Description: desc + " standalone", ComposeFiles: stdYML, Profile: id, Container: ctr, Status: StatusActive, DefaultPort: port}
+	return Environment{ID: id, Category: CategoryStandalone, Engine: eng, Version: ver, Description: desc + " standalone", ComposeFiles: stdYML, Profile: id, Container: ctr, Status: StatusActive, DefaultPort: port,
+		Nodes:   []NodeSpec{{ctr, ctr, "STANDALONE", 0, port}},
+		Proxies: []ProxySpec{{"Traefik", "traefik-db-proxy", "traefik", port, 0, 8088, port, 0, 8080, "/api/overview", "", "", false}},
+	}
 }
 
 func cEnv(id, eng, ver, yml, ctr, setup, desc string, port int, certs []string) Environment {
@@ -91,6 +126,37 @@ func pgLab(id, ver, ctr, setup, desc string, port int, certs []string) Environme
 func withSetup(e Environment, args, env []string) Environment {
 	e.SetupArgs, e.SetupEnv = args, env
 	return e
+}
+
+func nd(intPort int, defs ...string) []NodeSpec {
+	out := make([]NodeSpec, 0, len(defs))
+	for _, d := range defs {
+		p := strings.Split(d, ":")
+		hp, _ := strconv.Atoi(p[2])
+		out = append(out, NodeSpec{ID: p[0], Container: p[0], Role: p[1], HostPort: hp, InternalPort: intPort})
+	}
+	return out
+}
+
+func haPx(ctr string, rwH, rwI, roH, roI, stH, stI int, stURI, rwBE, roBE string, tls bool, extra ...ProxySpec) []ProxySpec {
+	return append([]ProxySpec{{"HAProxy", ctr, "haproxy", rwH, roH, stH, rwI, roI, stI, stURI, rwBE, roBE, tls}}, extra...)
+}
+
+var clusterMeta = map[string]struct {
+	t string
+	n []NodeSpec
+	p []ProxySpec
+	b bool
+}{
+	"galera":   {"ssl", nd(3306, "galera_01:NODE:3511", "galera_02:NODE:3512", "galera_03:NODE:3513"), haPx("haproxy_galera", 3306, 3306, 0, 0, 8404, 8404, "/stats", "galera_nodes", "", false), false},
+	"repli":    {"ssl", nd(3306, "mariadb_01:PRIMARY:3411", "mariadb_02:SECONDARY:3412", "mariadb_03:SECONDARY:3413"), haPx("haproxy_repli", 3406, 3306, 3407, 3307, 8405, 8404, "/stats", "repli_master", "repli_slaves", false), false},
+	"innodb":   {"ssl/innodb", nd(3306, "mysql_node1:PRIMARY:4411", "mysql_node2:SECONDARY:4412", "mysql_node3:SECONDARY:4413"), haPx("haproxy_innodb", 6446, 6446, 6447, 6447, 8407, 8407, "/", "mysql_primary", "mysql_secondaries", false), false},
+	"innodb97": {"ssl/innodb97", nd(3306, "mysql97_node1:PRIMARY:4911", "mysql97_node2:SECONDARY:4912", "mysql97_node3:SECONDARY:4913"), haPx("haproxy_innodb97", 6946, 6946, 6947, 6947, 8410, 8410, "/", "mysql_primary", "mysql_secondaries", false), false},
+	"patroni":  {"certs_patroni", nd(5432, "node1:NODE:0", "node2:NODE:0", "node3:NODE:0"), haPx("haproxy-patroni", 5000, 5000, 5001, 5001, 7000, 7000, "/", "pg_primary", "pg_replicas", true), false},
+	"pgpool":   {"ssl/pgpool", nd(5432, "pg_node1:PRIMARY:5611", "pg_node2:SECONDARY:5612", "pg_node3:SECONDARY:5613"), haPx("haproxy_pgpool", 5100, 5100, 5101, 5101, 8406, 8404, "/stats", "pgpool_rw", "pgpool_ro", false, ProxySpec{Name: "PgPool-II", Container: "pgpool", Type: "pgpool", RWPort: 9999, InternalRWPort: 9999}), false},
+	"mongo":    {"ssl/mongo", nd(27017, "mongo1:PRIMARY:27411", "mongo2:SECONDARY:27412", "mongo3:SECONDARY:27413"), haPx("haproxy_mongo", 27100, 27100, 0, 0, 8408, 8408, "/", "mongo_primary", "", false), false},
+	"mongo8":   {"ssl/certs/mongo8", nd(27017, "mongo8_n1:PRIMARY:27511", "mongo8_n2:SECONDARY:27512", "mongo8_n3:SECONDARY:27513"), haPx("haproxy_mongo8", 27200, 27200, 0, 0, 8409, 8409, "/", "mongo8_primary", "", false), false},
+	"bucardo":  {b: true},
 }
 
 func eEnv(id, eng, ver, eol, repl, desc string) Environment {
@@ -143,6 +209,9 @@ var baseEnvs = []Environment{
 func NewCatalog(_ bool) *Catalog {
 	envs := make([]Environment, 0, len(baseEnvs))
 	for _, e := range baseEnvs {
+		if m, ok := clusterMeta[e.ID]; ok {
+			e.TLSDir, e.Nodes, e.Proxies, e.ComposeBuild = m.t, m.n, m.p, m.b
+		}
 		envs = append(envs, cloneEnv(e))
 	}
 	return &Catalog{envs: envs}
@@ -156,6 +225,8 @@ func cloneEnv(e Environment) Environment {
 	e.SetupArgs = slices.Clone(e.SetupArgs)
 	e.SetupEnv = slices.Clone(e.SetupEnv)
 	e.RequiredCerts = slices.Clone(e.RequiredCerts)
+	e.Nodes = slices.Clone(e.Nodes)
+	e.Proxies = slices.Clone(e.Proxies)
 	return e
 }
 
@@ -202,6 +273,33 @@ func Filter(category, engine string, includeActive, includeEOL bool) []Environme
 
 // Lookup finds an environment by ID in DefaultCatalog().
 func Lookup(id string) (Environment, bool) { return DefaultCatalog().Lookup(id) }
+
+// TLSDirs returns active environment TLS directories in catalog order.
+func (c *Catalog) TLSDirs() []string {
+	seen, dirs := map[string]bool{}, []string(nil)
+	for _, e := range c.envs {
+		if e.Status == StatusActive && e.TLSDir != "" && !seen[e.TLSDir] {
+			seen[e.TLSDir], dirs = true, append(dirs, e.TLSDir)
+		}
+	}
+	return dirs
+}
+
+// TLSDirs returns active environment TLS directories from DefaultCatalog().
+func TLSDirs() []string { return DefaultCatalog().TLSDirs() }
+
+// PrimaryProxy returns the primary HAProxy proxy for env, or the first configured proxy.
+func PrimaryProxy(env Environment) (ProxySpec, bool) {
+	for _, px := range env.Proxies {
+		if px.Type == "haproxy" {
+			return px, true
+		}
+	}
+	if len(env.Proxies) > 0 {
+		return env.Proxies[0], true
+	}
+	return ProxySpec{}, false
+}
 
 func orDash(s string) string {
 	if s == "" {

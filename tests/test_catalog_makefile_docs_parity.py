@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CATALOG_GO = ROOT / "pkg" / "catalog" / "catalog.go"
 MAKEFILE = ROOT / "Makefile"
 
 MARKER_RE = re.compile(
@@ -20,47 +21,12 @@ SKIP_DIRS = {".git", "backups", "bin", "site", "site_dist", "__pycache__", ".wor
 
 
 def _parse_active_envs() -> list[dict[str, object]]:
-    """Parse active Environment entries from pkg/catalog/catalog.go."""
-    src = CATALOG_GO.read_text(encoding="utf-8")
-    envs: list[dict[str, object]] = []
-    for raw in src.splitlines():
-        line = raw.strip()
-        if line.startswith("withSetup("):
-            line = line[len("withSetup(") :]
-        if line.startswith("sEnv("):
-            m = re.match(r'sEnv\("([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\)', line)
-            if m:
-                envs.append({
-                    "id": m.group(1),
-                    "compose": ["docker-compose.yml"],
-                    "setup": "",
-                })
-        elif line.startswith("cEnv("):
-            m = re.match(
-                r'cEnv\("([^"]+)",\s*"[^"]+",\s*"[^"]+",\s*"([^"]*)",\s*"[^"]+",\s*"([^"]*)"',
-                line,
-            )
-            if m:
-                eid, yml, setup = m.group(1), m.group(2), m.group(3)
-                compose = [yml or f"docker-compose-{eid}.yml"]
-                if setup and not setup.startswith("conf/"):
-                    setup = f"scripts/{setup}"
-                envs.append({"id": eid, "compose": compose, "setup": setup})
-        elif line.startswith(("pgC(", "pgLab(")):
-            m = re.match(
-                r'(?:pgC|pgLab)\("([^"]+)",\s*"[^"]+",\s*"[^"]+",\s*"([^"]*)"',
-                line,
-            )
-            if m:
-                eid, setup = m.group(1), m.group(2)
-                if setup and not setup.startswith("conf/"):
-                    setup = f"scripts/{setup}"
-                envs.append({
-                    "id": eid,
-                    "compose": [f"docker-compose-{eid}.yml"],
-                    "setup": setup,
-                })
-    return envs
+    """Load active Environment entries via `mdb catalog --json`."""
+    b = ROOT / "bin" / ("mdb.exe" if os.name == "nt" else "mdb")
+    srcs = [ROOT / "go.mod", *(ROOT / "pkg/catalog").rglob("*.go"), *(ROOT / "cmd/mdb").rglob("*.go")]
+    use_b = b.is_file() and (all(p.stat().st_mtime <= b.stat().st_mtime for p in srcs if p.is_file()) or not shutil.which("go"))
+    res = subprocess.run([str(b) if use_b else "go", *([] if use_b else ["run", "./cmd/mdb"]), "catalog", "--json"], cwd=ROOT, capture_output=True, text=True, check=True)
+    return [{"id": e["id"], "compose": e.get("compose_files") or [], "setup": e.get("setup_script") or "", "entry": e} for e in json.loads(res.stdout) if e.get("status") == "active"]
 
 
 def _tracked_repo_files() -> list[Path]:
@@ -118,6 +84,8 @@ class TestCatalogMakefileDocsParity(unittest.TestCase):
 
     def test_active_catalog_count_is_32(self) -> None:
         self.assertEqual(len(self.active_envs), 32)
+        m = {e["id"]: e["entry"] for e in self.active_envs}
+        self.assertTrue(m["bucardo"].get("compose_build") and all(m[i].get("tls_dir") and len(m[i]["nodes"]) == 3 and m[i]["proxies"] for i in ("galera", "repli", "innodb", "innodb97", "patroni", "pgpool", "mongo", "mongo8")))
 
     def test_compose_files_exist(self) -> None:
         missing = []
