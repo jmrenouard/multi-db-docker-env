@@ -19,13 +19,16 @@
     sakila: 'Base location DVD (~3,4 Mo, 16 tables InnoDB)',
     employees: 'Base RH (~172 Mo, 300k employés, 2,84M salaires)',
     employees_partitioned: 'Base RH partitionnée (RANGE COLUMNS)',
-    employees_objects: 'Routines et vues complémentaires pour employees'
+    employees_objects: 'Routines et vues complémentaires pour employees',
+    pg_employees: 'Portage PostgreSQL de la base RH employees',
+    sirene: 'Référentiel synthétique d’entreprises françaises (3NF)'
   };
 
   // Dynamic strings indexed as [English, French].
   const DYN = {
     noBk: ['No HAProxy CSV telemetry.', 'Aucune donnée HAProxy CSV.'],
     noProxy: ['No reverse proxy (direct node access).', 'Aucun proxy inverse (accès direct aux nœuds).'],
+    dsUnsup: ['Dataset injection is supported for MySQL, MariaDB, Percona, and PostgreSQL.', 'L’injection test_db est supportée sur MySQL, MariaDB, Percona et PostgreSQL.'],
     noNodes: ['No active cluster nodes. Start an environment in Solutions.', 'Aucun nœud actif. Démarrez une solution dans Solutions.'],
     openSol: ['Open Solutions', 'Ouvrir Solutions'],
     helpOn: ['Help: ON', 'Aide: ON'],
@@ -651,19 +654,49 @@
     noDs: ['No datasets discovered.', 'Aucun jeu détecté.'],
     noTargets: ['No SQL targets available.', 'Aucune cible SQL disponible.'],
     pMem: ['GR Members', 'Membres GR'], pDb: ['Databases', 'Bases'],
-    pInf: ['Server / GTID', 'Serveur / GTID'], pRd: ['Test Read', 'Test Lecture'], pWr: ['Write / RO Guard', 'Test Écriture / RO']
+    pInf: ['Server / Role', 'Serveur / Rôle'], pRd: ['Test Read', 'Test Lecture'], pWr: ['Write / RO Guard', 'Test Écriture / RO'],
+    pVer: ['Version', 'Version'], pRepl: ['Replication', 'Réplication']
   });
 
-  const PRESETS = [
+  const MYSQL_PRESETS = [
     ['pMem', 'SELECT MEMBER_HOST, MEMBER_ROLE, MEMBER_STATE, MEMBER_VERSION FROM performance_schema.replication_group_members ORDER BY MEMBER_HOST;', 'Query Group Replication member roles, states, and versions'],
     ['pDb', 'SHOW DATABASES;', 'List all schemas currently visible on this target'],
     ['pInf', 'SELECT @@hostname AS host, @@read_only AS ro, @@super_read_only AS sro, @@version AS ver, @@gtid_executed AS gtid;', 'Inspect target hostname, read-only flags, version, and executed GTID set'],
     ['pRd', 'SELECT @@hostname AS served_by, @@read_only AS read_only, NOW() AS ts, CONNECTION_ID() AS conn_id;', 'Test read routing and see which backend server answered the query'],
     ['pWr', 'CREATE DATABASE IF NOT EXISTS _mdb_probe;\nCREATE TABLE IF NOT EXISTS _mdb_probe.heartbeat (id INT AUTO_INCREMENT PRIMARY KEY, writer VARCHAR(64), ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP);\nINSERT INTO _mdb_probe.heartbeat (writer) VALUES (@@hostname);\nSELECT * FROM _mdb_probe.heartbeat ORDER BY id DESC LIMIT 5;', 'Test write capability on PRIMARY or verify READ_ONLY guard rejection on secondaries']
   ];
+  function presetsFor(eng) {
+    const e = String(eng || '').toLowerCase();
+    if (e === 'mongodb') {
+      return [
+        ['pInf', 'db.hello()', 'Inspect replica set role and topology'],
+        ['pRepl', 'rs.status()', 'Inspect replica set status'],
+        ['pDb', 'db.adminCommand({listDatabases:1,nameOnly:true})', 'List databases']
+      ];
+    }
+    if (e === 'postgres' || e === 'cockroachdb' || e === 'yugabytedb') {
+      const p = [
+        ['pVer', 'SELECT version();', 'Inspect engine version'],
+        ['pInf', e === 'cockroachdb' ? 'SELECT current_database();' : 'SELECT current_database(), inet_server_addr();', 'Inspect active database and server address'],
+        ['pDb', e === 'cockroachdb' ? 'SHOW DATABASES;' : 'SELECT datname FROM pg_database ORDER BY 1;', 'List databases']
+      ];
+      if (e === 'postgres') p.push(['pRepl', 'SELECT * FROM pg_stat_replication;', 'Inspect streaming replication workers']);
+      return p;
+    }
+    return (st.status && st.status.supports_gr_admin) ? MYSQL_PRESETS : MYSQL_PRESETS.slice(1);
+  }
 
-  const targets = () => (st.status && Array.isArray(st.status.targets)) ? st.status.targets : [];
-  const tabOf = (id) => (st.tabs[id] ||= { sql: PRESETS[3][1], db: '', run: false, res: null, hist: [] });
+  const targets = () => {
+    const s = st.status;
+    if (!s) return [];
+    if (Array.isArray(s.targets) && s.targets.length) return s.targets;
+    return (s.nodes || []).filter((n) => n.docker_state === 'running' || n.reachable).map((n) => ({ id: n.id || n.container, kind: 'node', port: n.host_port || '' }));
+  };
+  const tabOf = (id) => {
+    const pre = presetsFor(st.status && st.status.engine);
+    const defSql = (pre[3] || pre[0] || MYSQL_PRESETS[3])[1];
+    return (st.tabs[`${st.env || 'default'}:${id}`] ||= { sql: defSql, db: '', run: false, res: null, hist: [] });
+  };
 
   openSqlTab = (targetId) => {
     if (targetId) st.tab = targetId;
@@ -727,7 +760,7 @@
     } else if (!r.ok) {
       $('w-res').innerHTML = '';
     } else if (!r.columns || !r.columns.length) {
-      $('w-res').innerHTML = `<div class="empty">${esc(t('empty'))}</div>`;
+      $('w-res').replaceChildren(r.raw_output ? el('pre', 'jlog', r.raw_output) : el('div', 'empty', t('empty')));
     } else {
       const head = r.columns.map((c) => `<th>${esc(c)}</th>`).join('');
       const body = (r.rows || []).map((row) =>
@@ -748,6 +781,10 @@
     const ds = st.ds;
     if (!ds) return;
     $('d-dir').textContent = ds.test_db_dir || 'test_db';
+    if (ds.supported === false) {
+      $('d-list').replaceChildren(el('div', 'empty', t('dsUnsup')));
+      return;
+    }
     const items = Array.isArray(ds.datasets) ? ds.datasets : [];
     const run = st.job && st.job.status === 'running';
     const nodeIds = ((st.status && st.status.nodes) || []).map((n) => n.id);
@@ -791,8 +828,11 @@
   }
 
   async function refreshDs() {
+    const envAtStart = st.env;
     try {
-      st.ds = await api('/api/datasets');
+      const ds = await api(envAtStart ? `/api/datasets?env=${encodeURIComponent(envAtStart)}` : '/api/datasets');
+      if (envAtStart !== st.env) return;
+      st.ds = ds;
       banner('d-err', '');
       const jobs = Array.isArray(st.ds.jobs) ? st.ds.jobs : [];
       if (jobs.length) {
@@ -800,15 +840,18 @@
         st.job = cur;
         st.jobId = cur.id;
         if (cur.status === 'running') pollJob(cur.id);
+      } else {
+        st.job = null;
+        st.jobId = null;
       }
       renderDs();
       renderJob();
-    } catch (e) { banner('d-err', e.message); }
+    } catch (e) { if (envAtStart === st.env) banner('d-err', e.message); }
   }
 
   async function runQuery() {
     if (!st.tab) return;
-    const tb = tabOf(st.tab), sql = $('w-sql').value.trim();
+    const envAtStart = st.env, tabAtStart = st.tab, tb = tabOf(tabAtStart), sql = $('w-sql').value.trim();
     tb.sql = $('w-sql').value;
     tb.db = $('w-db').value;
     if (!sql || tb.run) return;
@@ -816,23 +859,24 @@
     renderTabs();
     renderWb();
     try {
-      const res = await api('/api/query', { method: 'POST', body: { target: st.tab, database: tb.db, sql } });
+      const res = await api('/api/query', { method: 'POST', body: { env: envAtStart, target: tabAtStart, database: tb.db, sql } });
       tb.res = res;
-      tb.hist.unshift({ sql, db: tb.db, ms: res.elapsed_ms ?? 0, ok: !!res.ok, host: res.hostname, ts: new Date().toTimeString().slice(0, 8) });
+      tb.hist.unshift({ sql, db: tb.db, ms: res.elapsed_ms ?? 0, ok: !!res.ok, host: res.hostname || res.container, ts: new Date().toTimeString().slice(0, 8) });
       if (tb.hist.length > 10) tb.hist.length = 10;
     } catch (e) {
       tb.res = { ok: false, error: e.message, elapsed_ms: 0 };
     } finally {
       tb.run = false;
-      renderTabs();
-      renderWb();
+      if (envAtStart === st.env) { renderTabs(); renderWb(); }
     }
   }
 
   async function inject(dataset) {
+    const envAtStart = st.env;
     banner('d-err', '');
     try {
-      const j = await api('/api/datasets/inject', { method: 'POST', body: { dataset } });
+      const j = await api('/api/datasets/inject', { method: 'POST', body: { dataset, env: envAtStart } });
+      if (envAtStart !== st.env) return;
       st.job = j;
       st.jobId = j.id;
       renderDs();
@@ -863,8 +907,16 @@
     }, 1200);
   }
 
+  function renderPresets() {
+    $('w-pre').replaceChildren(...presetsFor(st.status && st.status.engine).map(([k, , tip], i) => {
+      const b = el('button', 'btn sm', t(k));
+      b.type = 'button'; b.dataset.pre = String(i);
+      if (tip) b.dataset.tip = tip;
+      return b;
+    }));
+  }
   onLangSync = () => {
-    $('w-pre').innerHTML = PRESETS.map(([k, , tip], i) => `<button type="button" class="btn sm" data-pre="${i}"${tipAttr(tip)}>${esc(t(k))}</button>`).join('');
+    renderPresets();
     renderTabs();
     renderDbs();
     renderWb();
@@ -872,20 +924,25 @@
     renderJob();
   };
   onStatusSync = () => {
+    renderPresets();
     const changed = renderTabs();
     renderDbs();
     if (changed) renderWb();
     renderDs();
   };
-  onManualRefresh = refreshDs;
+  onManualRefresh = () => { loadSolutions(); return refreshDs(); };
 
-  // Listen for cross-module open-sql requests from ops.js for active GR targets.
-  window.addEventListener('mdb:open-sql', (e) => {
+  // Listen for cross-module open-sql requests across all catalog environments.
+  window.addEventListener('mdb:open-sql', async (e) => {
     const d = e.detail || {}, id = d.target || d.container;
-    if (!id) return;
-    const activeEnv = st.status && st.status.env;
-    if ((!d.env || d.env === activeEnv) && (!targets().length || targets().some((x) => x.id === id))) {
+    if (d.env && d.env !== st.env) await selectEnv(d.env);
+    if (id) {
+      if (d.sql) tabOf(id).sql = d.sql;
       openSqlTab(id);
+    } else {
+      if (d.sql && st.tab) tabOf(st.tab).sql = d.sql;
+      showView('workbench');
+      renderWb();
     }
   });
 
@@ -894,7 +951,7 @@
     if (!el) return;
     if (el.dataset.tab) { st.tab = el.dataset.tab; renderTabs(); renderDbs(); return renderWb(); }
     if (el.dataset.pre && st.tab) {
-      const p = PRESETS[+el.dataset.pre];
+      const p = presetsFor(st.status && st.status.engine)[+el.dataset.pre];
       if (p) { tabOf(st.tab).sql = p[1]; $('w-sql').value = p[1]; $('w-sql').focus(); }
       return;
     }
