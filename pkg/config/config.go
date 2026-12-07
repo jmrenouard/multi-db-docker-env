@@ -25,7 +25,7 @@ func DefaultConfig() *Config {
 		DefaultService: "mariadb114",
 		SSLDir:         "ssl",
 		ReportsDir:     "reports",
-		TestDBDir:      "tests",
+		TestDBDir:      "test_db",
 		ExtraSANS:      []string{},
 		CustomEnv:      make(map[string]string),
 	}

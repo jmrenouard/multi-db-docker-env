@@ -94,12 +94,12 @@ func TestDefaultCatalog_FilterLookupRender(t *testing.T) {
 	if !ok || i97.Version != "9.7" || i97.DefaultPort != 6946 || !slices.Equal(i97.SetupArgs, wantI97Args) || !slices.Equal(i97.SetupEnv, wantI97Env) {
 		t.Fatalf("innodb97 setup: %+v", i97)
 	}
-	for _, id := range strings.Fields("pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pgedge bucardo yt-cluster") {
+	for _, id := range strings.Fields("pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pgedge bucardo citus yt-cluster") {
 		if e, ok := c.Lookup(id); !ok || e.DefaultDB != "labdb" {
 			t.Fatalf("%s DefaultDB=%q", id, e.DefaultDB)
 		}
 	}
-	for _, id := range strings.Fields("postgres15 postgres16 postgres17 postgres18 citus patroni pgpool") {
+	for _, id := range strings.Fields("postgres15 postgres16 postgres17 postgres18 patroni pgpool") {
 		if e, ok := c.Lookup(id); !ok || e.DefaultDB != "" {
 			t.Fatalf("%s DefaultDB=%q want empty", id, e.DefaultDB)
 		}

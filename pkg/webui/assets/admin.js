@@ -304,7 +304,7 @@
       st.engine = st.isGR ? 'mysql' : '';
     }
     st.isMySQL = status ? isMySQLFam(st.engine) : (st.isGR || isMySQLFam(st.engine));
-    st.supportsKill = st.isMySQL || /^(postgres|cockroachdb)$/i.test(st.engine);
+    st.supportsKill = (status && typeof status.supports_kill === 'boolean') ? status.supports_kill : (st.isMySQL || /^(postgres|yugabytedb)$/i.test(st.engine));
     syncEnv(st.env, status && status.engine_version, status && status.engine);
     const hadNodes = st.nodes.length > 0;
     if (status && Array.isArray(status.nodes) && status.nodes.length) syncNodes(status.nodes);
