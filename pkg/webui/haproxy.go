@@ -119,8 +119,8 @@ func (s *Server) fetchHAProxy(ctx context.Context, opts haProxyFetchOpts) (strin
 		}
 	}
 	if !opts.isTLS && opts.intPort > 0 && opts.ctr != "" {
-		req := fmt.Sprintf("GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n", opts.path)
-		if b, ok := tryCmd([]byte(req), true, false, "exec", "-i", opts.ctr, "socat", "-", fmt.Sprintf("TCP:127.0.0.1:%d", opts.intPort)); ok {
+		req := fmt.Sprintf("GET %s HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n", opts.path)
+		if b, ok := tryCmd([]byte(req), true, false, "exec", "-i", opts.ctr, "socat", "-", fmt.Sprintf("TCP:127.0.0.1:%d,shut-none", opts.intPort)); ok {
 			return b, "socat", nil
 		}
 	}
