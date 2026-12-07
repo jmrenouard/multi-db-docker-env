@@ -1,1 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 280" width="1260" height="280" fill="none" font-family="sans-serif" role="img" aria-label="Multi-DB Banner"><rect width="1260" height="280" rx="20" fill="#080e1a" stroke="#38bdf8" stroke-opacity=".3"/><g transform="translate(46,38) scale(1.15)"><rect x="4" y="4" width="112" height="112" rx="26" fill="#0b1220" stroke="#00f2fe" stroke-opacity=".4"/><ellipse cx="60" cy="40" rx="24" ry="8" stroke="#00f2fe" stroke-width="2.2"/><path d="M36 40v40c0 4.4 10.7 8 24 8s24-3.6 24-8V40M36 54c0 4.4 10.7 8 24 8s24-3.6 24-8M36 68c0 4.4 10.7 8 24 8s24-3.6 24-8" stroke="#10b981" stroke-width="2.2"/></g><text x="224" y="96" fill="#f8fafc" font-size="44" font-weight="800">Multi-DB <tspan fill="#00f2fe">Docker Env</tspan></text><text x="226" y="130" fill="#cbd5e1" font-size="16">31 Topologies · MySQL · MariaDB · Percona · PostgreSQL · MongoDB · Distributed SQL</text><g font-family="monospace" font-size="13" font-weight="700" fill="#e2e8f0"><rect x="226" y="166" width="234" height="60" rx="12" stroke="#0ea5e9"/><text x="244" y="191" fill="#38bdf8">01 CATALOG</text><text x="244" y="213">11 Standalone · 20 HA</text><rect x="478" y="166" width="234" height="60" rx="12" stroke="#10b981"/><text x="496" y="191" fill="#34d399">02 ORCHESTRATE</text><text x="496" y="213">./mdb CLI · Traefik</text><rect x="730" y="166" width="234" height="60" rx="12" stroke="#f59e0b"/><text x="748" y="191" fill="#fbbf24">03 SECURE TLS</text><text x="748" y="213">PKI · mTLS · TDE</text><rect x="982" y="166" width="234" height="60" rx="12" stroke="#818cf8"/><text x="1000" y="191" fill="#a5b4fc">04 VERIFY E2E</text><text x="1000" y="213">Sysbench · Failover</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 280" width="1260" height="280" fill="none" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" role="img" aria-label="Multi-DB Docker Env Banner">
+  <defs>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1260" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#080b10"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="markbg" x1="4" y1="4" x2="116" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#161b22"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V36" stroke="#30363d" stroke-opacity="0.28" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="1258" height="278" rx="18" fill="url(#canvas)" stroke="#30363d" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1258" height="278" rx="18" fill="url(#grid)"/>
+  <g transform="translate(46,58) scale(1.36)">
+    <rect x="4" y="4" width="112" height="112" rx="26" fill="url(#markbg)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5"/>
+    <circle cx="60" cy="60" r="42" stroke="#00f2fe" stroke-width="2" stroke-dasharray="14 6" stroke-opacity="0.85"/>
+    <circle cx="60" cy="18" r="3" fill="#00f2fe"/>
+    <circle cx="96" cy="81" r="3" fill="#10b981"/>
+    <circle cx="24" cy="81" r="3" fill="#38bdf8"/>
+    <ellipse cx="60" cy="40" rx="23" ry="7.5" fill="#0f172a" stroke="#00f2fe" stroke-width="2.2"/>
+    <path d="M37 40v13.5c0 4.2 10.3 7.5 23 7.5s23-3.3 23-7.5V40M37 53.5V67c0 4.2 10.3 7.5 23 7.5s23-3.3 23-7.5V53.5M37 67v12.5c0 4.2 10.3 7.5 23 7.5s23-3.3 23-7.5V67" stroke="#10b981" stroke-width="2.2"/>
+  </g>
+  <text x="234" y="100" fill="#f8fafc" font-size="42" font-weight="800" letter-spacing="-0.02em">Multi-DB <tspan fill="#00f2fe">Docker Env</tspan></text>
+  <text x="236" y="132" fill="#94a3b8" font-size="15.5">32 Topologies · 11 Standalone · 21 HA Clusters · ./mdb CLI &amp; Web UI · TLS PKI · E2E Verified</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#e2e8f0">
+    <rect x="234" y="166" width="232" height="62" rx="12" fill="#161b22" stroke="#38bdf8" stroke-opacity="0.45"/>
+    <text x="252" y="191" fill="#38bdf8">01 CATALOG</text>
+    <text x="252" y="214">11 Standalone · 21 HA</text>
+    <rect x="484" y="166" width="232" height="62" rx="12" fill="#161b22" stroke="#10b981" stroke-opacity="0.45"/>
+    <text x="502" y="191" fill="#10b981">02 ORCHESTRATE</text>
+    <text x="502" y="214">./mdb CLI · Web UI</text>
+    <rect x="734" y="166" width="232" height="62" rx="12" fill="#161b22" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="752" y="191" fill="#fbbf24">03 SECURITY</text>
+    <text x="752" y="214">TLS PKI · mTLS · TDE</text>
+    <rect x="984" y="166" width="232" height="62" rx="12" fill="#161b22" stroke="#818cf8" stroke-opacity="0.45"/>
+    <text x="1002" y="191" fill="#a5b4fc">04 VERIFIED</text>
+    <text x="1002" y="214">31 Images · E2E</text>
+  </g>
+</svg>

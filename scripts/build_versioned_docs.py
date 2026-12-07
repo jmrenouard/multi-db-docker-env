@@ -20,7 +20,7 @@ _PRIVATE_RE = re.compile(r"(?i)(?:^|/)(?:\.env[^/]*|id_rsa[^/]*)$|\.(?:kdbx|keyx
 _PROTECTED = (".git", ".github", ".agent", ".agents", "docs", "documentation", "scripts", "tests", "pkg", "cmd", "conf", "initdb")
 
 ALWAYS_OVERLAY_FILES: tuple[str, ...] = ("mkdocs.yml", "mkdocs.fr.yml", "scripts/mkdocs_hooks.py", "docs/stylesheets/extra.css", "docs/javascripts/katex.js")
-FALLBACK_OVERLAY_FILES: tuple[str, ...] = ("docs/index.md", "docs/index_fr.md", "docs/assets/logo.svg", "docs/assets/header-banner.svg")
+FALLBACK_OVERLAY_FILES: tuple[str, ...] = ("docs/index.md", "docs/index_fr.md", "docs/assets/logo.svg", "docs/assets/header-banner.svg", "docs/assets/header-banner-light.svg", "docs/assets/social-preview.png")
 
 
 def parse_semver_tag(tag: str) -> tuple[int, int, int] | None:

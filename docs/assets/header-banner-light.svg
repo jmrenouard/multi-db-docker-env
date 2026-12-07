@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 280" width="1260" height="280" fill="none" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" role="img" aria-label="Multi-DB Docker Env Light Banner">
+  <defs>
+    <linearGradient id="canvasL" x1="0" y1="0" x2="1260" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="markbgL" x1="4" y1="4" x2="116" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <pattern id="gridL" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V36" stroke="#cbd5e1" stroke-opacity="0.35" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="1258" height="278" rx="18" fill="url(#canvasL)" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1258" height="278" rx="18" fill="url(#gridL)"/>
+  <g transform="translate(46,58) scale(1.36)">
+    <rect x="4" y="4" width="112" height="112" rx="26" fill="url(#markbgL)" stroke="#0284c7" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="60" cy="60" r="42" stroke="#00f2fe" stroke-width="2" stroke-dasharray="14 6" stroke-opacity="0.9"/>
+    <circle cx="60" cy="18" r="3" fill="#00f2fe"/>
+    <circle cx="96" cy="81" r="3" fill="#10b981"/>
+    <circle cx="24" cy="81" r="3" fill="#38bdf8"/>
+    <ellipse cx="60" cy="40" rx="23" ry="7.5" fill="#0f172a" stroke="#00f2fe" stroke-width="2.2"/>
+    <path d="M37 40v13.5c0 4.2 10.3 7.5 23 7.5s23-3.3 23-7.5V40M37 53.5V67c0 4.2 10.3 7.5 23 7.5s23-3.3 23-7.5V53.5M37 67v12.5c0 4.2 10.3 7.5 23 7.5s23-3.3 23-7.5V67" stroke="#10b981" stroke-width="2.2"/>
+  </g>
+  <text x="234" y="100" fill="#0f172a" font-size="42" font-weight="800" letter-spacing="-0.02em">Multi-DB <tspan fill="#0284c7">Docker Env</tspan></text>
+  <text x="236" y="132" fill="#475569" font-size="15.5">32 Topologies · 11 Standalone · 21 HA Clusters · ./mdb CLI &amp; Web UI · TLS PKI · E2E Verified</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0f172a">
+    <rect x="234" y="166" width="232" height="62" rx="12" fill="#ffffff" stroke="#0284c7" stroke-opacity="0.45"/>
+    <text x="252" y="191" fill="#0284c7">01 CATALOG</text>
+    <text x="252" y="214">11 Standalone · 21 HA</text>
+    <rect x="484" y="166" width="232" height="62" rx="12" fill="#ffffff" stroke="#059669" stroke-opacity="0.45"/>
+    <text x="502" y="191" fill="#059669">02 ORCHESTRATE</text>
+    <text x="502" y="214">./mdb CLI · Web UI</text>
+    <rect x="734" y="166" width="232" height="62" rx="12" fill="#ffffff" stroke="#d97706" stroke-opacity="0.45"/>
+    <text x="752" y="191" fill="#d97706">03 SECURITY</text>
+    <text x="752" y="214">TLS PKI · mTLS · TDE</text>
+    <rect x="984" y="166" width="232" height="62" rx="12" fill="#ffffff" stroke="#6366f1" stroke-opacity="0.45"/>
+    <text x="1002" y="191" fill="#4f46e5">04 VERIFIED</text>
+    <text x="1002" y="214">31 Images · E2E</text>
+  </g>
+</svg>
