@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{.Title}}</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Cpath d='M16 6v20M6 16h20' stroke='%2358a6ff' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect x='6' y='6' width='108' height='108' rx='26' fill='%230d1117' stroke='%2338bdf8' stroke-opacity='.38' stroke-width='3'/%3E%3Ccircle cx='60' cy='60' r='42' fill='none' stroke='%2300f2fe' stroke-opacity='.25' stroke-width='3'/%3E%3Crect x='34' y='34' width='52' height='13' rx='6.5' fill='%2300f2fe'/%3E%3Crect x='34' y='53.5' width='52' height='13' rx='6.5' fill='%2338bdf8'/%3E%3Crect x='34' y='73' width='52' height='13' rx='6.5' fill='%2310b981'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/admin.css">
   <link rel="stylesheet" href="/catalog.css">
@@ -15,10 +15,11 @@
   <header class="top">
     <div class="top-in">
       <div class="row">
-        <span class="xhair" aria-hidden="true"></span>
+        <svg class="brand-mark" viewBox="0 0 120 120" width="30" height="30" aria-hidden="true"><rect x="6" y="6" width="108" height="108" rx="26" fill="#161b22" stroke="#38bdf8" stroke-opacity=".38" stroke-width="3"/><circle cx="60" cy="60" r="42" fill="none" stroke="#00f2fe" stroke-opacity=".28" stroke-width="3"/><rect x="34" y="34" width="52" height="13" rx="6.5" fill="#00f2fe"/><rect x="34" y="53.5" width="52" height="13" rx="6.5" fill="#38bdf8"/><rect x="34" y="73" width="52" height="13" rx="6.5" fill="#10b981"/></svg>
         <div>
           <h1 data-i18n="title">{{.Title}}</h1>
           <div class="row sm-gap">
+            <select id="env-select" class="sel env-sel" aria-label="Environment" data-tip="Switch active database environment"></select>
             <span id="env-pill" class="badge cyan" data-tip="Active database cluster environment profile (e.g. innodb for MySQL 8.4, innodb97 for MySQL 9.7)">{{.Env}}</span>
             <span id="ver-pill" class="badge mut" data-tip="Active database engine release or MDB CLI version">v{{.Version}}</span>
             <span id="cl-pill" class="badge mut" aria-live="polite" data-tip="ONLINE Group Replication members out of total configured cluster nodes">--</span>
