@@ -386,23 +386,13 @@
     } catch (err) { toast('Copy failed: ' + err.message, 'err'); }
   }
 
-  // Jump directly to a node's SQL tab in Workbench (active GR env) or Solutions workspace.
+  // Jump directly to a node's SQL tab in the unified SQL Workbench across all environments.
   function openNodeSQLTab(env, container, targetId) {
-    const apiMDB = mdb();
-    const st = apiMDB.status;
     const tgt = targetId || container;
-    if (st && st.env === env && typeof apiMDB.openSqlTab === 'function') {
-      const list = Array.isArray(st.targets) ? st.targets : [];
-      const hit = list.find((t) => t.id === tgt || t.container === container);
-      apiMDB.openSqlTab(hit ? hit.id : tgt);
-      toast('Opened SQL tab for ' + (hit ? hit.id : tgt), 'info');
-      return;
-    }
-    if (typeof apiMDB.showView === 'function') apiMDB.showView('catalog');
     window.dispatchEvent(new CustomEvent('mdb:open-sql', {
       detail: { env, container, target: tgt },
     }));
-    toast('Opening SQL console for ' + env + ' / ' + container, 'info');
+    toast('Opening SQL Workbench for ' + env + ' / ' + tgt, 'info');
   }
 
   function populateCatalogEnvs(selected) {
@@ -815,6 +805,12 @@
     const env = e.detail && e.detail.status && e.detail.status.env;
     if (env && !state.selectedEnv) state.selectedEnv = env;
     if (state.viewActive && state.subTab === 'backups') loadBackups();
+  });
+  window.addEventListener('mdb:env-change', (e) => {
+    const env = e.detail && e.detail.env;
+    if (!env || env === state.selectedEnv) return;
+    state.selectedEnv = env;
+    if (state.viewActive && state.subTab === 'access') loadAccess(env);
   });
   window.addEventListener('mdb:solution', (e) => {
     const env = e.detail && e.detail.env;

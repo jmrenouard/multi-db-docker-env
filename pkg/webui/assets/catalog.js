@@ -16,7 +16,7 @@
     close: 'Fermer', kpiTotal: 'Solutions', kpiRunning: 'En cours', kpiContainers: 'Conteneurs actifs',
     kpiEngines: 'Moteurs', all: 'Tous', standalone: 'Autonome', cluster: 'Cluster',
     runningOnly: 'Actifs uniquement', refresh: 'Actualiser', empty: 'Aucune solution ne correspond aux filtres.',
-    back: '\u2190 Catalogue', grAdmin: 'Admin GR', tabNodes: 'Nœuds & Télémétrie', tabConsole: 'Console Requêtes',
+    back: '\u2190 Catalogue', grAdmin: 'Admin GR', sqlWb: 'Workbench SQL', admView: 'Admin', dsView: 'Bases Test', tabNodes: 'Nœuds & Télémétrie', tabConsole: 'Console Requêtes',
     tabAdmin: 'Sessions & Admin', tabDatasets: 'Bases Test (test_db)', tabLogs: 'Logs Direct',
     db: 'Base', run: 'Exécuter', test: 'Tester', node: 'Conteneur', sessions: 'Sessions actives', databases: 'Bases & Tailles',
     users: 'Utilisateurs & Rôles', tail: 'Lignes',
@@ -353,7 +353,7 @@
     state.wsTab = tab;
     root.querySelectorAll('.cat-tab').forEach((b) => b.classList.toggle('on', b.dataset.wtab === tab));
     ['nodes', 'console', 'admin', 'datasets', 'logs'].forEach((t) => {
-      $('cat-pane-' + t).hidden = t !== tab;
+      if ($('cat-pane-' + t)) $('cat-pane-' + t).hidden = t !== tab;
     });
     if (!autoLoad || !state.wsData) return;
     if (tab === 'admin') loadAdmin();
@@ -369,7 +369,7 @@
     state.qResults = {};
     state.admData = null;
     state.dsData = null;
-    $('cat-q-db').value = '';
+    if ($('cat-q-db')) $('cat-q-db').value = '';
     clear($('cat-q-out'));
     clear($('cat-q-meta'));
     $('cat-log-out').textContent = '';
@@ -423,13 +423,13 @@
     }
 
     renderNodes(ws);
-    renderConsole(ws);
+    if ($('cat-q-tabs')) renderConsole(ws);
 
     const targets = getTargets(ws);
     const targetOpts = targets.map((t) => ({ value: t.container, label: t.label || t.container }));
     const allOpts = (ws.nodes || []).map((n) => ({ value: n.container, label: n.container + (n.kind ? ' [' + n.kind + ']' : '') }));
-    fillSelect($('cat-adm-ctr'), targetOpts.length ? targetOpts : allOpts);
-    fillSelect($('cat-ds-ctr'), targetOpts.length ? targetOpts : allOpts);
+    if ($('cat-adm-ctr')) fillSelect($('cat-adm-ctr'), targetOpts.length ? targetOpts : allOpts);
+    if ($('cat-ds-ctr')) fillSelect($('cat-ds-ctr'), targetOpts.length ? targetOpts : allOpts);
     fillSelect($('cat-log-ctr'), allOpts.length ? allOpts : targetOpts);
   }
 
@@ -848,26 +848,16 @@
     }
   };
 
-  $('cat-q-run').addEventListener('click', runQuery);
-  $('cat-q-sql').addEventListener('keydown', (e) => {
+  if ($('cat-q-run')) $('cat-q-run').addEventListener('click', runQuery);
+  if ($('cat-q-sql')) $('cat-q-sql').addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); }
   });
-  $('cat-adm-ctr').addEventListener('change', loadAdmin);
-  $('cat-adm-refresh').addEventListener('click', loadAdmin);
-  $('cat-ds-refresh').addEventListener('click', loadDatasets);
+  if ($('cat-adm-ctr')) $('cat-adm-ctr').addEventListener('change', loadAdmin);
+  if ($('cat-adm-refresh')) $('cat-adm-refresh').addEventListener('click', loadAdmin);
+  if ($('cat-ds-refresh')) $('cat-ds-refresh').addEventListener('click', loadDatasets);
   $('cat-log-ctr').addEventListener('change', loadLogs);
   $('cat-log-tail').addEventListener('change', loadLogs);
   $('cat-log-refresh').addEventListener('click', loadLogs);
-
-  // Cross-panel integration hook for Ops "Open SQL Tab" button (#36, #39).
-  window.addEventListener('mdb:open-sql', (e) => {
-    const d = (e && e.detail) || {};
-    if (!d.env) return;
-    const wb = document.getElementById('view-workbench');
-    if (M().status && M().status.env === d.env && wb && !wb.hidden) return;
-    if (typeof M().showView === 'function') M().showView('catalog');
-    openWorkspace(d.env, 'console', d.container || d.target || '');
-  });
 
   // --- Base Event Wiring ---
 

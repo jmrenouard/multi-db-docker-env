@@ -62,6 +62,9 @@
       <div class="cat-row">
         <span id="cat-ws-sw-box"></span>
         <button type="button" id="cat-ws-test" class="btn sm" data-ct="test" data-tip="Run environment health test">Test</button>
+        <button type="button" id="cat-ws-wb" class="btn sm pri" data-ct="sqlWb" data-tip="Open this environment in main SQL Workbench">SQL Workbench</button>
+        <button type="button" id="cat-ws-adm" class="btn sm" data-ct="admView" data-tip="Open this environment in main Admin">Admin</button>
+        <button type="button" id="cat-ws-ds" class="btn sm" data-ct="dsView" data-tip="Open this environment in Test DBs">Test DBs</button>
         <button type="button" id="cat-ws-gr" class="btn sm pri" hidden data-ct="grAdmin" data-tip="Open MySQL GR Admin tab">GR Admin</button>
         <button type="button" id="cat-ws-refresh" class="btn sm" data-ct="refresh" data-tip="Reload telemetry">Refresh</button>
       </div>
@@ -69,9 +72,6 @@
 
     <div class="cat-tabs" role="tablist">
       <button type="button" class="cat-tab on" role="tab" data-wtab="nodes" data-ct="tabNodes" data-tip="Container telemetry, bounce, and switchover">Nodes &amp; Telemetry</button>
-      <button type="button" class="cat-tab" role="tab" data-wtab="console" data-ct="tabConsole" data-tip="Per-node query console">Query Console</button>
-      <button type="button" class="cat-tab" role="tab" data-wtab="admin" data-ct="tabAdmin" data-tip="Sessions, kill, DBs, and roles">Sessions &amp; Admin</button>
-      <button type="button" class="cat-tab" role="tab" data-wtab="datasets" data-ct="tabDatasets" data-tip="Inject test_db datasets into this solution">Test DBs</button>
       <button type="button" class="cat-tab" role="tab" data-wtab="logs" data-ct="tabLogs" data-tip="Recent container logs">Live Logs</button>
     </div>
 
@@ -80,56 +80,6 @@
     <div id="cat-pane-nodes" class="cat-pane">
       <p class="help-desc" data-ct="helpNodes">Per-container state, version, role, and ports. Start, stop, or restart pods, or run HA switchover when supported.</p>
       <div id="cat-nodes-grid" class="cat-nodes"></div>
-    </div>
-
-    <div id="cat-pane-console" class="cat-pane" hidden>
-      <p class="help-desc" data-ct="helpConsole">Pick a container tab to run SQL or mongosh queries via stdin (15s timeout). Press Ctrl+Enter to execute.</p>
-      <div class="card cat-qbox">
-        <div id="cat-q-tabs" class="cat-ntabs" role="tablist" aria-label="Node tabs"></div>
-        <div class="cat-qbar">
-          <div class="cat-row">
-            <label for="cat-q-db" class="cat-kicker" data-ct="db">Database</label>
-            <input type="text" id="cat-q-db" class="inp cat-dbinp" list="cat-q-dblist" placeholder="default" data-tip="Optional target database">
-            <datalist id="cat-q-dblist"></datalist>
-          </div>
-          <div id="cat-q-presets" class="cat-pills"></div>
-          <button type="button" id="cat-q-run" class="btn sm pri" data-tip="Run query (Ctrl+Enter)"><span data-ct="run">Run</span> <kbd class="cat-kbd">Ctrl+Enter</kbd></button>
-        </div>
-        <textarea id="cat-q-sql" class="inp cat-sql" rows="4" spellcheck="false" data-tip="Query buffer for the selected container (Ctrl+Enter to execute)"></textarea>
-        <div id="cat-q-err" class="banner err" hidden></div>
-        <div id="cat-q-meta" class="cat-qmeta cat-num"></div>
-        <div id="cat-q-out" class="tbox cat-qout"></div>
-      </div>
-    </div>
-
-    <div id="cat-pane-admin" class="cat-pane" hidden>
-      <p class="help-desc" data-ct="helpAdmin">Inspect live sessions, cancel or kill backends (MySQL, MariaDB, Percona, PostgreSQL), and browse databases and roles.</p>
-      <div class="card cat-toolbar">
-        <div class="cat-row">
-          <label for="cat-adm-ctr" class="cat-kicker" data-ct="node">Container</label>
-          <select id="cat-adm-ctr" class="sel" data-tip="Target container"></select>
-        </div>
-        <button type="button" id="cat-adm-refresh" class="btn sm" data-ct="refresh" data-tip="Reload admin data">Refresh</button>
-      </div>
-      <div id="cat-adm-repl" class="card cat-repl" hidden></div>
-      <div class="card"><h3 class="cat-h3" data-ct="sessions">Active Sessions</h3><div id="cat-adm-sess" class="tbox"></div></div>
-      <div class="cat-split">
-        <div class="card"><h3 class="cat-h3" data-ct="databases">Databases &amp; Sizes</h3><div id="cat-adm-dbs" class="tbox"></div></div>
-        <div class="card"><h3 class="cat-h3" data-ct="users">Users &amp; Roles</h3><div id="cat-adm-users" class="tbox"></div></div>
-      </div>
-    </div>
-
-    <div id="cat-pane-datasets" class="cat-pane" hidden>
-      <p class="help-desc" data-ct="helpDatasets">Discover and inject test_db datasets (Sakila, Employees, Sirene) into MySQL, MariaDB, Percona, or PostgreSQL solutions.</p>
-      <div class="card cat-toolbar">
-        <div class="cat-row">
-          <label for="cat-ds-ctr" class="cat-kicker" data-ct="node">Container</label>
-          <select id="cat-ds-ctr" class="sel" data-tip="Target container for injection"></select>
-        </div>
-        <button type="button" id="cat-ds-refresh" class="btn sm" data-ct="refresh" data-tip="Reload dataset status">Refresh</button>
-      </div>
-      <div id="cat-ds-grid" class="cat-nodes"></div>
-      <div id="cat-ds-empty" class="card cat-empty" hidden></div>
     </div>
 
     <div id="cat-pane-logs" class="cat-pane" hidden>
