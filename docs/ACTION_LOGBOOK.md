@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-285 -- Lot 4 PR-39a: Adaptive Admin Sync & Capabilities (`#941`)
+- **Meta**: `2026-12-07` | `#941` | `feat/issue-941-lot4-admin-ui-multienv` (`PR-39b` next for tab endpoints/actions); checks pass (`< 14.8K`).
+
 ### ACT-284 -- Lot 4 PR-38c: Universal SQL Workbench & `Test DBs` (`#937`)
 - **Meta**: `2026-12-07` | `#937` | `feat/issue-937-lot4-appjs-workbench-ds` | multi-engine presets (`dataset.sql`, `pRd`/`pInf` default), `dsSeq` guards, `mdb:open-sql`, `Test DBs`, `RCA-169`; checks pass (`< 14.8K`).
 
