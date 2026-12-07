@@ -5,6 +5,7 @@ Architecture decisions, trade-offs, and system internals.
 | Area | Document | Scope |
 |---|---|---|
 | Architecture | [Global Topology and Routing](architecture-overview/global-topology-and-routing.md) | Traefik vs HAProxy TCP routing. |
+| Architecture | [Eight Infrastructure Families](architecture-overview/eight-infrastructure-families.md) | 8 families, 32 active + 5 EOL topologies. |
 | Decisions | [ADR-001: Unified `./mdb` CLI](design-decisions/adr-001-unified-mdb-cli.md) | Go CLI and isolated stacks. |
 | Decisions | [ADR-002: Diataxis and Versioned MkDocs](design-decisions/adr-002-diataxis-versioned-mkdocs.md) | Quadrants, virtual docs, IONOS SFTP. |
 | Decisions | [ADR-003: Go Web UI and L7 GR Health Checks](design-decisions/adr-003-go-webui-and-gr-healthchecks.md) | Embedded UI, WSL2 bridge, `:9200` probes. |

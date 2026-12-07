@@ -90,7 +90,7 @@ nav:
     - Troubleshooting: [03-reference/troubleshooting-codes/error-and-alert-matrix.md]
   - Explanation:
     - 04-explanation/index.md
-    - Architecture: [04-explanation/architecture-overview/global-topology-and-routing.md]
+    - Architecture: [04-explanation/architecture-overview/global-topology-and-routing.md, 04-explanation/architecture-overview/eight-infrastructure-families.md]
     - Decisions: [04-explanation/design-decisions/adr-001-unified-mdb-cli.md, 04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md, 04-explanation/design-decisions/adr-003-go-webui-and-gr-healthchecks.md]
     - Deep Dives: [04-explanation/deep-dives/quorum-replication-and-tls.md]
     - Overviews:
