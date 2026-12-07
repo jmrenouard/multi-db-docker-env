@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- feat: populate Nodes for all 13 PG stacks and HAProxy Proxies for pg-birep, pg18-birep, pgedge, cockroach, and yugabyte in pkg/catalog (Closes #993).
 - feat: add NodeSpec/ProxySpec, TLSDirs()/PrimaryProxy() & core metadata to pkg/catalog; use catalog --json parity (Closes #991).
 - fix: resolve dynamic CockroachDB/YugabyteDB container hosts in postgres.go, drive mdb report default targets from activeCatalog(), and expand printUsage subcommand/flag docs (Closes #989).
 - fix: target repli primary mariadb_01, set ExpectedNodes=3, probe both replicas in verifyRepli, and remove commands_admin.go workaround (Closes #987).

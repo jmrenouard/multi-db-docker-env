@@ -190,4 +190,22 @@ func TestCatalog_MetadataAndHelpers(t *testing.T) {
 	} else if b, _ := c.Lookup("bucardo"); !b.ComposeBuild {
 		t.Fatal("bucardo")
 	}
+	for _, e := range c.Filter("", "", true, false) {
+		if len(e.Nodes) == 0 {
+			t.Fatalf("%s missing Nodes", e.ID)
+		}
+	}
+	for id, w := range map[string]struct {
+		rw, st int
+		be     string
+	}{
+		"pg-birep": {15440, 15449, "pg_birep_nodes"}, "pg18-birep": {15540, 15549, "pg18_birep_nodes"},
+		"pgedge": {15450, 15459, "pgedge_nodes"}, "cockroach": {15480, 15489, "cockroach_nodes"},
+		"yugabyte": {15470, 15479, "yugabyte_nodes"},
+	} {
+		e, _ := c.Lookup(id)
+		if px, ok := PrimaryProxy(e); !ok || px.RWPort != w.rw || px.StatsPort != w.st || px.RWBackend != w.be || px.StatsURI != "/stats" {
+			t.Fatalf("%s proxy: %+v", id, px)
+		}
+	}
 }

@@ -85,7 +85,11 @@ class TestCatalogMakefileDocsParity(unittest.TestCase):
     def test_active_catalog_count_is_32(self) -> None:
         self.assertEqual(len(self.active_envs), 32)
         m = {e["id"]: e["entry"] for e in self.active_envs}
+        self.assertTrue(all(e["entry"].get("nodes") for e in self.active_envs))
         self.assertTrue(m["bucardo"].get("compose_build") and all(m[i].get("tls_dir") and len(m[i]["nodes"]) == 3 and m[i]["proxies"] for i in ("galera", "repli", "innodb", "innodb97", "patroni", "pgpool", "mongo", "mongo8")))
+        for eid, be in (("pg-birep", "pg_birep_nodes"), ("pg18-birep", "pg18_birep_nodes"), ("pgedge", "pgedge_nodes"), ("cockroach", "cockroach_nodes"), ("yugabyte", "yugabyte_nodes")):
+            px = m[eid]["proxies"][0]
+            self.assertEqual((px.get("rw_backend"), px.get("stats_uri")), (be, "/stats"), eid)
 
     def test_compose_files_exist(self) -> None:
         missing = []
