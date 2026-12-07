@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-309 -- Lot 5A PR-49c: README.md Verified Ecosystem, 12 Go Pkgs, Relocated Policy & STE Cleanup (`#973`)
+- **Meta**: `2026-12-07` | `#973` | `docs/issue-973-lot5a-readme-p3` | updated `README.md` bottom half (Verified Ecosystem / Adopted By, `12` Go packages in `test-go`, relocated `English-Only Policy`, STE `0 errors, 0 warnings`); strict MkDocs & unittest pass.
+
 ### ACT-308 -- Lot 5A PR-49b: README.md 8-Family 32-Topology Matrix (`#973`)
 - **Meta**: `2026-12-07` | `#973` | `docs/issue-973-lot5a-readme-p2` (`PR-49c` next for Verified Ecosystem & STE cleanup) | replaced `Technical Environment` with the 8-family 32-topology matrix inside `18 KB` Docker Hub trim; STE (`0 errors`) & strict MkDocs pass.
 
