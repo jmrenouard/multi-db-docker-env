@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-332 -- PR-4a-2: Add Shared `pkg/ops` Backup & Restore Builders (`backup.go`, `backup_test.go`) (`#1019`)
+- **Meta**: `2026-12-07` | `#1019` | `feat/issue-1019-pkg-ops-backup` | added `pkg/ops/backup.go` and `pkg/ops/backup_test.go` (`StreamRunner`, `NeedMariaFallback`, `BuildBackupCmd`, `BuildRestoreCmd` for `mysql`/`mariadb`/`percona`, `postgres`, `yugabytedb`, `mongodb` with conditional TLS, and `cockroachdb` SQL schema export + restore format guard); verified Go and Python suites (`< 15,000` bytes).
+
 ### ACT-331 -- PR-4a-1: Add Shared `pkg/ops` Primary Discovery (`ops.go`, `ops_test.go`) (`#1017`)
 - **Meta**: `2026-12-07` | `#1017` | `feat/issue-1017-pkg-ops-shared` | added `pkg/ops/ops.go` and `pkg/ops/ops_test.go` (`CommandRunner`, `EngineFamily`, `PickPrimaryContainer` for `mongo`/`mongo8`/`pgpool`/`repli`/`innodb`/`patroni`/`pg18-streaming`), queued `backup.go` and `datasets.go` for `PR-4a-2`/`PR-4a-3` (`< 15,000` bytes); verified Go and Python suites.
 
