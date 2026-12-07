@@ -39,11 +39,12 @@ theme:
   favicon: assets/logo.svg
   features: [navigation.tabs, navigation.tabs.sticky, navigation.sections, navigation.indexes, navigation.top, navigation.tracking, navigation.footer, search.suggest, search.highlight, search.share, content.code.copy, content.code.annotate, content.tabs.link]
   palette:
-    - { media: "(prefers-color-scheme: light)", scheme: default, primary: indigo, accent: cyan, toggle: { icon: material/brightness-7, name: Passer en mode sombre } }
-    - { media: "(prefers-color-scheme: dark)", scheme: slate, primary: indigo, accent: cyan, toggle: { icon: material/brightness-4, name: Passer en mode clair } }
+    - { media: "(prefers-color-scheme: light)", scheme: default, primary: black, accent: cyan, toggle: { icon: material/brightness-7, name: Passer en mode sombre } }
+    - { media: "(prefers-color-scheme: dark)", scheme: slate, primary: black, accent: cyan, toggle: { icon: material/brightness-4, name: Passer en mode clair } }
 plugins: [search]
 extra:
   version: { provider: mike, default: latest }
+  og_image: assets/social-preview.png
   alternate:
     - { name: English, link: ../, lang: en }
     - { name: Français, link: ./, lang: fr }

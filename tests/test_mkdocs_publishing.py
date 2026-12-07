@@ -59,7 +59,7 @@ class TestMkdocsPublishing(unittest.TestCase):
             self.assertEqual(fr_c["theme"]["language"], "fr")
             self.assertEqual({x["lang"] for x in fr_c["extra"]["alternate"]}, {"en", "fr"})
             self.assertNotRegex(json.dumps(fr_c["nav"]), r"(?:_en\.md|01-tutorials|02-how-to-guides|overview-en)")
-        for rel in ("stylesheets/extra.css", "javascripts/katex.js", "assets/logo.svg", "assets/header-banner.svg"):
+        for rel in ("stylesheets/extra.css", "javascripts/katex.js", "assets/logo.svg", "assets/header-banner.svg", "assets/header-banner-light.svg", "assets/social-preview.png"):
             p = ROOT / "docs" / rel
             self.assertTrue(p.is_file() and p.stat().st_size > 0, rel)
 
@@ -111,7 +111,7 @@ class TestMkdocsPublishing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
             dd = td / "docs"
-            for d, f in (("docs/assets", "header-banner.svg"), ("docs/02-how-to-guides", "index.md"), ("docs/03-reference", "s.md"), ("documentation", "INDEX.md"), ("documentation", "supported_products.md")):
+            for d, f in (("docs/assets", "header-banner.svg"), ("docs/assets", "header-banner-light.svg"), ("docs/02-how-to-guides", "index.md"), ("docs/03-reference", "s.md"), ("documentation", "INDEX.md"), ("documentation", "supported_products.md")):
                 (td / d).mkdir(parents=True, exist_ok=True)
                 (td / d / f).write_text("x", encoding="utf-8")
             md = (
@@ -119,7 +119,7 @@ class TestMkdocsPublishing(unittest.TestCase):
                 "[I](../../../documentation/INDEX.md) [R](../../03-reference/s.md) [D](../../02-how-to-guides)\n"
                 "[O1](../../../docs/01-tutorials/s.md) [ExF](file:///etc/passwd) [InF](file:///x/multi-db-docker-env/docs/02-how-to-guides/index.md)\n"
                 "[Env](../../../.env) [Key](../../../ca.key) [Ex](../../../.env.example)\n"
-                '<img src="../../../logo.png"><a href="../../../README.md">R</a><a href="../../../s.kdbx">S</a>\n'
+                '<picture><source media="(prefers-color-scheme: light)" srcset="../../../docs/assets/header-banner-light.svg"><img src="../../../logo.png"></picture><a href="../../../README.md">R</a><a href="../../../s.kdbx">S</a>\n'
                 "```\n[F](../.env)\n```\n`[I](../README.md)`\n"
             )
             rw = hk.rewrite_relative_links(md, "02-how-to-guides/a/b.md", "main", docs_dir=dd)
@@ -128,10 +128,12 @@ class TestMkdocsPublishing(unittest.TestCase):
                 "[C](../../CHANGELOG.md)", "[I](../../documentation/INDEX.md)", "[R](../../03-reference/s.md)",
                 "[D](../../02-how-to-guides/index.md)", "[O1](../../overview-en.md)", "[InF](../../02-how-to-guides/index.md)",
                 "[Ex](https://github.com/jmrenouard/multi-db-docker-env/blob/main/.env.example)",
-                '<img src="../../../assets/header-banner.svg">', '<a href="../../../overview-en.md">R</a>',
+                'srcset="../../../assets/header-banner-light.svg"', '<img src="../../../assets/header-banner.svg">', '<a href="../../../overview-en.md">R</a>',
                 '<a href="#">S</a>', "[F](../.env)", "`[I](../README.md)`", "ExF", "Env Key",
             ):
                 self.assertIn(exp, rw)
+            pic = '<picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/header-banner-light.svg"><img src="docs/assets/header-banner.svg"></picture>'
+            self.assertEqual(hk.rewrite_relative_links(pic, "overview-en.md", "main", docs_dir=dd), '<picture><source media="(prefers-color-scheme: light)" srcset="../assets/header-banner-light.svg"><img src="../assets/header-banner.svg"></picture>')
             for gone in ("file:///etc/passwd", "(.env)", "(ca.key)", "../../../.env"):
                 self.assertNotIn(gone, rw)
             self.assertEqual(hk.rewrite_relative_links("![L](../../logo.png) [R](../../README.md) [G](../02-how-to-guides)", "01-tutorials/lab.md", "main", docs_dir=dd), "![L](../assets/header-banner.svg) [R](../overview-en.md) [G](../02-how-to-guides/index.md)")
