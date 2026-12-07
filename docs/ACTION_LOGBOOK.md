@@ -87,7 +87,7 @@
 ## 2. Completed Actions (`COMPLETED`)
 
 ### ACT-284 -- Lot 4 PR-38c: Universal SQL Workbench & `Test DBs` (`#937`)
-- **Meta**: `2026-12-07` | `#937` | `feat/issue-937-lot4-appjs-workbench-ds` | multi-engine presets/targets, `mdb:open-sql`, multi-env `Test DBs`, `RCA-169`; checks pass (`< 14.8K`).
+- **Meta**: `2026-12-07` | `#937` | `feat/issue-937-lot4-appjs-workbench-ds` | multi-engine presets (`dataset.sql`, `pRd`/`pInf` default), `dsSeq` guards, `mdb:open-sql`, `Test DBs`, `RCA-169`; checks pass (`< 14.8K`).
 
 ### ACT-283 -- Lot 4 PR-38b: `#env-select` & Overview (`#937`)
 - **Meta**: `2026-12-07` | `#937` | `feat/issue-937-lot4-appjs-multienv` (`PR-38c` next) | checks pass (`< 14.8K`).

@@ -46,7 +46,7 @@
     help: lsGet('mdb_help') !== '0',
     env: '', sols: [],
     view: 'overview', auto: true, status: null, ds: null, dbSig: '',
-    tab: '', tabs: {}, job: null, jobId: null, busy: false, seq: 0, poll: null, jpoll: null
+    tab: '', tabs: {}, job: null, jobId: null, busy: false, seq: 0, dsSeq: 0, poll: null, jpoll: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -339,7 +339,12 @@
   async function selectEnv(envId, view) {
     if (view) showView(view);
     if (!envId) return st.status;
-    if (envId !== st.env) { st.status = null; st.tab = ''; st.dbSig = ''; st.job = null; st.jobId = null; clearInterval(st.jpoll); st.jpoll = null; }
+    if (envId !== st.env) {
+      st.status = null; st.ds = null; st.dsSeq++; st.tab = ''; st.dbSig = ''; st.job = null; st.jobId = null;
+      clearInterval(st.jpoll); st.jpoll = null;
+      if ($('d-list')) $('d-list').replaceChildren();
+      if ($('w-pre')) renderPresets();
+    }
     st.env = envId; window.mdbActiveEnv = envId;
     const sel = $('env-select');
     if (sel) { if (![...sel.options].some((o) => o.value === envId)) populateEnvSelect(st.sols); sel.value = envId; }
@@ -694,7 +699,7 @@
   };
   const tabOf = (id) => {
     const pre = presetsFor(st.status && st.status.engine);
-    const defSql = (pre[3] || pre[0] || MYSQL_PRESETS[3])[1];
+    const defSql = (pre.find((x) => x[0] === 'pRd') || pre.find((x) => x[0] === 'pInf') || pre[0] || MYSQL_PRESETS[3])[1];
     return (st.tabs[`${st.env || 'default'}:${id}`] ||= { sql: defSql, db: '', run: false, res: null, hist: [] });
   };
 
@@ -828,10 +833,10 @@
   }
 
   async function refreshDs() {
-    const envAtStart = st.env;
+    const envAtStart = st.env, seq = ++st.dsSeq;
     try {
       const ds = await api(envAtStart ? `/api/datasets?env=${encodeURIComponent(envAtStart)}` : '/api/datasets');
-      if (envAtStart !== st.env) return;
+      if (envAtStart !== st.env || seq !== st.dsSeq) return;
       st.ds = ds;
       banner('d-err', '');
       const jobs = Array.isArray(st.ds.jobs) ? st.ds.jobs : [];
@@ -846,7 +851,7 @@
       }
       renderDs();
       renderJob();
-    } catch (e) { if (envAtStart === st.env) banner('d-err', e.message); }
+    } catch (e) { if (envAtStart === st.env && seq === st.dsSeq) banner('d-err', e.message); }
   }
 
   async function runQuery() {
@@ -873,16 +878,18 @@
 
   async function inject(dataset) {
     const envAtStart = st.env;
+    st.dsSeq++;
     banner('d-err', '');
     try {
       const j = await api('/api/datasets/inject', { method: 'POST', body: { dataset, env: envAtStart } });
       if (envAtStart !== st.env) return;
+      st.dsSeq++;
       st.job = j;
       st.jobId = j.id;
       renderDs();
       renderJob();
       pollJob(j.id);
-    } catch (e) { banner('d-err', e.message); toast(e.message, 'err'); }
+    } catch (e) { if (envAtStart === st.env) { banner('d-err', e.message); toast(e.message, 'err'); } }
   }
 
   function pollJob(id) {
@@ -908,9 +915,9 @@
   }
 
   function renderPresets() {
-    $('w-pre').replaceChildren(...presetsFor(st.status && st.status.engine).map(([k, , tip], i) => {
+    $('w-pre').replaceChildren(...presetsFor(st.status && st.status.engine).map(([k, sql, tip], i) => {
       const b = el('button', 'btn sm', t(k));
-      b.type = 'button'; b.dataset.pre = String(i);
+      b.type = 'button'; b.dataset.pre = String(i); b.dataset.sql = sql;
       if (tip) b.dataset.tip = tip;
       return b;
     }));
@@ -934,14 +941,16 @@
 
   // Listen for cross-module open-sql requests across all catalog environments.
   window.addEventListener('mdb:open-sql', async (e) => {
+    e.stopImmediatePropagation();
+    showView('workbench');
     const d = e.detail || {}, id = d.target || d.container;
     if (d.env && d.env !== st.env) await selectEnv(d.env);
+    if (d.env && d.env !== st.env) return;
     if (id) {
       if (d.sql) tabOf(id).sql = d.sql;
       openSqlTab(id);
     } else {
       if (d.sql && st.tab) tabOf(st.tab).sql = d.sql;
-      showView('workbench');
       renderWb();
     }
   });
@@ -951,8 +960,8 @@
     if (!el) return;
     if (el.dataset.tab) { st.tab = el.dataset.tab; renderTabs(); renderDbs(); return renderWb(); }
     if (el.dataset.pre && st.tab) {
-      const p = presetsFor(st.status && st.status.engine)[+el.dataset.pre];
-      if (p) { tabOf(st.tab).sql = p[1]; $('w-sql').value = p[1]; $('w-sql').focus(); }
+      const sql = el.dataset.sql;
+      if (sql) { tabOf(st.tab).sql = sql; $('w-sql').value = sql; $('w-sql').focus(); }
       return;
     }
     if (el.dataset.h && st.tab) {
@@ -970,6 +979,6 @@
 
   applyLang();
   refreshStatus();
-  onManualRefresh();
+  refreshDs();
   setPoll();
 })();
