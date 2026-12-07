@@ -144,100 +144,29 @@ Pour démarrer une version spécifique, utilisez `make <version_db>`. Le Makefil
 > [!NOTE]
 > **Décommissionnement Fin de Vie (EOL)** : MySQL 5.7, MySQL 8.0, MySQL 9.6, MariaDB 10.6, Percona Server 8.0, Traefik v2.11 et HAProxy 2.9 ont atteint leur fin de vie officielle communautaire et ont été décommissionnés. Consultez la [Matrice des Produits Supportés & Versions Décommissionnées](docs/03-reference-fr/produits-supportes-et-eol.md#versions-décommissionnées-fin-de-vie--eol) pour les dates EOL exactes et les remplacements recommandés.
 
-## 🏗️ Environnement Technique
+## 🗂️ 8 Familles d'Infrastructure (32 Topologies Actives)
 
-### 🌐 Réseautage
+Les 32 topologies actives (11 autonomes et 21 clusters HA, plus 5 EOL = 37 au total) forment 8 familles :
 
-Le projet utilise des sous-réseaux privés standardisés pour l'isolation des clusters :
-
-* **Cluster Galera** : `10.6.0.0/24`
-* **Cluster de Réplication** : `10.5.0.0/24`
-* **Cluster PgPool-II** : `10.8.0.0/24`
-* **InnoDB Cluster** : `10.9.0.0/24`
-* **MongoDB ReplicaSet** : `10.10.0.0/24`
-* **Cluster Patroni** : Docker bridge (auto-assigné)
-
-Ces plages sont cohérentes entre les configurations `docker-compose` et les scripts d'orchestration internes.
-
-### 🔐 Identifiants
-
-Les identifiants par défaut sont centralisés dans `.env` avec `DB_ROOT_PASSWORD`.
-
-* **Utilisateur par défaut** : `root`
-* **Base de données par défaut** : `employees` (après injection)
-
-### Clusters MariaDB (Galera & Réplication)
-
-Architectures MariaDB avancées avec clustering synchrone ou réplication maître/esclave.
-
-| Command            | Icon | Description                                    |
-| :----------------- | :--- | :--------------------------------------------- |
-| `make up-galera`   | 🌐   | Démarre le cluster Galera (3 nœuds)            |
-| `make up-repli`    | 🔄   | Démarre le cluster de Réplication (3 nœuds)    |
-| `make test-galera` | 🧪   | Exécute les tests fonctionnels sur Galera      |
-| `make test-repli`  | 🧪   | Exécute les tests fonctionnels sur Réplication |
+| Famille | Périmètre | Topologies (`./mdb up <env>`) | Routage & TLS |
+| :--- | :--- | :--- | :--- |
+| **1. Autonome** | 11 profils | `mysql97`, `mysql84`, `mariadb123`, `mariadb118`, `mariadb114`, `mariadb1011`, `percona84`, `postgres18`, `postgres17`, `postgres16`, `postgres15` | `traefik:v3` (`:3306`, `:5432`, `:8088`) |
+| **2. MariaDB HA** | 2 clusters | `galera` (`10.6.0.0/24`), `repli` (`10.5.0.0/24`) | `haproxy_galera :3306`, `haproxy_repli :3406`, TLS |
+| **3. MySQL InnoDB** | 2 clusters | `innodb` (`8.4`, `10.9.0.0/24`), `innodb97` (`9.7`, `10.12.0.0/24`) | HAProxy `:6446`/`:6946`, sidecar `:9200`, TLS |
+| **4. PG HA & Pool** | 2 clusters | `patroni` (PG 17 + etcd mTLS), `pgpool` (`10.8.0.0/24`) | HAProxy `:5000`/`:5100`, PgPool `:9999`, mTLS |
+| **5. Réplication PG** | 7 piles | `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep` | Ports hôte `:15431`–`:15549` |
+| **6. PG Multi-Maître** | 6 piles | `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, `yt-cluster` | SQL distribué + `make bench-pg*` |
+| **7. MongoDB NoSQL** | 2 clusters | `mongo` (`7.0`, `10.10.0.0/24`), `mongo8` (`8.0`, `10.11.0.0/24`) | HAProxy `:27100`/`:27200`, `requireTLS` |
+| **8. Plan de Contrôle** | CLI unifiée | `./mdb` (`12` paquets Go), `./mdb ui`, `./mdb pki`, `./mdb images` (`31` images), `./mdb backup`/`restore`/`audit`/`bench` | Localhost `127.0.0.1` + CI |
 
 > [!NOTE]
-> Les clusters MariaDB utilisent une image personnalisée `mariadb_ssh` et ont des ports dédiés (ex: 3511-3513 pour Galera).
-
-### Clusters PostgreSQL HA (Patroni & PgPool-II)
-
-Architectures PostgreSQL avancées avec failover automatique ou pooling de connexions.
-
-| Commande             | Icon | Description                                            |
-| :------------------- | :--- | :----------------------------------------------------- |
-| `make patroni-up`    | 🐘   | Démarre le cluster Patroni HA (3 PG + 3 ETCD + HAProxy) |
-| `make patroni-status`| 📊   | Affiche le statut du cluster Patroni                    |
-| `make test-patroni`  | 🧪   | Exécute les tests fonctionnels Patroni                  |
-| `make patroni-down`  | 🛑   | Arrête le cluster Patroni                               |
-| `make pgpool-up`     | 🐘   | Démarre le cluster PgPool-II (3 PG + PgPool + HAProxy)  |
-| `make pgpool-status` | 📊   | Affiche le statut des nœuds PgPool-II                   |
-| `make test-pgpool`   | 🧪   | Exécute les tests PgPool-II (20 tests)                  |
-| `make pgpool-down`   | 🛑   | Arrête le cluster PgPool-II                             |
-
-> [!NOTE]
-> Patroni construit ses images autonomes non-root depuis `scripts/patroni/Dockerfile.{etcd,postgresql,haproxy}` (construction auto avec `./mdb up patroni` ou `./mdb images build patroni`) et utilise les ports 5000 (RW) / 5001 (RO) / 7000 (Stats HTTPS) / 8008 (REST API mTLS) / 2379 (etcd mTLS). PgPool-II utilise les ports 5100 (RW) / 5101 (RO) / 8406 (Stats).
-
-### MySQL InnoDB Cluster (Group Replication & HAProxy)
-
-Architecture MySQL avancée avec Group Replication et routage transparent.
-
-| Commande             | Icon | Description                                            |
-| :------------------- | :--- | :----------------------------------------------------- |
-| `make innodb-up`     | 🐬   | Démarre InnoDB Cluster (3 MySQL + HAProxy)              |
-| `make innodb-status` | 📊   | Affiche le statut Group Replication                    |
-| `make test-innodb`   | 🧪   | Exécute les tests InnoDB Cluster                        |
-| `make innodb-down`   | 🛑   | Arrête InnoDB Cluster                                   |
-
-> [!NOTE]
-> InnoDB Cluster utilise les ports HAProxy 6446 (RW) et 6447 (RO). Stats : 8407. Accès direct : 4411-4413.
-
-### MongoDB ReplicaSet
-
-Architecture MongoDB avec ReplicaSet et routage HAProxy.
-
-| Commande             | Icon | Description                                            |
-| :------------------- | :--- | :----------------------------------------------------- |
-| `make mongo-up`      | 🍃   | Démarre MongoDB 7.0 ReplicaSet (3 nœuds + HAProxy)     |
-| `make mongo-status`  | 📊   | Affiche le statut du ReplicaSet MongoDB 7.0            |
-| `make test-mongo`    | 🧪   | Exécute les tests MongoDB 7.0 ReplicaSet               |
-| `make mongo-down`    | 🛑   | Arrête MongoDB 7.0 ReplicaSet                          |
-| `make mongo8-up`     | 🍃   | Démarre MongoDB 8.0 ReplicaSet (3 nœuds + HAProxy)     |
-| `make test-mongo8`   | 🧪   | Exécute les tests MongoDB 8.0 ReplicaSet               |
-| `make mongo8-down`   | 🛑   | Arrête MongoDB 8.0 ReplicaSet                          |
-
-> [!NOTE]
-> MongoDB 7.0 utilise le port 27100 (HAProxy), stats 8408, accès direct 27411-27413 (`10.10.0.0/24`). MongoDB 8.0 utilise le port 27200 (HAProxy), stats 8409, accès direct 27511-27513 (`10.11.0.0/24`). Les deux imposent TLS (`requireTLS`).
-
-### PostgreSQL Réplication, Multi-Maître & SQL Distribué (13 Piles Compose, `v2.1.0`–`v2.6.4`)
-
-Les 13 piles PostgreSQL Compose (`pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`) exposent `./mdb up|setup|test|down <pile>`, `make up-<pile>|setup-<pile>|test-<pile>|down-<pile>`, `<pile>-{up,down,status,logs,ps,test}`, `make lint`, `make test`, `make test-pg-extended` (T11–T18), `make bench-pg-v2`, `make bench-pg18` et `make bench-yt-cluster`. Pour `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt), [Présentation](https://dbinvent.com/30p), [`agent.md`](https://dbinvent.com/agent.md)), notez la séparation MIT ([`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite)) vs PolyForm Noncommercial 1.0.0 / Commercial (`ytserv`, `ytctl`). Consultez le [rapport Jepsen](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `51` initial -> `49/49` retestées) et [pg-multimaster-et-benchmarks.md](docs/03-reference-fr/pg-multimaster-et-benchmarks.md).
+> Les identifiants vivent dans `.env` (`DB_ROOT_PASSWORD`, utilisateur `root`, base `employees`). Pour `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt)), notez la séparation MIT (`DBinvent/yt-cluster-lite`) vs PolyForm/Commercial. Consultez [Huit Familles d'Infrastructure](docs/04-explications/huit-familles-infrastructure.md) et [PostgreSQL Multi-Maître](docs/03-reference-fr/pg-multimaster-et-benchmarks.md).
 
 **Exemple : Changer de Base de Données**
 
 ```bash
 ./mdb up mysql84   # Démarre MySQL 8.4 LTS (ou `make mysql84`)
-./mdb up percona84 # Arrête automatiquement mysql84 puis démarre Percona 8.4 LTS
+./mdb up percona84 # Arrête mysql84 puis démarre Percona 8.4 LTS
 ./mdb status && ./mdb lint && ./mdb doctor
 ```
 
