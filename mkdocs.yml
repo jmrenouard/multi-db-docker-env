@@ -78,7 +78,7 @@ nav:
     - 01-tutorials/04-webui-and-mysql97-gr-lab.md
   - How-To Guides:
     - 02-how-to-guides/index.md
-    - Deployment: [02-how-to-guides/deployment/deploy-standalone-and-clusters.md]
+    - Deployment: [02-how-to-guides/deployment/deploy-standalone-and-clusters.md, 02-how-to-guides/deployment/deploy-pg-distributed-and-nosql.md]
     - Operations: [02-how-to-guides/operations/administer-clusters-with-webui.md, 02-how-to-guides/operations/backup-restore-and-switch-engines.md]
     - Incidents: [02-how-to-guides/incident-response/remediate-cluster-failover-and-quorum.md]
     - Security: [02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md]

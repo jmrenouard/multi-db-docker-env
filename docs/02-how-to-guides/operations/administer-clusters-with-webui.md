@@ -19,39 +19,53 @@ a node. Quorum loss blocks writes on the cluster.
 **CAUTION:** Make a verified backup before you restore an archive or delete a
 solution stack. Restore overwrites target schemas and delete removes volumes.
 
-## Start the Web UI and Check Proxy Health
+## Start the Web UI and Switch Environments
 
-1. Start the local Web UI server for your target environment:
+![Web UI Overview on InnoDB Cluster](../../assets/screenshots/webui-overview.png)
+
+1. Start the local Web UI server for your primary environment:
 
 ```bash
 ./mdb ui innodb --port 8090
 ```
 
 2. Open `http://127.0.0.1:8090/` in a local browser.
-3. Check the `Overview` view for HAProxy backend status and node cards.
-4. If `127.0.0.1:8407` times out on Windows WSL2, click `Stats`.
-5. Use the `/haproxy-stats` page to inspect native HAProxy stats through
-   the server bridge.
-6. If you want a compact layout, click `Help: ON` to hide inline help text.
+3. Check `Overview` for HAProxy backend status, node cards, and the `#env-select` switcher.
+4. Select another active stack in `#env-select` to switch all views to `?env=<id>`.
+
+![Web UI Multi-Engine SQL Workbench on PostgreSQL 18](../../assets/screenshots/webui-multi-engine.png)
+
+5. If `127.0.0.1:8407` times out on Windows WSL2, click `Stats`.
+6. Use `/haproxy-stats` to inspect native HAProxy stats through the server bridge.
+7. Click `EN` or `FR` in the header to switch interface labels immediately.
+
+![French Web UI Overview](../../assets/screenshots/webui-overview-fr.png)
+
+8. Click `Help: ON` to hide or show inline help banners and tooltips.
 
 **NOTE:** The `./mdb ui` server binds only to `127.0.0.1` and blocks external
 origins.
 
 ## Run SQL and Inject Sample Datasets
 
+![Web UI SQL Workbench](../../assets/screenshots/webui-workbench.png)
+
 1. Open the `SQL Workbench` view.
 2. Select a node tab or a HAProxy endpoint tab (`haproxy_rw` or `haproxy_ro`).
 3. Select a schema in the database selector.
 4. Type a SQL statement in the editor and press `Ctrl+Enter`.
 5. Open the `Test DBs` view to load sample data from `test_db`.
-6. Click `Inject` next to `sakila` or `employees`.
-7. Wait for the job log to show verification across all cluster nodes.
 
-## Administer MySQL Group Replication
+![Web UI Test DBs](../../assets/screenshots/webui-datasets.png)
+
+6. Click `Inject` next to `sakila`, `employees`, `pg_employees`, or `sirene`.
+7. Wait for the job log to show verification across active nodes.
+
+## Administer Group Replication and Server State
 
 ![Group Replication Admin view](../../assets/screenshots/webui-gr-admin.png)
 
-1. Open the `GR Admin` view and select the `GR Cluster` sub-tab.
+1. Open the `Admin` (`GR Admin`) view and select `GR Cluster` on InnoDB stacks.
 2. Click `Promote` next to a secondary node to switch the primary role.
 3. Confirm the inline prompt to execute the switchover.
 4. Click `Multi-Primary` or `Single-Primary` to change the replication mode.
@@ -66,7 +80,7 @@ origins.
     `SET GLOBAL` values.
 
 **NOTE:** System schemas and protected accounts (`root`, `repl_user`,
-`mysql.*`) stay locked against drop actions.
+`mysql.*`) stay locked against drop actions. Non-GR stacks hide `GR Cluster`.
 
 ## Control All 32 Solutions
 
@@ -74,15 +88,17 @@ origins.
 
 1. Open the `Solutions` view to inspect all 32 active catalog environments.
 2. Filter the catalog by engine, category, active state, or search text.
-3. Click `Up`, `Stop`, `Restart`, or `Test` on a solution card.
+3. Click `Start`, `Stop`, `Restart`, or `Test` on a solution card.
 4. If you want to remove containers and volumes, click `Delete` and confirm.
-5. Click a solution card to open its workspace.
-6. Select `Nodes & Telemetry` to start, stop, or restart a single container.
+5. Click `Manage` on a solution card to open its 2-tab workspace.
+6. Select `Nodes & Containers` to start, stop, or restart one container.
 7. If the solution supports switchover, click `Switchover` and confirm.
-8. Use `Query Console`, `Sessions & Admin`, `Test DBs`, and `Live Logs` to
-   inspect that solution.
+8. Select `Live Logs` to inspect redacted container stdout and stderr output.
+9. Use the quick action buttons to jump to `SQL Workbench`, `Admin`, or `Test DBs`.
 
 ## Manage Backups, Client Access, and Proxies
+
+![Web UI Ops and Proxies](../../assets/screenshots/webui-ops.png)
 
 1. Open the `Ops & Proxies` view and select `Backup & Restore`.
 2. Select an active environment and an optional database name.

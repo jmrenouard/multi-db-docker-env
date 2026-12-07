@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-302 -- Lot 5B PR-47a: EN Distributed PG/NoSQL Deploy Guide & WebUI Guide Sync (`#966`)
+- **Meta**: `2026-12-07` | `#966` | `docs/issue-966-lot5b-en-howtos` | added `deploy-pg-distributed-and-nosql.md`, synced `administer-clusters-with-webui.md` (+ 8 live screenshots), updated `02-how-to-guides/index.md` & `mkdocs.yml`; STE & strict MkDocs pass.
+
 ### ACT-301 -- Lot 5B PR-46b: FR Eight Families Explanation & WebUI Architecture Sync (`#963`)
 - **Meta**: `2026-12-07` | `#963` | `docs/issue-963-lot5b-fr-explanations` | added `huit-familles-infrastructure.md`, synced `architecture-webui-et-healthchecks-gr.md` (+ screenshots), updated `04-explications/index.md`, `mkdocs.fr.yml`, `MIXED_STE_DOCS`; strict MkDocs & STF pass.
 
