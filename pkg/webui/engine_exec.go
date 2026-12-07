@@ -114,21 +114,6 @@ type SolutionDataset struct {
 	Installed   bool   `json:"installed"`
 }
 
-type solDatasetSpec struct {
-	id, name, schema, desc, family, dir string
-	files, dumps                        []string
-	commands, stdinOnly                 bool
-}
-
-var solDatasets = []solDatasetSpec{
-	{id: "sakila", name: "Sakila", schema: "sakila", desc: "DVD rental schema (16 InnoDB tables, fast)", family: "mysql", dir: "sakila", files: []string{"sakila-mv-schema.sql", "sakila-mv-data.sql"}, commands: true},
-	{id: "employees", name: "Employees", schema: "employees", desc: "HR sample DB (300k employees, 2.8M salaries)", family: "mysql", dir: "employees", files: []string{"employees.sql"}, commands: true},
-	{id: "employees_partitioned", name: "Employees (Partitioned)", schema: "employees", desc: "Partitioned salaries & titles HR schema", family: "mysql", dir: "employees", files: []string{"employees_partitioned.sql"}, commands: true},
-	{id: "employees_objects", name: "Employees Objects", schema: "employees", desc: "Stored functions, views & procedures add-on", family: "mysql", dir: "employees", files: []string{"objects.sql"}, stdinOnly: true},
-	{id: "pg_employees", name: "Employees (PostgreSQL)", schema: "employees", desc: "PostgreSQL port of the HR sample database", family: "postgres", dir: "postgresql", files: []string{"employees.sql"}, dumps: []string{"load_departments.dump", "load_employees.dump", "load_dept_emp.dump", "load_dept_manager.dump", "load_titles.dump", "load_salaries1.dump", "load_salaries2.dump", "load_salaries3.dump"}},
-	{id: "sirene", name: "SIRENE (PostgreSQL)", schema: "sirene", desc: "Synthetic French business registry 3NF dataset", family: "postgres", dir: "sirene", files: []string{"load_sirene.sql"}},
-}
-
 func engineFamily(engine string) string {
 	switch strings.ToLower(engine) {
 	case "mysql", "mariadb", "percona":
@@ -724,20 +709,6 @@ func (s *Server) execSolutionSwitchover(ctx context.Context, env catalog.Environ
 	}
 }
 
-func (s *Server) solDatasetAvailable(sp solDatasetSpec) bool {
-	for _, f := range sp.files {
-		if _, err := os.Stat(filepath.Join(s.cfg.TestDBDir, sp.dir, f)); err != nil {
-			return false
-		}
-	}
-	for _, d := range sp.dumps {
-		if _, err := os.Stat(filepath.Join(s.cfg.TestDBDir, "employees", d)); err != nil {
-			return false
-		}
-	}
-	return len(sp.files) > 0
-}
-
 func (s *Server) listSolutionDatasets(ctx context.Context, env catalog.Environment, ctrs []catContainer) (bool, []SolutionDataset) {
 	fam := engineFamily(env.Engine)
 	if fam != "mysql" && fam != "postgres" {
@@ -753,45 +724,42 @@ func (s *Server) listSolutionDatasets(ctx context.Context, env catalog.Environme
 		}
 	}
 	out := []SolutionDataset{}
-	for _, sp := range solDatasets {
-		if sp.family == fam {
-			out = append(out, SolutionDataset{
-				ID: sp.id, Name: sp.name, Schema: sp.schema, Description: sp.desc,
-				Available: s.solDatasetAvailable(sp), Installed: installed[sp.schema],
-			})
+	for _, sp := range catalogDatasets() {
+		if sp.Family == fam {
+			out = append(out, SolutionDataset{ID: sp.ID, Name: sp.Name, Schema: sp.Schema, Description: sp.Description, Available: s.datasetAvailable(sp), Installed: installed[sp.Schema]})
 		}
 	}
 	return true, out
 }
 
-func (s *Server) injectSolutionDataset(ctx context.Context, env catalog.Environment, ctr string, sp solDatasetSpec, logf func(string)) error {
-	if sp.stdinOnly {
-		b, err := os.ReadFile(filepath.Join(s.cfg.TestDBDir, sp.dir, sp.files[0]))
+func (s *Server) injectSolutionDataset(ctx context.Context, env catalog.Environment, ctr string, sp DatasetSpec, logf func(string)) error {
+	if sp.PipeStdin {
+		b, err := os.ReadFile(filepath.Join(s.cfg.TestDBDir, sp.Dir, sp.Files[0]))
 		if err != nil {
 			return err
 		}
-		logf(fmt.Sprintf("Piping %s into %s...", sp.files[0], ctr))
+		logf(fmt.Sprintf("Piping %s into %s...", sp.Files[0], ctr))
 		if _, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", string(b), false, false, ""); err != nil || code != 0 {
-			return fmt.Errorf("%s failed: %s", sp.files[0], s.redact(errMsg(se, err)))
+			return fmt.Errorf("%s failed: %s", sp.Files[0], s.redact(errMsg(se, err)))
 		}
 		return nil
 	}
-	src := filepath.ToSlash(filepath.Join(s.cfg.TestDBDir, sp.dir))
+	src := filepath.ToSlash(filepath.Join(s.cfg.TestDBDir, sp.Dir))
 	logf(fmt.Sprintf("Copying %s into %s:/var/tmp/", src, ctr))
 	if _, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", "cp", src, ctr+":/var/tmp/"); err != nil || code != 0 {
 		return errors.New("docker cp failed: " + s.redact(errMsg(se, err)))
 	}
-	workDir := "/var/tmp/" + filepath.Base(sp.dir)
-	if sp.family == "mysql" {
-		for _, f := range sp.files {
+	workDir := "/var/tmp/" + filepath.Base(sp.Dir)
+	if sp.Family == "mysql" {
+		for _, f := range sp.Files {
 			logf(fmt.Sprintf("Executing %s on %s...", f, ctr))
-			if _, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", "SOURCE "+f+";", false, sp.commands, workDir); err != nil || code != 0 {
+			if _, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", "SOURCE "+f+";", false, sp.Commands, workDir); err != nil || code != 0 {
 				return fmt.Errorf("%s failed: %s", f, s.redact(errMsg(se, err)))
 			}
 		}
 		return nil
 	}
-	if sp.id == "sirene" {
+	if sp.ID == "sirene" {
 		_, _, _, _ = s.execEngine(ctx, "postgres", ctr, "", "CREATE DATABASE sirene;", false, false, "")
 		logf("Executing load_sirene.sql on " + ctr)
 		args := []string{"exec", "-i", "-w", workDir, "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "psql", "-U", "postgres", "-d", "sirene", "-v", "ON_ERROR_STOP=1", "-f", "load_sirene.sql"}
@@ -805,7 +773,7 @@ func (s *Server) injectSolutionDataset(ctx context.Context, env catalog.Environm
 	if _, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", args...); err != nil || code != 0 {
 		return errors.New("employees.sql failed: " + s.redact(errMsg(se, err)))
 	}
-	for _, dump := range sp.dumps {
+	for _, dump := range sp.Dumps {
 		b, err := os.ReadFile(filepath.Join(s.cfg.TestDBDir, "employees", dump))
 		if err != nil {
 			return err

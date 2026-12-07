@@ -705,20 +705,12 @@ func (s *Server) handleSolutionDatasetInject(w http.ResponseWriter, r *http.Requ
 	if !decodeCatJSON(w, r, 4<<10, &req) {
 		return
 	}
-	fam := engineFamily(env.Engine)
-	var spec solDatasetSpec
-	found := false
-	for _, sp := range solDatasets {
-		if sp.id == strings.ToLower(strings.TrimSpace(req.Dataset)) && sp.family == fam {
-			spec, found = sp, true
-			break
-		}
-	}
+	spec, found := findCatalogDataset(engineFamily(env.Engine), req.Dataset)
 	if !found {
 		writeCatErr(w, http.StatusBadRequest, "dataset not compatible with "+env.Engine)
 		return
 	}
-	if !s.solDatasetAvailable(spec) {
+	if !s.datasetAvailable(spec) {
 		writeCatErr(w, http.StatusBadRequest, "dataset files not found under test_db")
 		return
 	}
@@ -728,32 +720,17 @@ func (s *Server) handleSolutionDatasetInject(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	target := strings.TrimSpace(req.Container)
-	if target != "" {
-		if c, ok := findEnvContainer(ctrs, target); !ok || c.State != "running" || c.Kind != "node" {
+	target := s.pickDatasetTarget(ctx, env, ctrs, req.Container)
+	if target == "" {
+		if strings.TrimSpace(req.Container) != "" {
 			writeCatErr(w, http.StatusBadRequest, "container is not a running node of "+env.ID)
 			return
 		}
-	} else {
-		for _, c := range ctrs {
-			if c.State != "running" || c.Kind != "node" {
-				continue
-			}
-			if target == "" {
-				target = c.Name
-			}
-			if n := s.probeSolutionNode(ctx, env, c); n.Reachable && !n.ReadOnly {
-				target = c.Name
-				break
-			}
-		}
-		if target == "" {
-			writeCatErr(w, http.StatusConflict, "no running node available for "+env.ID)
-			return
-		}
+		writeCatErr(w, http.StatusConflict, "no running node available for "+env.ID)
+		return
 	}
 	st := s.catJobs()
-	job, snap, err := st.start(env.ID, "inject:"+spec.id, fmt.Sprintf("Queued dataset %s on %s (%s)", spec.id, target, env.ID))
+	job, snap, err := st.start(env.ID, "inject:"+spec.ID, fmt.Sprintf("Queued dataset %s on %s (%s)", spec.ID, target, env.ID))
 	if err != nil {
 		writeCatErr(w, http.StatusConflict, err.Error())
 		return
@@ -766,7 +743,7 @@ func (s *Server) handleSolutionDatasetInject(w http.ResponseWriter, r *http.Requ
 			st.finish(s, job, "failed", 1, err.Error())
 			return
 		}
-		st.appendLog(s, job, fmt.Sprintf("Dataset %s injected successfully on %s", spec.id, target))
+		st.appendLog(s, job, fmt.Sprintf("Dataset %s injected successfully on %s", spec.ID, target))
 		st.finish(s, job, "succeeded", 0, "")
 	}()
 	writeJSON(w, http.StatusAccepted, snap)

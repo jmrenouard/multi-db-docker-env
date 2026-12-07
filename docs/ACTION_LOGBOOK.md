@@ -86,6 +86,11 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-277 -- Lot 4 PR-37a: Unify Dataset Specs & Availability in `datasets.go` (`#927`)
+- **Date / Issue / Branch**: `2026-12-07T01:10Z` | `#927` | `feat/issue-927-lot4-unified-datasets`
+- **Request**: Unify `solDatasets` + `solDatasetAvailable` into `datasets.go`, keeping `/api/solution/{env}/datasets*` working (`?env=<id>` on `/api/datasets` follows in `PR-37b`).
+- **Changes / Result**: Unified `DatasetSpec`, `catalogDatasets`, `findCatalogDataset`, `datasetAvailable`, and `pickDatasetTarget` in `datasets.go`, updated `engine_exec.go` and `catalog_admin.go`; `go vet`, `go test -race`, `go test`, `unittest` pass (`< 14.8K`).
+
 ### ACT-276 -- Lot 4 PR-36b: Multi-Env `NewServer`/`DetectEnv` & `/api/query` (`#925`)
 - **Date / Issue / Branch**: `2026-12-07T01:01Z` | `#925` | `feat/issue-925-lot4-multienv-query`
 - **Request**: Support active catalog envs in `NewServer`/`DetectEnv` and unify `/api/query`.
