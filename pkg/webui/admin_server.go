@@ -149,6 +149,13 @@ func (s *Server) execOnTargetNode(w http.ResponseWriter, r *http.Request, target
 	s.execAdminMutation(w, ctx, target, sql, "", payload)
 }
 
+func reqEnv(raw string, r *http.Request) string {
+	if strings.TrimSpace(raw) != "" {
+		return raw
+	}
+	return r.URL.Query().Get("env")
+}
+
 func (s *Server) adminCatalogTarget(w http.ResponseWriter, ctx context.Context, env catalog.Environment, reqTarget string) (string, bool) {
 	ctrs, ok := s.envContainers(w, ctx, env)
 	if !ok {
@@ -219,12 +226,12 @@ func (s *Server) handleAdminKill(w http.ResponseWriter, r *http.Request) {
 	if !decodeAdminJSON(w, r, &req) {
 		return
 	}
-	rawEnv := req.Env
-	if strings.TrimSpace(rawEnv) == "" {
-		rawEnv = r.URL.Query().Get("env")
-	}
-	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, rawEnv)
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, reqEnv(req.Env, r))
 	if !ok {
+		return
+	}
+	if req.ThreadID > 0 && req.PID > 0 && req.ThreadID != req.PID {
+		badReq(w, "conflicting thread_id and pid")
 		return
 	}
 	pid := max(req.ThreadID, req.PID)
@@ -431,17 +438,18 @@ func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleAdminVariablesList(w http.ResponseWriter, r *http.Request) {
-	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
-	if !ok {
-		return
-	}
-	prefix, sql := strings.TrimSpace(r.URL.Query().Get("prefix")), "SHOW GLOBAL VARIABLES;"
+	prefix := strings.TrimSpace(r.URL.Query().Get("prefix"))
+	sql := "SHOW GLOBAL VARIABLES;"
 	if prefix != "" && prefix != "all" {
 		if !validDBName.MatchString(prefix) {
 			badReq(w, "invalid prefix")
 			return
 		}
 		sql = fmt.Sprintf("SHOW GLOBAL VARIABLES LIKE '%s%%';", strings.ReplaceAll(prefix, "_", `\_`))
+	}
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	if !ok {
+		return
 	}
 	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
 		writeJSON(w, 200, map[string]any{"env": env.ID, "engine": env.Engine, "supported": false, "prefix": prefix, "variables": []VariableItem{}, "allowlist": []TunableVarSpec{}, "tunable": []TunableVarSpec{}})
@@ -468,14 +476,27 @@ func (s *Server) handleAdminVariablesList(w http.ResponseWriter, r *http.Request
 		}
 		_, rows, _ = parseTSVRows(string(out), true, 1000)
 	}
-	vars := make([]VariableItem, 0, len(rows))
+	vars, allow := make([]VariableItem, 0, len(rows)), tunableVarsFor(isInnoDB)
 	for _, row := range rows {
 		if name := colAt(row, 0); name != "" {
 			_, tunable := findTunableVar(name)
-			vars = append(vars, VariableItem{name, colAt(row, 1), tunable})
+			vars = append(vars, VariableItem{name, colAt(row, 1), tunable && (isInnoDB || !strings.HasPrefix(name, "group_replication_"))})
 		}
 	}
-	writeJSON(w, 200, map[string]any{"env": envID, "engine": eng, "supported": true, "target": target, "prefix": prefix, "variables": vars, "allowlist": tunableVariables, "tunable": tunableVariables})
+	writeJSON(w, 200, map[string]any{"env": envID, "engine": eng, "supported": true, "target": target, "prefix": prefix, "variables": vars, "allowlist": allow, "tunable": allow})
+}
+
+func tunableVarsFor(isInnoDB bool) []TunableVarSpec {
+	if isInnoDB {
+		return tunableVariables
+	}
+	out := []TunableVarSpec{}
+	for _, v := range tunableVariables {
+		if !strings.HasPrefix(v.Name, "group_replication_") {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request) {
@@ -483,20 +504,16 @@ func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request)
 	if !decodeAdminJSON(w, r, &req) {
 		return
 	}
-	rawEnv := req.Env
-	if strings.TrimSpace(rawEnv) == "" {
-		rawEnv = r.URL.Query().Get("env")
-	}
-	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, rawEnv)
+	env, isInnoDB, prof, ok := s.resolveAdminEnv(w, reqEnv(req.Env, r))
 	if !ok {
 		return
 	}
 	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
-		badReq(w, "only supported for MySQL-family engines")
+		badReq(w, "mysql-family only")
 		return
 	}
 	spec, ok := findTunableVar(req.Name)
-	if !ok {
+	if !ok || (!isInnoDB && strings.HasPrefix(spec.Name, "group_replication_")) {
 		badReq(w, "variable not allowlisted")
 		return
 	}

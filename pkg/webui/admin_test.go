@@ -624,30 +624,31 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 		return []byte("OK\n"), nil, 0, nil
 	}}
 	h := NewServer(Config{Env: "innodb", Runner: r}).Handler()
-	for _, tc := range [][3]string{
-		{"/api/admin/processlist?env=patroni", `"container":"node1"`, `"id":77`},
-		{"/api/admin/variables?env=patroni", `"supported":false`, `"tunable":[]`},
-		{"/api/admin/variables?env=galera&target=galera_node1", `"supported":true`, `"250"`},
-		{"/api/admin/processlist?env=innodb97&target=mysql97_node2", `"env":"innodb97"`, `"id":91`},
+	for _, tc := range [][4]string{
+		{"/api/admin/processlist?env=patroni", `"container":"node1"`, `"id":77`, ""},
+		{"/api/admin/variables?env=patroni", `"supported":false`, `"tunable":[]`, ""},
+		{"/api/admin/variables?env=galera&target=galera_node1", `"target":"galera_node1"`, `"250"`, "group_replication_"},
+		{"/api/admin/processlist?env=innodb97&target=mysql97_node2", `"target":"mysql97_node2"`, `"id":91`, ""},
 	} {
-		if b := adminReq(t, h, "GET", tc[0], "", 200).Body.String(); !has(b, tc[1]) || !has(b, tc[2]) {
+		if b := adminReq(t, h, "GET", tc[0], "", 200).Body.String(); !has(b, tc[1]) || !has(b, tc[2]) || (tc[3] != "" && has(b, tc[3])) {
 			t.Fatal(tc[0], b)
 		}
 	}
-	for _, tc := range [][3]string{
-		{"GET", "/api/admin/processlist?env=unknown", ""},
-		{"POST", "/api/admin/kill", `{"env":"mongo","target":"mongo1","thread_id":1}`},
-		{"POST", "/api/admin/variables", `{"env":"patroni","target":"node1","name":"max_connections","value":"200"}`},
+	adminReq(t, h, "GET", "/api/admin/processlist?env=unknown", "", 400)
+	for _, tc := range []struct {
+		p, b string
+		w    int
+	}{
+		{"/api/admin/kill", `{"env":"mongo","target":"mongo1","thread_id":1}`, 400},
+		{"/api/admin/kill", `{"target":"mysql_node1","thread_id":1,"pid":2}`, 400},
+		{"/api/admin/variables", `{"env":"patroni","target":"node1","name":"max_connections","value":"200"}`, 400},
+		{"/api/admin/variables", `{"env":"galera","target":"galera_node1","name":"group_replication_consistency","value":"EVENTUAL"}`, 400},
+		{"/api/admin/kill", `{"env":"patroni","target":"node1","thread_id":77}`, 200},
+		{"/api/admin/variables", `{"env":"galera","target":"galera_node1","name":"max_connections","value":"300"}`, 200},
+		{"/api/admin/kill", `{"env":"innodb97","target":"mysql97_node2","thread_id":91,"mode":"connection"}`, 200},
+		{"/api/admin/variables", `{"env":"innodb97","target":"mysql97_node2","name":"max_connections","value":"333"}`, 200},
 	} {
-		adminReq(t, h, tc[0], tc[1], tc[2], 400)
-	}
-	for _, tc := range [][2]string{
-		{"/api/admin/kill", `{"env":"patroni","target":"node1","thread_id":77}`},
-		{"/api/admin/variables", `{"env":"galera","target":"galera_node1","name":"max_connections","value":"300"}`},
-		{"/api/admin/kill", `{"env":"innodb97","target":"mysql97_node2","thread_id":91,"mode":"connection"}`},
-		{"/api/admin/variables", `{"env":"innodb97","target":"mysql97_node2","name":"max_connections","value":"333"}`},
-	} {
-		adminReq(t, h, "POST", tc[0], tc[1], 200)
+		adminReq(t, h, "POST", tc.p, tc.b, tc.w)
 	}
 	mu.Lock()
 	joined := strings.Join(cmds, "\n")
