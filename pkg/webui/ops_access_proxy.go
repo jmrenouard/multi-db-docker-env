@@ -83,23 +83,6 @@ type OpsAvailEnv struct {
 	Running     bool   `json:"running"`
 }
 
-type opsProxyDef struct {
-	name, pType, role, ctr, statsURI string
-	hostPort, intPort                int
-	tls                              bool
-}
-
-type opsPodDef struct {
-	ctr, role         string
-	hostPort, intPort int
-}
-
-type opsTopoSpec struct {
-	tls     bool
-	proxies []opsProxyDef
-	pods    []opsPodDef
-}
-
 func (s *Server) registerOpsAccessProxyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/access", s.guardAPI(s.handleOpsAccess))
 	mux.HandleFunc("/api/ops/proxies", s.guardAPI(s.handleOpsProxies))
@@ -146,46 +129,6 @@ func opsFindLive(live []opsLiveCtr, name string) (opsLiveCtr, bool) {
 	return opsLiveCtr{}, false
 }
 
-func opsSpecForEnv(env catalog.Environment) opsTopoSpec {
-	dbTLS := env.TLSDir != "" || len(env.RequiredCerts) > 0
-	sp := opsTopoSpec{tls: dbTLS}
-	for _, n := range env.Nodes {
-		sp.pods = append(sp.pods, opsPodDef{n.Container, n.Role, n.HostPort, n.InternalPort})
-	}
-	if len(sp.pods) == 0 && env.Container != "" {
-		port := env.DefaultPort
-		if port <= 0 {
-			port = catalog.ResolveEnginePort(env.Engine, env.ID)
-		}
-		sp.pods = []opsPodDef{{env.Container, "STANDALONE", 0, port}}
-	}
-	for _, wantHA := range []bool{false, true} {
-		for _, px := range env.Proxies {
-			if (px.Type == "haproxy") != wantHA {
-				continue
-			}
-			switch px.Type {
-			case "haproxy":
-				sp.proxies = append(sp.proxies, opsProxyDef{"HAProxy RW", "haproxy", "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS})
-				if px.ROPort > 0 {
-					sp.proxies = append(sp.proxies, opsProxyDef{"HAProxy RO", "haproxy", "RO", px.Container, "", px.ROPort, px.InternalROPort, dbTLS})
-				}
-				if px.StatsPort > 0 {
-					sp.proxies = append(sp.proxies, opsProxyDef{"HAProxy Stats", "haproxy", "Stats", px.Container, px.StatsURI, px.StatsPort, px.InternalStatsPort, px.TLS})
-				}
-			case "traefik":
-				sp.proxies = append(sp.proxies, opsProxyDef{"Traefik Proxy", "traefik", "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS})
-				if px.StatsPort > 0 {
-					sp.proxies = append(sp.proxies, opsProxyDef{"Traefik Dashboard", "traefik", "Dashboard", px.Container, px.StatsURI, px.StatsPort, px.InternalStatsPort, px.TLS})
-				}
-			default:
-				sp.proxies = append(sp.proxies, opsProxyDef{px.Name, px.Type, "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS})
-			}
-		}
-	}
-	return sp
-}
-
 func opsClientStrings(env catalog.Environment, hostPort, intPort int, ctr, execCtr string, isPod, tls bool, ca string) (string, string, string) {
 	res := catalog.BuildClientCommand(catalog.ClientCmdOptions{
 		Engine:       env.Engine,
@@ -203,34 +146,42 @@ func opsClientStrings(env catalog.Environment, hostPort, intPort int, ctr, execC
 }
 
 func opsBuildEnvAccess(env catalog.Environment, live []opsLiveCtr) OpsEnvAccess {
-	spec := opsSpecForEnv(env)
 	ca := catalog.ResolveCACert(env)
-	execCtr := env.Container
-	if len(spec.pods) > 0 {
-		execCtr = spec.pods[0].ctr
+	dbTLS := env.TLSDir != "" || len(env.RequiredCerts) > 0
+	nodes := env.Nodes
+	if len(nodes) == 0 && env.Container != "" {
+		port := env.DefaultPort
+		if port <= 0 {
+			port = catalog.ResolveEnginePort(env.Engine, env.ID)
+		}
+		nodes = []catalog.NodeSpec{{ID: env.Container, Container: env.Container, Role: "STANDALONE", InternalPort: port}}
 	}
-	pods := make([]OpsPodEndpoint, 0, len(spec.pods))
+	execCtr := env.Container
+	if len(nodes) > 0 {
+		execCtr = nodes[0].Container
+	}
+	pods := make([]OpsPodEndpoint, 0, len(nodes))
 	anyRun := false
-	for _, pd := range spec.pods {
-		ctrName, hp, running := pd.ctr, pd.hostPort, false
-		if lc, ok := opsFindLive(live, pd.ctr); ok {
+	for _, pd := range nodes {
+		ctrName, hp, running := pd.Container, pd.HostPort, false
+		if lc, ok := opsFindLive(live, pd.Container); ok {
 			ctrName, running, anyRun = lc.Name, true, true
-			if p := opsParsePublishedPorts(lc.Ports)[pd.intPort]; p > 0 {
+			if p := opsParsePublishedPorts(lc.Ports)[pd.InternalPort]; p > 0 {
 				hp = p
 			}
-			if execCtr == pd.ctr {
+			if execCtr == pd.Container {
 				execCtr = lc.Name
 			}
 		}
-		cli, dsn, dex := opsClientStrings(env, hp, pd.intPort, ctrName, ctrName, true, spec.tls, ca)
-		pods = append(pods, OpsPodEndpoint{ctrName, pd.ctr, pd.role, "127.0.0.1", hp, pd.intPort, running, spec.tls, ca, cli, dsn, dex})
+		cli, dsn, dex := opsClientStrings(env, hp, pd.InternalPort, ctrName, ctrName, true, dbTLS, ca)
+		pods = append(pods, OpsPodEndpoint{ctrName, pd.Container, pd.Role, "127.0.0.1", hp, pd.InternalPort, running, dbTLS, ca, cli, dsn, dex})
 	}
-	proxies := make([]OpsProxyEndpoint, 0, len(spec.proxies))
-	for _, px := range spec.proxies {
-		ctrName, hp, running := px.ctr, px.hostPort, false
-		if lc, ok := opsFindLive(live, px.ctr); ok {
+	proxies := []OpsProxyEndpoint{}
+	appendPx := func(name, pType, role, ctr, statsURI string, hostPort, intPort int, tls bool) {
+		ctrName, hp, running := ctr, hostPort, false
+		if lc, ok := opsFindLive(live, ctr); ok {
 			ctrName, running = lc.Name, true
-			if p := opsParsePublishedPorts(lc.Ports)[px.intPort]; p > 0 {
+			if p := opsParsePublishedPorts(lc.Ports)[intPort]; p > 0 {
 				hp = p
 			}
 			if env.Category == catalog.CategoryCluster {
@@ -238,26 +189,50 @@ func opsBuildEnvAccess(env catalog.Environment, live []opsLiveCtr) OpsEnvAccess 
 			}
 		}
 		var cli, dsn, dex string
-		if px.role == "Stats" || px.role == "Dashboard" {
+		if role == "Stats" || role == "Dashboard" {
 			scheme := "http"
-			if px.tls {
+			if tls {
 				scheme = "https"
 			}
-			dsn = fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, hp, px.statsURI)
+			dsn = fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, hp, statsURI)
 			cli = "curl -s " + dsn
-			if px.pType == "haproxy" {
-				dex = fmt.Sprintf(`printf "GET %s;csv HTTP/1.0\r\nHost: localhost\r\n\r\n" | docker exec -i %s socat - TCP:127.0.0.1:%d`, px.statsURI, ctrName, px.intPort)
+			if pType == "haproxy" {
+				dex = fmt.Sprintf(`printf "GET %s;csv HTTP/1.0\r\nHost: localhost\r\n\r\n" | docker exec -i %s socat - TCP:127.0.0.1:%d`, statsURI, ctrName, intPort)
 			} else {
-				dex = fmt.Sprintf("docker exec -i %s wget -qO- http://127.0.0.1:%d%s", ctrName, px.intPort, px.statsURI)
+				dex = fmt.Sprintf("docker exec -i %s wget -qO- http://127.0.0.1:%d%s", ctrName, intPort, statsURI)
 			}
 		} else {
 			targetExec := execCtr
-			if px.pType == "pgpool" {
+			if pType == "pgpool" {
 				targetExec = ctrName
 			}
-			cli, dsn, dex = opsClientStrings(env, hp, px.intPort, ctrName, targetExec, false, px.tls, ca)
+			cli, dsn, dex = opsClientStrings(env, hp, intPort, ctrName, targetExec, false, tls, ca)
 		}
-		proxies = append(proxies, OpsProxyEndpoint{px.name, px.pType, px.role, "127.0.0.1", hp, ctrName, px.intPort, running, px.tls, ca, cli, dsn, dex})
+		proxies = append(proxies, OpsProxyEndpoint{name, pType, role, "127.0.0.1", hp, ctrName, intPort, running, tls, ca, cli, dsn, dex})
+	}
+	for _, wantHA := range []bool{false, true} {
+		for _, px := range env.Proxies {
+			if (px.Type == "haproxy") != wantHA {
+				continue
+			}
+			switch px.Type {
+			case "haproxy":
+				appendPx("HAProxy RW", "haproxy", "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS)
+				if px.ROPort > 0 {
+					appendPx("HAProxy RO", "haproxy", "RO", px.Container, "", px.ROPort, px.InternalROPort, dbTLS)
+				}
+				if px.StatsPort > 0 {
+					appendPx("HAProxy Stats", "haproxy", "Stats", px.Container, px.StatsURI, px.StatsPort, px.InternalStatsPort, px.TLS)
+				}
+			case "traefik":
+				appendPx("Traefik Proxy", "traefik", "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS)
+				if px.StatsPort > 0 {
+					appendPx("Traefik Dashboard", "traefik", "Dashboard", px.Container, px.StatsURI, px.StatsPort, px.InternalStatsPort, px.TLS)
+				}
+			default:
+				appendPx(px.Name, px.Type, "RW", px.Container, "", px.RWPort, px.InternalRWPort, dbTLS)
+			}
+		}
 	}
 	return OpsEnvAccess{env.ID, env.Engine, env.Version, env.Description, anyRun, proxies, pods}
 }
