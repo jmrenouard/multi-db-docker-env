@@ -70,6 +70,12 @@ func TestQueryMultiEnvCatalogAndCrossEnvRouting(t *testing.T) {
 		if strings.Contains(j, "mysql97_node1") {
 			return []byte("__mdb_host\t__mdb_ro\nmysql97_node1\t0\nv\n9.7\n"), nil, 0, nil
 		}
+		if strings.Contains(j, "-h haproxy") {
+			if !strings.Contains(j, " mysql_node1 ") {
+				return nil, []byte("missing node container"), 1, errors.New("empty container")
+			}
+			return []byte("__mdb_host\t__mdb_ro\nmysql_node1\t0\nv\n8.4\n"), nil, 0, nil
+		}
 		return []byte("id\tname\n1\tok\n"), nil, 0, nil
 	}}
 	h := NewServer(Config{Env: "patroni", Runner: r}).Handler()
@@ -81,6 +87,7 @@ func TestQueryMultiEnvCatalogAndCrossEnvRouting(t *testing.T) {
 		{`{"env":"postgres18","target":"postgres-18","sql":"SELECT 1"}`, "postgres", "postgres-18", 200},
 		{`{"env":"mongo","target":"mongo1","sql":"db.runCommand({ping:1})"}`, "mongodb", "mongo1", 200},
 		{`{"env":"innodb97","target":"mysql97_node1","sql":"SELECT @@version"}`, "mysql", "mysql97_node1", 200},
+		{`{"env":"innodb","target":"haproxy_rw","sql":"SELECT @@version"}`, "mysql", "haproxy_rw", 200},
 		{`{"env":"postgres18","target":"mongo1","sql":"SELECT 1"}`, "", "", 400},
 		{`{"env":"unknown","target":"postgres-18","sql":"SELECT 1"}`, "", "", 400},
 	} {

@@ -127,7 +127,7 @@ func (s *Server) resolveEnv(w http.ResponseWriter, raw string) (catalog.Environm
 	if raw = strings.TrimSpace(raw); raw == "" {
 		raw = s.env.ID
 	}
-	if s.cfg.Profile != nil && strings.EqualFold(raw, s.env.ID) {
+	if s.cfg.CustomEnv != nil && strings.EqualFold(raw, s.env.ID) {
 		return s.env, true, true
 	}
 	env, found := catalog.DefaultCatalog().Lookup(raw)
@@ -333,7 +333,7 @@ func (s *Server) failJob(j *Job, code int, prefix string, out, se []byte, err er
 func (s *Server) runInjectJob(j *Job, spec DatasetSpec, env catalog.Environment) {
 	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, 5*time.Minute)
 	defer cancel()
-	primary, workDir := s.findPrimaryNodeFor(ctx, profileForCatalogEnv(env)), ""
+	primary, workDir := s.findPrimaryNodeFor(ctx, env), ""
 	s.appendJobLog(j, "Primary: "+primary)
 	if !spec.PipeStdin {
 		src := filepath.ToSlash(filepath.Join(s.cfg.TestDBDir, spec.Dir))

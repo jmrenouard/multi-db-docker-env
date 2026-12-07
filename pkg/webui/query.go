@@ -59,7 +59,7 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		reqEnv = s.env.ID
 	}
 	env, found := catalog.DefaultCatalog().Lookup(reqEnv)
-	customProf := s.cfg.Profile != nil && strings.EqualFold(reqEnv, s.env.ID)
+	customProf := s.cfg.CustomEnv != nil && strings.EqualFold(reqEnv, s.env.ID)
 	if (!found || env.Status != catalog.StatusActive) && !customProf {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown or EOL environment"})
 		return

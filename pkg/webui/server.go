@@ -67,6 +67,13 @@ func envNodeHostPort(env catalog.Environment, nd catalog.NodeSpec) int {
 	return max(nd.InternalPort, env.DefaultPort)
 }
 
+func envStatsPort(env catalog.Environment) int {
+	if px, ok := catalog.PrimaryProxy(env); ok && px.Type == "haproxy" {
+		return px.StatsPort
+	}
+	return 0
+}
+
 func envRoutes(env catalog.Environment) []targetRoute {
 	out := make([]targetRoute, 0, len(env.Nodes)+2)
 	for i, n := range env.Nodes {
@@ -146,6 +153,7 @@ type Config struct {
 	Env, Version, Password, TestDBDir, StatsURL string
 	Port, StatsPort, MaxRows, MaxOutput         int
 	Profile                                     *ClusterProfile
+	CustomEnv                                   *catalog.Environment
 	Runner                                      Runner
 	StatsFetcher                                StatsFetcher
 	QueryTimeout                                time.Duration
@@ -244,7 +252,9 @@ func profileForCatalogEnv(env catalog.Environment) ClusterProfile {
 func NewServer(cfg Config) *Server {
 	profiles := DefaultProfiles()
 	prof := profiles["innodb"]
-	if cfg.Profile != nil {
+	if cfg.CustomEnv != nil {
+		prof = profileForCatalogEnv(*cfg.CustomEnv)
+	} else if cfg.Profile != nil {
 		prof = *cfg.Profile
 	} else if p, ok := profiles[strings.ToLower(cfg.Env)]; ok {
 		prof = p
@@ -294,7 +304,9 @@ func NewServer(cfg Config) *Server {
 	if !ok || env.Status != catalog.StatusActive {
 		env = catalog.Environment{ID: prof.Env, Category: catalog.CategoryCluster, Engine: "mysql", Version: prof.EngineVersion, Status: catalog.StatusActive}
 	}
-	if cfg.Profile != nil {
+	if cfg.CustomEnv != nil {
+		env = *cfg.CustomEnv
+	} else if cfg.Profile != nil {
 		env.ID, env.Version = prof.Env, prof.EngineVersion
 		env.Nodes = make([]catalog.NodeSpec, 0, len(prof.Nodes))
 		for _, n := range prof.Nodes {
@@ -411,19 +423,19 @@ func (s *Server) runMySQLStdin(ctx context.Context, ctr, host string, port int, 
 }
 
 func (s *Server) execMySQL(ctx context.Context, target, db, sql string) ([]byte, []byte, int, error) {
-	return s.execMySQLRoutes(ctx, s.profile, s.routes, target, db, sql)
+	return s.execMySQLRoutes(ctx, s.env, s.routes, target, db, sql)
 }
 
-func (s *Server) execMySQLRoutes(ctx context.Context, prof ClusterProfile, routes map[string]targetRoute, target, db, sql string) ([]byte, []byte, int, error) {
+func (s *Server) execMySQLRoutes(ctx context.Context, env catalog.Environment, routes map[string]targetRoute, target, db, sql string) ([]byte, []byte, int, error) {
 	rt, ok := routes[target]
 	if !ok {
 		return nil, nil, 1, errors.New("invalid target")
 	}
 	ctr := rt.Container
-	if ctr == "" && len(prof.Nodes) > 0 {
-		ctr = prof.Nodes[0].Container
+	if ctr == "" && len(env.Nodes) > 0 {
+		ctr = env.Nodes[0].Container
 		ctrs := s.dockerContainers(ctx)
-		for _, n := range prof.Nodes {
+		for _, n := range env.Nodes {
 			if ctrs[n.Container].state == "running" {
 				ctr = n.Container
 				break
@@ -434,19 +446,19 @@ func (s *Server) execMySQLRoutes(ctx context.Context, prof ClusterProfile, route
 }
 
 func (s *Server) findPrimaryNode(ctx context.Context) string {
-	return s.findPrimaryNodeFor(ctx, s.profile)
+	return s.findPrimaryNodeFor(ctx, s.env)
 }
 
-func (s *Server) findPrimaryNodeFor(ctx context.Context, prof ClusterProfile) string {
-	for _, n := range prof.Nodes {
+func (s *Server) findPrimaryNodeFor(ctx context.Context, env catalog.Environment) string {
+	for _, n := range env.Nodes {
 		if out, _, code, err := s.runMySQLStdin(ctx, n.Container, "127.0.0.1", 3306, "", "SELECT @@read_only;\n", "", false); err == nil && code == 0 {
 			if ls := splitNonEmptyLines(string(out)); len(ls) > 0 && strings.TrimSpace(ls[len(ls)-1]) == "0" {
 				return n.Container
 			}
 		}
 	}
-	if len(prof.Nodes) > 0 {
-		return prof.Nodes[0].Container
+	if len(env.Nodes) > 0 {
+		return env.Nodes[0].Container
 	}
 	return "mysql_node1"
 }

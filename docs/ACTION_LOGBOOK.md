@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-329 -- PR-3b-2f: Migrate Callers & Tests to `Config.CustomEnv` & `catalog.Environment` (`#1013`)
+- **Meta**: `2026-12-07` | `#1013` | `refactor/issue-1013-delete-server-default-profiles` | added `Config.CustomEnv`/`envStatsPort`, switched `execMySQLRoutes`/`findPrimaryNodeFor` to `s.env`, migrated `admin_gr`/`datasets`/`status`/`query` and tests (`admin_test`, `core_test`, `status_test`, `query_test`) off `ClusterProfile`/`Config.Profile`; verified Go/Python/WSL suites (`< 15K`).
+
 ### ACT-328 -- PR-3b-2e: Retire `forProfile` & Migrate `query`, `ops_access_proxy`, `admin_test` (`#1011`)
 - **Meta**: `2026-12-07` | `#1011` | `refactor/issue-1011-retire-query-admingr-profile` | migrated `pkg/webui/{query,ops_access_proxy,admin_test}.go` to `s.env`/`s.forEnv`, deleted `forProfile` and the 3rd `ClusterProfile` return value from `resolveAdminEnv` across `admin_gr.go`/`admin_server.go`, added `/api/admin/schemas?env=custom_gr` assertion, and verified Go and Python suites (`< 15,000` bytes).
 

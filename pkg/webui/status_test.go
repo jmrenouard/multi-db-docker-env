@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
 const sampleHAProxyCSV = "# pxname,svname,scur,smax,stot,bin,bout,status,downtime,check_status,check_duration,\n" +
@@ -237,7 +239,7 @@ func TestStatusMultiEnvQueryParamAndValidation(t *testing.T) {
 		t.Fatalf("unknown: want 400 got %d", c)
 	}
 	ch := NewServer(Config{
-		Profile: &ClusterProfile{Env: "custom_gr", ProxyContainer: "haproxy_custom", StatsPort: 8499, Nodes: []NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}},
+		CustomEnv: &catalog.Environment{ID: "custom_gr", Category: catalog.CategoryCluster, Engine: "mysql", Status: catalog.StatusActive, Nodes: []catalog.NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}, Proxies: []catalog.ProxySpec{{Name: "HAProxy", Container: "haproxy_custom", Type: "haproxy", StatsPort: 8499}}},
 		Runner: &mockRunner{fn: func(_ context.Context, _ []byte, _ string, _ ...string) ([]byte, []byte, int, error) {
 			return nil, nil, 0, nil
 		}},

@@ -127,7 +127,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		reqEnv = s.env.ID
 	}
 	env, found := catalog.DefaultCatalog().Lookup(reqEnv)
-	customProf := s.cfg.Profile != nil && strings.EqualFold(reqEnv, s.env.ID)
+	customProf := s.cfg.CustomEnv != nil && strings.EqualFold(reqEnv, s.env.ID)
 	if customProf {
 		env, found = s.env, true
 	}
