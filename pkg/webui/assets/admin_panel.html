@@ -171,7 +171,7 @@
           </table>
         </div>
       </div>
-      <div class="card">
+      <div class="card" id="adm-usr-card">
         <div class="adm-kicker" data-ai18n="create_usr">Create User</div>
         <form class="adm-stack" id="adm-usr-form">
           <label class="adm-fld"><span data-ai18n="c_user">User</span><input class="inp" id="adm-u-name" required pattern="[A-Za-z0-9_.\-]{1,32}" autocomplete="off" data-tip="MySQL username (1-32 alphanumeric, underscore, dot, or hyphen chars)"></label>
@@ -191,7 +191,8 @@
   <!-- Tab 5: Variables & Live Tuning -->
   <section class="adm-pane" data-adm-pane="vars" hidden>
     <p class="help-desc adm-help" data-ai18n="h_var">Filter global variables by prefix and apply validated SET GLOBAL changes to allowlisted GR parameters.</p>
-    <div class="adm-split adm-wide">
+    <div class="empty" id="adm-var-unsup" hidden data-ai18n="var_unsup">Global variables and live tuning are only supported on MySQL, MariaDB, and Percona environments.</div>
+    <div class="adm-split adm-wide" id="adm-var-split">
       <div class="card">
         <div class="adm-bar">
           <label class="adm-lbl"><span data-ai18n="node">Node</span><select class="sel adm-nsel" id="adm-var-node" data-tip="Target node for variables and SET GLOBAL"></select></label>

@@ -18,7 +18,7 @@
     p_grp: 'Group', p_flow: 'Flow', p_cons: 'Consistency',
     kill_q: 'Kill Query', kill_c: 'Kill Conn', drop: 'Drop', lock: 'Lock',
     unlock: 'Unlock', tune: 'Tune', locked: 'Locked', sys: 'System',
-    active: 'ACTIVE', blocked: 'LOCKED', empty: 'No data available',
+    active: 'ACTIVE', blocked: 'LOCKED', empty: 'No data available', ro_only: 'Read-only',
     hap_ok: 'HAProxy aligned', hap_bad: 'HAProxy mismatch',
     q_risk: 'Quorum loss risk: force STOP GROUP_REPLICATION with <= 2 online members',
     cfm_prom: 'Promote this secondary node to group PRIMARY?',
@@ -78,7 +78,8 @@
     kill_q: 'Tuer requête', kill_c: 'Tuer session',
     drop: 'Supprimer', lock: 'Verrouiller', unlock: 'Déverrouiller', tune: 'Régler',
     locked: 'Verrouillé', sys: 'Système', active: 'ACTIF', blocked: 'VERROUILLÉ',
-    empty: 'Aucune donnée disponible', hap_ok: 'HAProxy aligné', hap_bad: 'Désalignement HAProxy',
+    empty: 'Aucune donnée disponible', ro_only: 'Lecture seule', hap_ok: 'HAProxy aligné', hap_bad: 'Désalignement HAProxy',
+    var_unsup: 'Variables globales et réglage à chaud disponibles uniquement sur MySQL, MariaDB et Percona.',
     q_risk: 'Risque de perte de quorum : forcer arrêt GR avec <= 2 membres en ligne',
     cfm_prom: 'Promouvoir ce secondaire comme PRIMARY du groupe ?',
     cfm_multi: 'Basculer le cluster en mode Multi-Primary ?',
@@ -116,9 +117,15 @@
   const t = (k) => (lang() === 'fr' && FR[k]) || EN[k] || k;
 
   const st = {
-    tab: 'gr', env: '', nodes: [], gr: null, proc: [], schemas: [], selSch: '',
+    tab: 'gr', env: (mdb().env || ($('adm-env-badge') && $('adm-env-badge').textContent.trim()) || 'innodb'),
+    engine: '', isGR: true, isMySQL: true, supportsKill: true,
+    nodes: [], gr: null, proc: [], schemas: [], selSch: '',
     users: [], vars: [], allow: [], seq: 0, busy: false, pending: null
   };
+  st.isGR = (st.env === 'innodb' || st.env === 'innodb97');
+  st.isMySQL = st.isGR;
+  const isMySQLFam = (e) => /^(mysql|mariadb|percona)$/i.test(String(e || ''));
+  const envQ = () => 'env=' + encodeURIComponent(st.env || 'innodb');
 
   // Safe DOM builders (textContent and DOM APIs only)
   function h(tag, cls, txt, attrs) {
@@ -189,15 +196,15 @@
   }
 
   async function load(url, onOk) {
-    const seq = ++st.seq;
+    const seq = ++st.seq, reqEnv = st.env;
     loading++;
     syncRefreshBusy();
     setErr('');
     try {
       const d = await api(url);
-      if (seq === st.seq) onOk(d);
+      if (seq === st.seq && reqEnv === st.env) onOk(d);
     } catch (e) {
-      if (seq === st.seq) setErr(e.message);
+      if (seq === st.seq && reqEnv === st.env) setErr(e.message);
     } finally {
       loading = Math.max(0, loading - 1);
       syncRefreshBusy();
@@ -217,11 +224,44 @@
     }
   }
 
-  // Dynamic cluster profile sync (supports MySQL 8.4 innodb & MySQL 9.7 innodb97)
-  function syncEnv(env, ver) {
-    if (!env && !ver) return;
+  function switchTab(name, doLoad = true) {
+    st.tab = name;
+    for (const x of root.querySelectorAll('.adm-tab')) {
+      const on = x.dataset.admTab === name;
+      x.classList.toggle('is-active', on);
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    for (const p of root.querySelectorAll('.adm-pane')) p.hidden = p.dataset.admPane !== name;
+    if (doLoad) loadTab();
+  }
+
+  function syncCapabilities() {
+    const grBtn = root.querySelector('[data-adm-tab="gr"]');
+    if (grBtn) grBtn.hidden = !st.isGR;
+    const varBtn = root.querySelector('[data-adm-tab="vars"]');
+    if (varBtn) varBtn.hidden = !st.isMySQL;
+    if (!st.isGR && st.tab === 'gr') switchTab('proc', false);
+    if (!st.isMySQL && st.tab === 'vars') switchTab('proc', false);
+    if ($('adm-sch-form')) $('adm-sch-form').hidden = !st.isMySQL;
+    if ($('adm-usr-card')) $('adm-usr-card').hidden = !st.isMySQL;
+    const pre = $('adm-var-pre');
+    if (pre) {
+      const grOpt = pre.querySelector('option[value="group_replication"]');
+      if (grOpt) grOpt.hidden = !st.isGR;
+      if (!st.isGR && pre.value === 'group_replication') pre.value = 'innodb';
+    }
+    if ($('adm-var-split')) $('adm-var-split').hidden = !st.isMySQL;
+    if ($('adm-var-unsup')) $('adm-var-unsup').hidden = st.isMySQL;
+  }
+
+  // Dynamic cluster profile sync across InnoDB and all 32 catalog environments
+  function syncEnv(env, ver, eng) {
     if (env) st.env = env;
-    $('adm-env-badge').textContent = [st.env || env, ver ? ('MySQL ' + ver) : ''].filter(Boolean).join(' · ');
+    if (eng) st.engine = eng;
+    st.isMySQL = isMySQLFam(st.engine);
+    const lbl = eng ? (eng === 'mysql' ? 'MySQL' : eng.toUpperCase()) : 'MySQL';
+    $('adm-env-badge').textContent = [st.env || env, ver ? (lbl + ' ' + ver) : (eng ? lbl : '')].filter(Boolean).join(' · ');
+    syncCapabilities();
   }
 
   function syncNodes(list) {
@@ -237,18 +277,48 @@
     }
   }
 
+  function onEnvChanged(envId, status) {
+    const next = envId || (status && status.env) || '';
+    if (!next) return;
+    const changed = next !== st.env;
+    if (changed) {
+      st.seq++;
+      st.gr = null; st.proc = []; st.schemas = []; st.users = []; st.vars = []; st.nodes = []; st.selSch = '';
+      for (const sel of root.querySelectorAll('.adm-nsel')) sel.replaceChildren();
+      for (const id of ['adm-gr-pills', 'adm-gr-mode', 'adm-gr-body', 'adm-proc-body', 'adm-sch-body', 'adm-tbl-body', 'adm-usr-body', 'adm-var-body']) {
+        if ($(id)) $(id).replaceChildren();
+      }
+      for (const id of ['adm-gr-cnt', 'adm-proc-cnt', 'adm-sch-cnt', 'adm-usr-cnt', 'adm-var-cnt']) {
+        if ($(id)) $(id).textContent = '0';
+      }
+      if ($('adm-gr-warn')) $('adm-gr-warn').hidden = true;
+      closeConfirm();
+      setErr('');
+    }
+    st.env = next;
+    if (status) {
+      st.engine = status.engine || st.engine;
+      st.isGR = !!status.supports_gr_admin;
+    } else if (changed) {
+      st.isGR = (next === 'innodb' || next === 'innodb97');
+      st.engine = st.isGR ? 'mysql' : '';
+    }
+    st.isMySQL = status ? isMySQLFam(st.engine) : (st.isGR || isMySQLFam(st.engine));
+    st.supportsKill = st.isMySQL || /^(postgres|cockroachdb)$/i.test(st.engine);
+    syncEnv(st.env, status && status.engine_version, status && status.engine);
+    const hadNodes = st.nodes.length > 0;
+    if (status && Array.isArray(status.nodes) && status.nodes.length) syncNodes(status.nodes);
+    const sec = $('view-admin');
+    if ((changed || (!hadNodes && st.nodes.length > 0)) && sec && !sec.hidden) loadTab();
+  }
+
   function applyStatus(s) {
     if (!s) return;
     const changed = st.env && s.env && st.env !== s.env;
-    syncEnv(s.env, s.engine_version);
-    if (Array.isArray(s.nodes) && s.nodes.length) syncNodes(s.nodes);
-    const sec = $('view-admin');
-    if (changed) {
-      st.gr = null;
-      st.selSch = '';
-      if (sec && !sec.hidden) loadTab();
-    } else if (sec && !sec.hidden && st.tab === 'gr' && !st.busy && loading === 0 && $('adm-confirm').hidden) {
-      loadGr();
+    onEnvChanged(s.env, s);
+    if (!changed) {
+      const sec = $('view-admin');
+      if (sec && !sec.hidden && st.tab === 'gr' && st.isGR && !st.busy && loading === 0 && $('adm-confirm').hidden) loadGr();
     }
   }
 
@@ -320,12 +390,15 @@
   const renderers = {};
 
   // Tab 1: GR Cluster & Failover
-  const loadGr = () => load('/api/admin/gr/details', (d) => {
-    st.gr = d;
-    syncEnv(d.env, d.engine_version);
-    if (!st.nodes.length && Array.isArray(d.members)) syncNodes(d.members);
-    renderGr();
-  });
+  const loadGr = () => {
+    if (!st.isGR) return Promise.resolve();
+    return load('/api/admin/gr/details?' + envQ(), (d) => {
+      st.gr = d;
+      syncEnv(d.env, d.engine_version, d.engine);
+      if (!st.nodes.length && Array.isArray(d.members)) syncNodes(d.members);
+      renderGr();
+    });
+  };
 
   function promptStopGr(m, errMsg) {
     const low = !!(errMsg || (st.gr && st.gr.online_members <= 2));
@@ -683,45 +756,31 @@
     askConfirm({
       title: 'SET GLOBAL ' + name, msg: t('cfm_var') + ' [' + target + ': ' + name + ' = ' + value + ']',
       run: async () => {
-        await postAct('/api/admin/variables', { target, name, value }, loadVars);
-        if (name.startsWith('group_replication')) await loadGr();
+        await postAct('/api/admin/variables', { env: st.env, target, name, value }, loadVars);
+        if (st.isGR && name.startsWith('group_replication')) await loadGr();
       }
     });
   });
 
   async function loadTab() {
     closeConfirm();
-    if (st.tab !== 'gr' && !st.nodes.length && loaders.gr) await loaders.gr();
+    syncCapabilities();
+    if (st.isGR && st.tab !== 'gr' && !st.nodes.length && loaders.gr) await loaders.gr();
     return loaders[st.tab] && loaders[st.tab]();
   }
 
   for (const b of root.querySelectorAll('.adm-tab')) {
-    b.addEventListener('click', () => {
-      st.tab = b.dataset.admTab;
-      for (const x of root.querySelectorAll('.adm-tab')) {
-        const on = x === b;
-        x.classList.toggle('is-active', on);
-        x.setAttribute('aria-selected', on ? 'true' : 'false');
-      }
-      for (const p of root.querySelectorAll('.adm-pane')) p.hidden = p.dataset.admPane !== st.tab;
-      loadTab();
-    });
+    b.addEventListener('click', () => switchTab(b.dataset.admTab, true));
   }
   $('adm-refresh').addEventListener('click', loadTab);
 
   window.addEventListener('mdb:lang', applyLang);
   window.addEventListener('mdb:status', (e) => applyStatus(e.detail && e.detail.status));
-  window.addEventListener('mdb:solution', (e) => {
-    if (e.detail && e.detail.env && e.detail.env !== st.env) {
-      st.env = e.detail.env;
-      st.gr = null;
-      st.nodes = [];
-      st.selSch = '';
-      syncEnv(st.env, '');
-    }
-  });
+  window.addEventListener('mdb:env-change', (e) => onEnvChanged(e.detail && e.detail.env, e.detail && e.detail.status));
+  window.addEventListener('mdb:solution', (e) => { if (e.detail && e.detail.env) onEnvChanged(e.detail.env, null); });
   window.addEventListener('mdb:view', (e) => { if (e.detail && e.detail.view === 'admin') loadTab(); });
 
+  syncEnv(st.env, '', st.isGR ? 'mysql' : '');
   applyStatus(mdb().status);
   applyLang();
   const sec = $('view-admin');
