@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-310 -- Lot 5A PR-50a: Overhaul README_fr.md Top Hero, Quick Start, WebUI Showcase & CLI (`#977`)
+- **Meta**: `2026-12-07` | `#977` | `docs/issue-977-lot5a-readme-fr-p1` (`PR-50b`/`c` next) | updated `README_fr.md` top half (`<picture>` adaptive banner, `32 = 11+21` status, 60s quick start, 5-screenshot WebUI showcase with `webui-overview-fr.png`, updated `./mdb` CLI table, `pkg/webui` tree); STF100 & strict MkDocs pass.
+
 ### ACT-309 -- Lot 5A PR-49c: README.md Verified Ecosystem, 12 Go Pkgs, Relocated Policy & STE Cleanup (`#973`)
 - **Meta**: `2026-12-07` | `#973` | `docs/issue-973-lot5a-readme-p3` | updated `README.md` bottom half (Verified Ecosystem / Adopted By, `12` Go packages in `test-go`, relocated `English-Only Policy`, STE `0 errors, 0 warnings`); strict MkDocs & unittest pass.
 
