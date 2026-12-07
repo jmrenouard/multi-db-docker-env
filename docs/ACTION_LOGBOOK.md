@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-303 -- Lot 5B PR-47b: Add FR Distributed PG & NoSQL Deployment Guide (`#966`)
+- **Meta**: `2026-12-07` | `#966` | `docs/issue-966-lot5b-fr-howtos` (`PR-47c` next for FR WebUI guide) | added `deployer-pg-distribue-et-nosql.md`, updated `02-guides-pratiques/index.md` & `mkdocs.fr.yml`; STF100 & strict MkDocs pass.
+
 ### ACT-302 -- Lot 5B PR-47a: EN Distributed PG/NoSQL Deploy Guide & WebUI Guide Sync (`#966`)
 - **Meta**: `2026-12-07` | `#966` | `docs/issue-966-lot5b-en-howtos` | added `deploy-pg-distributed-and-nosql.md`, synced `administer-clusters-with-webui.md` (+ 8 live screenshots), updated `02-how-to-guides/index.md` & `mkdocs.yml`; STE & strict MkDocs pass.
 
