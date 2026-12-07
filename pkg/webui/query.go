@@ -56,25 +56,21 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	}
 	reqEnv := strings.TrimSpace(req.Env)
 	if reqEnv == "" {
-		reqEnv = s.profile.Env
+		reqEnv = s.env.ID
 	}
 	env, found := catalog.DefaultCatalog().Lookup(reqEnv)
-	customProf := s.cfg.Profile != nil && strings.EqualFold(reqEnv, s.profile.Env) && !found
-	if !customProf && (!found || env.Status != catalog.StatusActive) {
+	customProf := s.cfg.Profile != nil && strings.EqualFold(reqEnv, s.env.ID)
+	if (!found || env.Status != catalog.StatusActive) && !customProf {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown or EOL environment"})
 		return
 	}
 	db := strings.TrimSpace(req.Database)
 	if customProf || env.ID == "innodb" || env.ID == "innodb97" {
-		prof, routes := s.profile, s.routes
-		if !customProf && !strings.EqualFold(s.profile.Env, env.ID) {
-			prof = DefaultProfiles()[env.ID]
-			routes = map[string]targetRoute{}
-			for _, rt := range prof.routes() {
-				routes[rt.ID] = rt
-			}
+		sc := s
+		if !customProf {
+			sc = s.forEnv(env)
 		}
-		if _, ok := routes[req.Target]; !ok {
+		if _, ok := sc.routes[req.Target]; !ok {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid target"})
 			return
 		}
@@ -89,7 +85,7 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 			payload += ";\n"
 		}
 		start := time.Now()
-		out, se, code, err := s.execMySQLRoutes(ctx, prof, routes, req.Target, db, payload)
+		out, se, code, err := sc.execMySQL(ctx, req.Target, db, payload)
 		elapsed := time.Since(start).Milliseconds()
 		host, ro, cols, rows, trunc := parseBatchOutput(out, s.cfg.MaxRows)
 		resp := QueryResponse{OK: err == nil && code == 0, Target: req.Target, Engine: "mysql", Hostname: host, ReadOnly: ro, Columns: cols, Rows: rows, RowCount: len(rows), Truncated: trunc, ElapsedMS: elapsed}

@@ -266,7 +266,7 @@ func (s *Server) handleOpsAccess(w http.ResponseWriter, r *http.Request) {
 		envsOut = []OpsEnvAccess{selected}
 	} else {
 		for _, acc := range runningList {
-			if acc.Env == s.profile.Env {
+			if acc.Env == s.env.ID {
 				selected = acc
 				break
 			}
@@ -275,7 +275,7 @@ func (s *Server) handleOpsAccess(w http.ResponseWriter, r *http.Request) {
 			selected = runningList[0]
 		}
 		if selected.Env == "" {
-			if def, ok := opsLookupEnv(s.profile.Env); ok {
+			if def, ok := opsLookupEnv(s.env.ID); ok {
 				selected = opsBuildEnvAccess(def, live)
 			}
 		}

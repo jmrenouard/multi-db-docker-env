@@ -177,7 +177,7 @@ func (s *Server) handleAdminProcesslist(w http.ResponseWriter, r *http.Request) 
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
 	if !ok {
 		return
 	}
@@ -226,7 +226,7 @@ func (s *Server) handleAdminKill(w http.ResponseWriter, r *http.Request) {
 	if !decodeAdminJSON(w, r, &req) {
 		return
 	}
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, reqEnv(req.Env, r))
+	env, isInnoDB, ok := s.resolveAdminEnv(w, reqEnv(req.Env, r))
 	if !ok {
 		return
 	}
@@ -280,7 +280,7 @@ func (s *Server) handleAdminKill(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) resolveMySQLPostEnv(w http.ResponseWriter, r *http.Request, raw string) (catalog.Environment, bool, bool) {
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, reqEnv(raw, r))
+	env, isInnoDB, ok := s.resolveAdminEnv(w, reqEnv(raw, r))
 	if !ok {
 		return env, false, false
 	}
@@ -353,7 +353,7 @@ func (s *Server) execMySQLAdminMutation(w http.ResponseWriter, r *http.Request, 
 }
 
 func (s *Server) handleAdminSchemasList(w http.ResponseWriter, r *http.Request) {
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
 	if !ok {
 		return
 	}
@@ -455,7 +455,7 @@ func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleAdminUsersList(w http.ResponseWriter, r *http.Request) {
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
 	if !ok {
 		return
 	}
@@ -573,7 +573,7 @@ func (s *Server) handleAdminVariablesList(w http.ResponseWriter, r *http.Request
 		}
 		sql = fmt.Sprintf("SHOW GLOBAL VARIABLES LIKE '%s%%';", strings.ReplaceAll(prefix, "_", `\_`))
 	}
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
 	if !ok {
 		return
 	}
@@ -630,7 +630,7 @@ func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request)
 	if !decodeAdminJSON(w, r, &req) {
 		return
 	}
-	env, isInnoDB, _, ok := s.resolveAdminEnv(w, reqEnv(req.Env, r))
+	env, isInnoDB, ok := s.resolveAdminEnv(w, reqEnv(req.Env, r))
 	if !ok {
 		return
 	}
