@@ -25,6 +25,7 @@
   // Dynamic strings indexed as [English, French].
   const DYN = {
     noBk: ['No HAProxy CSV telemetry.', 'Aucune donnée HAProxy CSV.'],
+    noProxy: ['No reverse proxy (direct node access).', 'Aucun proxy inverse (accès direct aux nœuds).'],
     noNodes: ['No active cluster nodes. Start an environment in Solutions.', 'Aucun nœud actif. Démarrez une solution dans Solutions.'],
     openSol: ['Open Solutions', 'Ouvrir Solutions'],
     helpOn: ['Help: ON', 'Aide: ON'],
@@ -40,8 +41,9 @@
   const st = {
     lang: lsGet('mdb_lang') === 'fr' ? 'fr' : 'en',
     help: lsGet('mdb_help') !== '0',
+    env: (($('env-pill') && $('env-pill').textContent.trim()) || ''), sols: [],
     view: 'overview', auto: true, status: null, ds: null, dbSig: '',
-    tab: '', tabs: {}, job: null, jobId: null, busy: false, poll: null, jpoll: null
+    tab: '', tabs: {}, job: null, jobId: null, busy: false, seq: 0, poll: null, jpoll: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -63,6 +65,7 @@
   };
 
   const FR_TIP = {
+    'Switch active database environment': 'Changer d’environnement de base actif',
     'Active database cluster environment profile (e.g. innodb for MySQL 8.4, innodb97 for MySQL 9.7)': 'Profil d’environnement actif (ex. innodb MySQL 8.4, innodb97 MySQL 9.7)',
     'Active database engine release or MDB CLI version': 'Version active du moteur ou de la CLI MDB',
     'ONLINE Group Replication members out of total configured cluster nodes': 'Membres Group Replication EN LIGNE sur le total configuré',
@@ -307,10 +310,47 @@
     window.dispatchEvent(new CustomEvent('mdb:view', { detail: { view: name } }));
   }
 
+  function populateEnvSelect(sols) {
+    const sel = $('env-select');
+    if (!sel) return;
+    const list = (Array.isArray(sols) ? sols : []).map((s, i) => ({ ...s, _i: i }));
+    list.sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0) || a._i - b._i);
+    if (st.env && !list.some((x) => x.id === st.env)) list.unshift({ id: st.env, engine: '', version: '', running: false });
+    sel.innerHTML = list.map((s) => `<option value="${esc(s.id)}">${s.running ? '● ' : ''}${esc(s.id)}${s.engine ? ` · ${esc(s.engine)} ${esc(s.version || '')}` : ''}</option>`).join('');
+    if (st.env) sel.value = st.env;
+  }
+
+  async function loadSolutions() {
+    try {
+      const res = await api('/api/catalog/solutions');
+      st.sols = Array.isArray(res.solutions) ? res.solutions : [];
+    } catch (e) { console.warn('catalog solutions load failed:', e); }
+    populateEnvSelect(st.sols);
+  }
+
+  async function selectEnv(envId, view) {
+    if (view) showView(view);
+    if (!envId) return st.status;
+    const changed = envId !== st.env;
+    st.env = envId;
+    window.mdbActiveEnv = envId;
+    const sel = $('env-select');
+    if (sel) {
+      if (![...sel.options].some((o) => o.value === envId)) populateEnvSelect(st.sols);
+      sel.value = envId;
+    }
+    if (changed) {
+      st.tab = ''; st.dbSig = ''; st.job = null; st.jobId = null;
+      clearInterval(st.jpoll); st.jpoll = null;
+    }
+    await Promise.all([refreshStatus(true), refreshDs()]);
+    window.dispatchEvent(new CustomEvent('mdb:env-change', { detail: { env: st.env, status: st.status } }));
+    return st.status;
+  }
+
   function openSolution(envId, view = 'overview') {
-    showView(view);
     if (envId) window.dispatchEvent(new CustomEvent('mdb:solution', { detail: { env: envId } }));
-    refreshStatus();
+    return selectEnv(envId, view);
   }
 
   function applyHelp() {
@@ -340,23 +380,38 @@
 
   function renderProxy() {
     const s = st.status, p = s && s.proxy;
-    if (!p) return;
-    $('env-pill').textContent = s.env || 'innodb';
+    if (!s) return;
+    $('env-pill').textContent = s.env || st.env || 'innodb';
     const ver = s.engine_version || (s.nodes && s.nodes[0] && s.nodes[0].member_version) || '';
-    if (ver) $('ver-pill').textContent = `MySQL ${ver}`;
+    const engLbl = s.engine ? (s.engine === 'mysql' ? 'MySQL' : s.engine.toUpperCase()) : 'MySQL';
+    if (ver) $('ver-pill').textContent = `${engLbl} ${ver}`;
+    if (!p || !p.container) {
+      $('p-name').textContent = 'direct';
+      $('p-state').className = 'badge cyan';
+      $('p-state').textContent = 'DIRECT';
+      $('p-stats').hidden = true;
+      banner('p-err', '');
+      const tgs = targets();
+      $('p-fe').innerHTML = tgs.length ? tgs.map((tg) => `
+        <div class="fe"><div class="chd"><span class="mono">${esc(tg.id)}</span>${bdg('cyan', `:${tg.port || '-'}`)}</div><div class="mut mono">${esc(tg.kind || 'node')}</div></div>`).join('') : `<div class="empty">${esc(t('noProxy'))}</div>`;
+      $('p-bk').innerHTML = `<tr><td colspan="6" class="mut">${esc(t('noProxy'))}</td></tr>`;
+      if (tipTarget && !tipTarget.isConnected) hideTip();
+      return;
+    }
     $('p-name').textContent = p.container || 'haproxy';
     const up = p.state === 'running';
     $('p-state').className = `badge ${up ? 'grn' : 'red'}`;
     $('p-state').textContent = L(p.state || 'stopped', up ? 'EN COURS' : 'ARRÊTÉ');
     const a = $('p-stats');
+    a.hidden = !p.stats_url;
     a.href = safeUrl(p.stats_url);
     a.innerHTML = `<span class="dot ${p.stats_reachable ? 'grn' : 'red'}"></span>Stats${p.stats_port ? ` :${esc(p.stats_port)}` : ''}`;
     banner('p-err', p.error);
 
-    const fes = (p.frontends && p.frontends.length) ? p.frontends : [
+    const fes = (p.frontends && p.frontends.length) ? p.frontends : (s.supports_gr_admin || p.rw_port || p.ro_port ? [
       { name: `RW :${p.rw_port || 6446}`, status: up ? 'OPEN' : 'DOWN', scur: 0, smax: 0, stot: 0, bin: 0, bout: 0 },
       { name: `RO :${p.ro_port || 6447}`, status: up ? 'OPEN' : 'DOWN', scur: 0, smax: 0, stot: 0, bin: 0, bout: 0 }
-    ];
+    ] : []);
     $('p-fe').innerHTML = fes.map((f) => `
       <div class="fe"${tipAttr(feTip(f.name))}>
         <div class="chd"><span class="mono">${esc(f.name)}</span>${bdg(f.status === 'OPEN' ? 'grn' : 'amb', f.status === 'OPEN' ? L('OPEN', 'OUVERT') : f.status === 'DOWN' ? L('DOWN', 'ARRÊTÉ') : (f.status || '--'), hapStateTip(f.status))}</div>
@@ -378,7 +433,7 @@
 
   function renderNodes() {
     const nodes = (st.status && Array.isArray(st.status.nodes)) ? st.status.nodes : [];
-    const on = nodes.filter((n) => n.member_state === 'ONLINE' && n.reachable).length;
+    const on = nodes.filter((n) => n.reachable && (n.member_state === 'ONLINE' || !n.member_state)).length;
     const cp = $('cl-pill');
     cp.className = `badge ${nodes.length && on === nodes.length ? 'grn' : on > 0 ? 'amb' : 'red'}`;
     cp.textContent = nodes.length ? `${on}/${nodes.length} ${L('ONLINE', 'EN LIGNE')}` : '--';
@@ -394,18 +449,47 @@
       if (tipTarget && !tipTarget.isConnected) hideTip();
       return;
     }
-    const sorted = [...nodes].sort((a, b) => (b.member_role === 'PRIMARY') - (a.member_role === 'PRIMARY'));
-    const priCount = sorted.filter((n) => n.member_role === 'PRIMARY').length;
+    const isGR = Boolean(st.status && st.status.supports_gr_admin);
+    const isPri = (n) => /^(PRIMARY|MASTER|LEADER|COORDINATOR)$/i.test(n.member_role || '');
+    const sorted = [...nodes].sort((a, b) => isPri(b) - isPri(a));
+    const priCount = sorted.filter(isPri).length;
     const singleHero = priCount === 1 && sorted.length >= 3;
     grid.classList.toggle('uniform', !singleHero);
 
     grid.innerHTML = sorted.map((n) => {
-      const pri = n.member_role === 'PRIMARY';
+      const pri = isPri(n), dbs = Array.isArray(n.databases) ? n.databases : [], px = nodeProxyState(n);
+      if (!isGR) {
+        const eng = ((st.status && st.status.engine) || 'DB').toUpperCase(), role = n.member_role || 'NODE', ro = n.read_only ? 'RO' : 'RW';
+        const cls = ['card', 'node'];
+        if (pri && singleHero) cls.push('hero-span');
+        if (!n.reachable) cls.push('down');
+        else if (pri) cls.push('pri');
+        return `
+          <article class="${cls.join(' ')}">
+            <div class="chd">
+              <div class="row"><span class="dot ${n.reachable ? 'grn' : 'red'}"></span><h3>${esc(n.id || n.container)}</h3><span class="port">:${esc(n.host_port || '-')}</span></div>
+              <button type="button" class="btn sm" data-jump="${esc(n.id || n.container)}" data-tip="Open a dedicated SQL Workbench tab directly targeting this node">SQL ↗</button>
+            </div>
+            <div class="node-badges">
+              ${bdg(n.reachable ? 'grn' : 'red', `${eng} ${n.reachable ? 'UP' : L('DOWN', 'ARRÊTÉ')}`)}
+              ${bdg(pri ? 'grn' : /REPLICA|SECONDARY/i.test(role) ? 'cyan' : 'mut', role)}
+              ${n.reachable ? bdg(n.read_only ? 'amb' : 'grn', ro) : ''}
+              ${px.routable ? bdg('grn', 'PROXY UP') : ''}
+            </div>
+            <div class="kv-g">
+              <div class="kv"><b>Version</b><span class="num">${esc(n.member_version || '—')}</span></div>
+              <div class="kv"><b>State</b><span>${esc(n.docker_state || '—')}</span></div>
+              <div class="kv"><b>Role</b><span>${esc(role)}</span></div>
+              <div class="kv"><b>Port</b><span class="num">:${esc(n.host_port || '—')}</span></div>
+            </div>
+            ${dbs.length ? `<div class="row sm-gap">${dbs.map((d) => `<span class="pill">${esc(d)}</span>`).join('')}</div>` : ''}
+            ${n.error ? `<div class="banner err">${esc(n.error)}</div>` : ''}
+          </article>`;
+      }
       const role = n.member_role || 'NODE';
       const grState = n.member_state || 'OFFLINE';
       const grCls = grState === 'ONLINE' ? 'grn' : grState === 'RECOVERING' ? 'amb' : 'red';
       const ro = n.read_only ? (n.super_read_only ? 'SRO' : 'RO') : 'RW';
-      const px = nodeProxyState(n);
       const degraded = Boolean(n.reachable && (grState !== 'ONLINE' || !px.routable));
 
       const procTip = n.reachable
@@ -465,7 +549,6 @@
       else if (degraded) cardCls.push('degraded');
       else if (pri) cardCls.push('pri');
 
-      const dbs = Array.isArray(n.databases) ? n.databases : [];
       const gtidTip = `Global Transaction Identifier (@@gtid_executed): ${n.gtid_executed || 'none'}`;
       return `
         <article class="${cardCls.join(' ')}">
@@ -498,11 +581,19 @@
     if (tipTarget && !tipTarget.isConnected) hideTip();
   }
 
-  async function refreshStatus() {
-    if (st.busy) return;
+  async function refreshStatus(force) {
+    if (st.busy && !force) return;
     st.busy = true;
+    const seq = ++st.seq;
     try {
-      st.status = await api('/api/status');
+      const res = await api(st.env ? `/api/status?env=${encodeURIComponent(st.env)}` : '/api/status');
+      if (seq !== st.seq) return;
+      st.status = res;
+      if (!st.env && res.env) {
+        st.env = res.env;
+        window.mdbActiveEnv = st.env;
+        if ($('env-select')) $('env-select').value = st.env;
+      }
       banner('g-err', '');
       $('sync-ts').textContent = new Date().toTimeString().slice(0, 8);
       renderProxy();
@@ -522,9 +613,12 @@
   let openSqlTab = () => showView('workbench');
 
   // Expose shared runtime hook for additive admin.js, catalog.js, and ops.js modules.
+  window.mdbActiveEnv = st.env;
+  window.mdbSelectEnv = selectEnv;
   window.MDB = {
-    api, t, esc, toast, showView, openSolution, refreshStatus, hideTip, hapStateTip, hapCheckTip,
+    api, t, esc, toast, showView, openSolution, selectEnv, refreshStatus, hideTip, hapStateTip, hapCheckTip,
     openSqlTab: (id) => openSqlTab(id),
+    get env() { return st.env; },
     get lang() { return st.lang; },
     get status() { return st.status; },
     get helpVisible() { return st.help; }
@@ -788,8 +882,12 @@
     if (changed) renderWb();
     renderDs();
   };
-  onManualRefresh = refreshDs;
+  onManualRefresh = () => { loadSolutions(); return refreshDs(); };
 
+  window.addEventListener('mdb:select-env', (e) => {
+    const d = e.detail || {};
+    if (d.env) selectEnv(d.env, d.view);
+  });
   // Listen for cross-module open-sql requests from ops.js for active GR targets.
   window.addEventListener('mdb:open-sql', (e) => {
     const d = e.detail || {}, id = d.target || d.container;
@@ -800,6 +898,7 @@
     }
   });
 
+  if ($('env-select')) $('env-select').addEventListener('change', (e) => selectEnv(e.target.value));
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-tab],[data-pre],[data-h],[data-inj],#d-ref,#w-run');
     if (!el) return;
@@ -823,7 +922,8 @@
   $('w-db').addEventListener('change', (e) => { if (st.tab) tabOf(st.tab).db = e.target.value; });
 
   applyLang();
+  loadSolutions();
   refreshStatus();
-  onManualRefresh();
+  refreshDs();
   setPoll();
 })();
