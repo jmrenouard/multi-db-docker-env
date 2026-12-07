@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-306 -- Lot 5A PR-48b: Overhaul FR Portal Page with Brand Assets & WebUI Showcase (`#970`)
+- **Meta**: `2026-12-07` | `#970` | `docs/issue-970-lot5a-fr-portal` | upgraded `docs/index_fr.md` to full parity (`<picture>` adaptive banner, 4 `.mdb-metric` cards, `./mdb` quick start, `.mdb-gallery` WebUI screenshots, 4 FR Diataxis cards, governance links); strict MkDocs & unittest pass.
+
 ### ACT-305 -- Lot 5A PR-48a: Overhaul EN Portal Page with Brand Assets & WebUI Showcase (`#970`)
 - **Meta**: `2026-12-07` | `#970` | `docs/issue-970-lot5a-portals` (`PR-48b` next for `docs/index_fr.md`) | upgraded `docs/index.md` (`<picture>` adaptive banner, 4 `.mdb-metric` cards, `./mdb` quick start, `.mdb-gallery` WebUI screenshots, updated Diataxis cards, fixed `26 legacy` text); strict MkDocs & unittest pass.
 
