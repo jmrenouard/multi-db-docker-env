@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-294 -- Lot 5C PR-43: Capture 8 Live 1440x900 Unified Web UI Screenshots (`#954`)
+- **Meta**: `2026-12-07` | `#954` | `docs/issue-954-lot5c-webui-screenshots` | captured & optimized 8 live 1440x900 PNGs (`overview`, `workbench`, `datasets`, `gr-admin`, `solutions`, `ops` with masked `$DB_ROOT_PASSWORD`, `multi-engine` live `postgres18`, `overview-fr`) via Chrome CDP with 0 JS errors; strict MkDocs & tests pass.
+
 ### ACT-293 -- Lot 5D PR-42b: Obsidian Theme `extra.css`, `mkdocs*.yml` & `srcset` Tests (`#951`)
 - **Meta**: `2026-12-07` | `#951` | `docs/issue-951-lot5d-mkdocs-theme` | updated `docs/stylesheets/extra.css` (Obsidian/Cyan-Emerald tokens, concentric radii, `.mdb-gallery`, `.mdb-shot-card`, `.mdb-family-badge`), `mkdocs.yml`/`mkdocs.fr.yml` palette & `og_image`, and `tests/test_mkdocs_publishing.py` (`srcset` + asset tests); strict builds & tests pass.
 
