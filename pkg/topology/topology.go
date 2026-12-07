@@ -42,6 +42,7 @@ type BaseTopology struct {
 	description   string
 	composeFiles  []string
 	requiredCerts []string
+	composeBuild  bool
 }
 
 // requiredCertPaths resolves TLS certificate file paths from the catalog for a PKI key or environment ID.
@@ -70,7 +71,7 @@ func (b *BaseTopology) ComposeFiles() []string  { return b.composeFiles }
 func (b *BaseTopology) RequiredCerts() []string { return b.requiredCerts }
 
 func (b *BaseTopology) Up(ctx context.Context, client *docker.Client) error {
-	return b.upWithOptions(ctx, client, false)
+	return b.upWithOptions(ctx, client, b.composeBuild)
 }
 
 func (b *BaseTopology) upWithOptions(ctx context.Context, client *docker.Client, build bool) error {
@@ -174,27 +175,34 @@ func (r *Registry) List() []Topology {
 func DefaultRegistry() *Registry {
 	r := NewRegistry()
 	r.Register(NewStandaloneTopology())
-	r.Register(NewGaleraTopology())
-	r.Register(NewRepliTopology())
-	r.Register(NewPatroniTopology())
-	r.Register(NewPgPoolTopology())
-	r.Register(NewInnoDBTopology())
-	r.Register(NewInnoDB97Topology())
-	r.Register(NewMongoTopology())
-	r.Register(NewMongo8Topology())
-	r.Register(NewPgStreamingTopology())
-	r.Register(NewPgLogicalTopology())
-	r.Register(NewPgBirepTopology())
-	r.Register(NewPg18StreamingTopology())
-	r.Register(NewPg18LogicalTopology())
-	r.Register(NewPg18BirepTopology())
-	r.Register(NewPgEdgeTopology())
-	r.Register(NewBucardoTopology())
-	r.Register(NewCitusTopology())
-	r.Register(NewCockroachTopology())
-	r.Register(NewYugabyteTopology())
-	r.Register(NewPg17BaselineTopology())
-	r.Register(NewYtClusterTopology())
+	for _, env := range catalog.DefaultCatalog().Filter(catalog.CategoryCluster, "", true, false) {
+		switch env.ID {
+		case "galera":
+			r.Register(NewGaleraTopology())
+		case "repli":
+			r.Register(NewRepliTopology())
+		case "patroni":
+			r.Register(NewPatroniTopology())
+		case "pgpool":
+			r.Register(NewPgPoolTopology())
+		case "innodb":
+			r.Register(NewInnoDBTopology())
+		case "innodb97":
+			r.Register(NewInnoDB97Topology())
+		case "mongo":
+			r.Register(NewMongoTopology())
+		case "mongo8":
+			r.Register(NewMongo8Topology())
+		default:
+			r.Register(&BaseTopology{
+				name:          env.ID,
+				description:   env.Description,
+				composeFiles:  env.ComposeFiles,
+				requiredCerts: env.RequiredCerts,
+				composeBuild:  env.ComposeBuild,
+			})
+		}
+	}
 	return r
 }
 

@@ -265,7 +265,7 @@ func runDoctorCmd(ctx context.Context, w io.Writer, goos string, lookPath func(s
 			fmt.Fprintf(w, "[OK]      port %-5s available\n", p.port)
 		}
 	}
-	for _, d := range []string{"ssl", "ssl/innodb", "ssl/innodb97", "ssl/pgpool", "ssl/mongo", "ssl/certs/mongo8", "certs_patroni"} {
+	for _, d := range catalog.TLSDirs() {
 		if _, err := stat(d); err == nil {
 			fmt.Fprintf(w, "[OK]      %-16s present\n", d)
 		} else {
