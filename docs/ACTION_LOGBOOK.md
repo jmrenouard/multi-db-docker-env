@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-293 -- Lot 5D PR-42b: Obsidian Theme `extra.css`, `mkdocs*.yml` & `srcset` Tests (`#951`)
+- **Meta**: `2026-12-07` | `#951` | `docs/issue-951-lot5d-mkdocs-theme` | updated `docs/stylesheets/extra.css` (Obsidian/Cyan-Emerald tokens, concentric radii, `.mdb-gallery`, `.mdb-shot-card`, `.mdb-family-badge`), `mkdocs.yml`/`mkdocs.fr.yml` palette & `og_image`, and `tests/test_mkdocs_publishing.py` (`srcset` + asset tests); strict builds & tests pass.
+
 ### ACT-292 -- Lot 5D PR-42a: Unified Brand Assets & `srcset` Hook Overlay (`#951`)
 - **Meta**: `2026-12-07` | `#951` | `docs/issue-951-lot5d-visual-identity` (`PR-42b` next) | created Obsidian/Cyan-Emerald `logo.svg`, `header-banner.svg`, `header-banner-light.svg`, `social-preview.png`, crisp `logo.png` (`71 KB`), `srcset` hook & versioned overlay; checks pass (`< 14.8K`).
 

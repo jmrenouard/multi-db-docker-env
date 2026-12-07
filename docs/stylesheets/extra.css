@@ -1,14 +1,39 @@
-[data-md-color-scheme="slate"]{--md-accent-fg-color:#00f2fe}
-[data-md-color-scheme="default"]{--md-accent-fg-color:#0088cc}
-.mdb-hero{border-radius:14px;overflow:hidden;border:1px solid rgba(0,136,204,.28);margin-bottom:1.5rem;background:#070d18}
-.mdb-hero img{display:block;width:100%;height:auto}
-.mdb-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.9rem;margin:1.2rem 0 1.7rem}
-.mdb-metric{border-radius:10px;padding:.9rem 1rem;border:1px solid rgba(0,136,204,.28);background:rgba(0,136,204,.07)}
-.mdb-metric-value{display:block;font-size:1.35rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--md-accent-fg-color)}
-.mdb-metric-label{display:block;font-size:.78rem;opacity:.85;margin-top:.2rem}
-.mdb-actions{display:flex;flex-wrap:wrap;gap:.65rem;margin:1rem 0 1.7rem}
-.md-typeset .grid.cards>ul>li{border-radius:12px;border-color:rgba(0,136,204,.24);transition:transform .18s}
-.md-typeset .grid.cards>ul>li:hover{transform:translateY(-2px);border-color:var(--md-accent-fg-color)}
-.md-typeset__table{width:100%}
-.md-typeset table:not([class]){font-variant-numeric:tabular-nums}
-.arithmatex{overflow-x:auto;max-width:100%}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #0d1117;
+  --md-accent-fg-color: #00f2fe;
+  --mdb-accent: #00f2fe;
+  --mdb-emerald: #10b981;
+  --mdb-surface: #0d1117;
+  --mdb-border: rgba(56, 189, 248, 0.28);
+  --mdb-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.65);
+}
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #0f172a;
+  --md-accent-fg-color: #0284c7;
+  --mdb-accent: #0284c7;
+  --mdb-emerald: #059669;
+  --mdb-surface: #f8fafc;
+  --mdb-border: rgba(2, 132, 199, 0.25);
+  --mdb-shadow: 0 10px 24px -12px rgba(15, 23, 42, 0.16);
+}
+.md-typeset h1, .md-typeset h2, .md-typeset h3 { letter-spacing: -0.02em; }
+.mdb-hero { border-radius: 14px; overflow: hidden; border: 1px solid var(--mdb-border); margin-bottom: 1.5rem; background: var(--mdb-surface); box-shadow: var(--mdb-shadow); }
+.mdb-hero picture, .mdb-hero img { display: block; width: 100%; height: auto; }
+.mdb-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .9rem; margin: 1.2rem 0 1.7rem; }
+.mdb-metric { border-radius: 12px; padding: .9rem 1rem; border: 1px solid var(--mdb-border); background: var(--mdb-surface); box-shadow: var(--mdb-shadow); }
+.mdb-metric-value { display: block; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--mdb-accent); }
+.mdb-metric-label { display: block; font-size: .78rem; opacity: .85; margin-top: .2rem; }
+.mdb-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin: 1rem 0 1.7rem; }
+.mdb-actions .md-button { padding: .5rem 1.05rem; border-radius: 8px; }
+.md-typeset .grid.cards > ul > li { border-radius: 12px; border-color: var(--mdb-border); transition: transform .18s, border-color .18s; }
+.md-typeset .grid.cards > ul > li:hover { transform: translateY(-2px); border-color: var(--mdb-accent); }
+.mdb-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.2rem 0; }
+.mdb-shot-card { margin: 0; border-radius: 12px; padding: .75rem; border: 1px solid var(--mdb-border); background: var(--mdb-surface); box-shadow: var(--mdb-shadow); }
+.mdb-shot-card img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.mdb-shot-card figcaption { margin-top: .55rem; font-size: .8rem; opacity: .88; line-height: 1.4; }
+.mdb-family-badge { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; border: 1px solid var(--mdb-border); color: var(--mdb-emerald); }
+.md-typeset .mermaid { padding: .75rem; border-radius: 10px; border: 1px solid var(--mdb-border); background: var(--mdb-surface); overflow-x: auto; }
+.md-typeset__table { width: 100%; }
+.md-typeset table:not([class]) { font-variant-numeric: tabular-nums; border-radius: 8px; overflow: hidden; }
+.arithmatex { overflow-x: auto; max-width: 100%; }
+@media (max-width: 768px) { .mdb-gallery { grid-template-columns: 1fr; } }
