@@ -1,30 +1,33 @@
 ---
 title: Multi-DB Docker Environment Documentation
-description: Modular Docker database laboratory for MySQL, MariaDB, Percona Server, PostgreSQL 15-18, MongoDB, and HA clusters
+description: Modular Docker database laboratory for MySQL, MariaDB, Percona Server, PostgreSQL 15-18, MongoDB, CockroachDB, and YugabyteDB
 hide:
   - navigation
   - toc
 ---
 
 <div class="mdb-hero">
-  <img src="assets/header-banner.svg" alt="Multi-DB Docker Environment — Unified ./mdb CLI & Multi-Engine HA Laboratory" />
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/header-banner-light.svg" />
+    <img src="assets/header-banner.svg" alt="Multi-DB Docker Environment — Unified ./mdb CLI & Multi-Engine HA Laboratory" />
+  </picture>
 </div>
 
 # Multi-DB Docker Environment
 
-Modular Docker laboratory for standalone engines, high-availability clusters, and multi-master SQL topologies orchestrated through `./mdb` (`mdb.cmd`). Published site: [https://multi-db-docker-env.lightpath.fr/](https://multi-db-docker-env.lightpath.fr/).
+32 production-like database topologies, 1 unified Go CLI (`./mdb`), and 1 live Web UI (`./mdb ui`). Deploy, benchmark, and administer standalone engines, HA clusters, and distributed SQL stacks on [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
 
 <div class="mdb-metrics">
   <div class="mdb-metric">
-    <span class="mdb-metric-value">32 Topologies</span>
-    <span class="mdb-metric-label">11 Standalone + 21 Active Clusters</span>
+    <span class="mdb-metric-value">32 Active Topologies</span>
+    <span class="mdb-metric-label">11 Standalone + 21 HA Clusters (5 EOL, 37 Total)</span>
   </div>
   <div class="mdb-metric">
     <span class="mdb-metric-value">21 HA Clusters</span>
     <span class="mdb-metric-label">Galera, Patroni, InnoDB 8.4/9.7, MongoDB, CRDB, YB</span>
   </div>
   <div class="mdb-metric">
-    <span class="mdb-metric-value">31/31 E2E Images</span>
+    <span class="mdb-metric-value">31/31 Pinned Images</span>
     <span class="mdb-metric-label">7 Custom + 24 Upstream Pinned Images</span>
   </div>
   <div class="mdb-metric">
@@ -40,14 +43,30 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
 [Read Explanation](04-explanation/index.md){ .md-button }
 </div>
 
----
+## Quick Start with `./mdb`
 
-## Diataxis Matrix (Action × Cognition)
+Run host diagnostics, start an HA cluster, and launch the local Web UI on `127.0.0.1:8090`:
 
-| | **Practical (Action)** | **Theoretical (Cognition)** |
-| :--- | :--- | :--- |
-| **Acquisition (Study)** | [**1. Tutorials (`01-tutorials/`)**](01-tutorials/index.md)<br/>Guided isolated sandbox labs | [**4. Explanation (`04-explanation/`)**](04-explanation/index.md)<br/>Routing architecture, ADRs, quorum & TLS boundaries |
-| **Application (Work)** | [**2. How-To Guides (`02-how-to-guides/`)**](02-how-to-guides/index.md)<br/>ASD-STE100 Issue 9 deployment, backup, failover & PKI runbooks | [**3. Reference (`03-reference/`)**](03-reference/index.md)<br/>Ports, `.env` keys, TLS files, `./mdb` flags & error matrix |
+```bash
+./mdb doctor
+./mdb up innodb
+./mdb ui innodb --port 8090
+```
+
+## Live Web UI Showcase
+
+Switch active environments, run multi-engine SQL queries, and manage Group Replication or all 32 catalog solutions from `./mdb ui`.
+
+<div class="mdb-gallery">
+  <figure class="mdb-shot-card">
+    <img src="assets/screenshots/webui-overview.png" alt="Web UI Overview on InnoDB Cluster" />
+    <figcaption><strong>Overview and L7 Health Checks:</strong> HAProxy backend probes, node status cards, and the <code>#env-select</code> switcher.</figcaption>
+  </figure>
+  <figure class="mdb-shot-card">
+    <img src="assets/screenshots/webui-multi-engine.png" alt="Web UI Multi-Engine SQL Workbench on PostgreSQL 18" />
+    <figcaption><strong>Multi-Engine SQL Workbench:</strong> Execute read/write queries across MySQL, MariaDB, PostgreSQL, and MongoDB stacks.</figcaption>
+  </figure>
+</div>
 
 ---
 
@@ -59,7 +78,7 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
 
     ---
 
-    *Practical · Study* — Follow reproducible local labs for standalone setup, Patroni failover, and PG 18 benchmarks.
+    *Practical · Study* — Follow reproducible local labs for standalone setup, Patroni failover, PG 18 benchmarks, and Web UI GR labs.
 
     - [Tutorials Index](01-tutorials/index.md)
     - [1. Local Sandbox Setup](01-tutorials/01-local-sandbox-setup.md)
@@ -71,10 +90,11 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
 
     ---
 
-    *Practical · Work* — Execute ASD-STE100 Issue 9 procedures for deployment, Web UI admin, backup/restore, incident recovery, and TLS/TDE.
+    *Practical · Work* — Execute ASD-STE100 Issue 9 procedures for deployment, Web UI admin, backup/restore, failover, and TLS/TDE.
 
     - [How-To Guides Index](02-how-to-guides/index.md)
     - [Deploy Standalone and Clusters](02-how-to-guides/deployment/deploy-standalone-and-clusters.md)
+    - [Deploy Distributed PG and NoSQL](02-how-to-guides/deployment/deploy-pg-distributed-and-nosql.md)
     - [Administer Clusters with the Web UI](02-how-to-guides/operations/administer-clusters-with-webui.md)
     - [Back Up, Restore, and Switch Engines](02-how-to-guides/operations/backup-restore-and-switch-engines.md)
     - [Remediate Cluster Failover and Quorum](02-how-to-guides/incident-response/remediate-cluster-failover-and-quorum.md)
@@ -84,13 +104,13 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
 
     ---
 
-    *Theoretical · Work* — Look up topology ports, `.env` and PKI files, `./mdb` CLI and Web UI APIs, and observed errors.
+    *Theoretical · Work* — Look up topology ports, `.env` and PKI files, `./mdb` CLI flags, Web UI APIs, and observed errors.
 
     - [Reference Index](03-reference/index.md)
     - [Topology and Port Matrix](03-reference/architecture-specs/topology-and-port-matrix.md)
+    - [Supported Products and EOL Matrix](03-reference/architecture-specs/supported-products-and-eol-matrix.md)
     - [Environment and TLS PKI Matrix](03-reference/configuration/environment-and-tls-matrix.md)
     - [MDB CLI and Makefile Reference](03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md)
-    - [Release Pipeline Reference](03-reference/cli-and-scripts/release-pipeline-reference.md)
     - [Web UI API and Admin Reference](03-reference/cli-and-scripts/webui-api-and-admin-reference.md)
     - [Error and Alert Matrix](03-reference/troubleshooting-codes/error-and-alert-matrix.md)
 
@@ -98,29 +118,29 @@ Modular Docker laboratory for standalone engines, high-availability clusters, an
 
     ---
 
-    *Theoretical · Study* — Understand Traefik vs HAProxy routing, unified CLI, Web UI, L7 GR checks, and durability boundaries.
+    *Theoretical · Study* — Understand all 8 infrastructure families, Traefik vs HAProxy routing, Web UI internals, and durability limits.
 
     - [Explanation Index](04-explanation/index.md)
+    - [Eight Infrastructure Families](04-explanation/architecture-overview/eight-infrastructure-families.md)
     - [Global Topology and Routing](04-explanation/architecture-overview/global-topology-and-routing.md)
     - [ADR-001: Unified `./mdb` CLI](04-explanation/design-decisions/adr-001-unified-mdb-cli.md)
     - [ADR-002: Diataxis and Versioned MkDocs](04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md)
     - [ADR-003: Go Web UI and L7 GR Health Checks](04-explanation/design-decisions/adr-003-go-webui-and-gr-healthchecks.md)
     - [Quorum, Replication, and TLS](04-explanation/deep-dives/quorum-replication-and-tls.md)
 
--   :material-translate:{ .lg .middle } **Bilingual EN / FR Guides**
+-   :material-book-open-variant-outline:{ .lg .middle } **Project Overview & Redirects**
 
     ---
 
-    Access the 26 legacy English and French cluster guides and root project overviews.
+    Review the repository overview, French documentation portal, and legacy redirect index.
 
-    - [Legacy Index (EN)](../documentation/INDEX.md) · [Index FR](../documentation/INDEX_fr.md)
-    - [Project Overview (EN)](../README.md) · [Aperçu du Projet (FR)](../README_fr.md)
+    - [Project Overview (EN)](../README.md) · [Legacy Redirect Index](../documentation/INDEX.md)
 
 -   :material-history:{ .lg .middle } **Releases & Governance**
 
     ---
 
-    Track release history, ongoing actions, root-cause analyses, and live docs at [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
+    Track release history, active actions, root-cause analyses, and live docs at [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
 
     - [Changelog](../Changelog)
     - [Action Logbook](ACTION_LOGBOOK.md)
