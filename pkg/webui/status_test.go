@@ -85,8 +85,8 @@ func TestStatusHAProxySocatAndInnoDB97(t *testing.T) {
 			t.Fatalf("%s /favicon.ico: want %d got %d", tc.m, tc.want, rec.Code)
 		}
 	}
-	if s97 := NewServer(Config{Env: "innodb97", Runner: r}); s97.profile.StatsPort != 8410 || s97.profile.RWPort != 6946 || s97.profile.Nodes[0].ID != "mysql97_node1" {
-		t.Fatalf("innodb97: %+v", s97.profile)
+	if s97 := NewServer(Config{Env: "innodb97", Runner: r}); s97.statsPort != 8410 || len(s97.env.Nodes) != 3 || s97.env.Nodes[0].ID != "mysql97_node1" {
+		t.Fatalf("innodb97: %+v", s97.env)
 	}
 	// Stopped HAProxy short-circuits without calling socat.
 	stopped := &mockRunner{fn: func(_ context.Context, _ []byte, _ string, a ...string) ([]byte, []byte, int, error) {
