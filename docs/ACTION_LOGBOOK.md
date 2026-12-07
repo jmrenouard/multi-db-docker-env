@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-290 -- Lot 4 PR-40d: Remove Unused `catalog.css` Rules (`#944`)
+- **Meta**: `2026-12-07` | `#944` | `refactor/issue-944-lot4-catalog-css-cleanup` | removed unused `.cat-q*`/`.cat-ntab*`/`.cat-sql`/`.cat-kbd`/`.cat-dbinp`/`.cat-repl`/`.cat-split`/`.cat-h3` selectors from `pkg/webui/assets/catalog.css`; checks pass (`< 14.8K`).
+
 ### ACT-289 -- Lot 4 PR-40c: Remove Dead Catalog Admin/Datasets JS & i18n (`#944`)
 - **Meta**: `2026-12-07` | `#944` | `refactor/issue-944-lot4-catalog-cleanup` (`PR-40d` next for `catalog.css`) | removed dead `catalog.js` Admin/Datasets code + unused i18n keys; checks pass (`< 14.8K`).
 
