@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- refactor: migrate pkg/webui/admin_server.go from ClusterProfile and forProfile to catalog.Environment, s.forEnv, and s.env (Closes #1009).
 - refactor: migrate pkg/webui/admin_gr.go to s.env and catalog.NodeSpec, delete dead Server.nodes/lookupNode, and add custom Config.Profile GR test (Closes #1007).
 - refactor: migrate pkg/webui/status.go and pkg/webui/datasets.go from DefaultProfiles/ClusterProfile to s.env and pkg/catalog (Closes #1005).
 - refactor: add catalog env/statsPort helpers on Server and migrate CLI UI, embed, haproxy, and core/status tests to pkg/catalog (Closes #1003).
