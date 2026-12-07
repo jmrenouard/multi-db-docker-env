@@ -10,13 +10,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 )
 
-// DatasetSpec defines an allowlisted MySQL dataset under test_db.
+// DatasetSpec defines an allowlisted dataset under test_db.
 type DatasetSpec struct {
 	ID, Name, Schema, Dir, Description string
 	Files                              []string
 	PipeStdin                          bool
+	Family                             string
+	Dumps                              []string
+	Commands                           bool
 }
 
 type DatasetInfo struct {
@@ -53,16 +57,60 @@ type Job struct {
 
 func defaultDatasets() []DatasetSpec {
 	return []DatasetSpec{
-		{"sakila", "Sakila", "sakila", "sakila", "DVD rental DB (~3.4 MB, 16 tables · datacharmer/test_db)", []string{"sakila-mv-schema.sql", "sakila-mv-data.sql"}, false},
-		{"employees", "Employees", "employees", "employees", "HR DB (~167 MB, 300k employees · datacharmer/test_db)", []string{"employees.sql"}, false},
-		{"employees_partitioned", "Employees (Partitioned)", "employees", "employees", "Partitioned HR DB (~167 MB, RANGE COLUMNS · datacharmer/test_db)", []string{"employees_partitioned.sql"}, false},
-		{"employees_objects", "Employees Objects", "employees", "employees", "Views, routines & triggers (~24 KB · datacharmer/test_db)", []string{"objects.sql"}, true},
+		{ID: "sakila", Name: "Sakila", Schema: "sakila", Dir: "sakila", Description: "DVD rental DB (~3.4 MB, 16 tables · datacharmer/test_db)", Files: []string{"sakila-mv-schema.sql", "sakila-mv-data.sql"}, Family: "mysql", Commands: true},
+		{ID: "employees", Name: "Employees", Schema: "employees", Dir: "employees", Description: "HR DB (~167 MB, 300k employees · datacharmer/test_db)", Files: []string{"employees.sql"}, Family: "mysql", Commands: true},
+		{ID: "employees_partitioned", Name: "Employees (Partitioned)", Schema: "employees", Dir: "employees", Description: "Partitioned HR DB (~167 MB, RANGE COLUMNS · datacharmer/test_db)", Files: []string{"employees_partitioned.sql"}, Family: "mysql", Commands: true},
+		{ID: "employees_objects", Name: "Employees Objects", Schema: "employees", Dir: "employees", Description: "Views, routines & triggers (~24 KB · datacharmer/test_db)", Files: []string{"objects.sql"}, PipeStdin: true, Family: "mysql"},
 	}
+}
+
+func catalogDatasets() []DatasetSpec {
+	return append(defaultDatasets(),
+		DatasetSpec{ID: "pg_employees", Name: "Employees (PostgreSQL)", Schema: "employees", Dir: "postgresql", Description: "PostgreSQL port of the HR sample database", Files: []string{"employees.sql"}, Family: "postgres", Dumps: []string{"load_departments.dump", "load_employees.dump", "load_dept_emp.dump", "load_dept_manager.dump", "load_titles.dump", "load_salaries1.dump", "load_salaries2.dump", "load_salaries3.dump"}},
+		DatasetSpec{ID: "sirene", Name: "SIRENE (PostgreSQL)", Schema: "sirene", Dir: "sirene", Description: "Synthetic French business registry 3NF dataset", Files: []string{"load_sirene.sql"}, Family: "postgres"},
+	)
+}
+
+func findCatalogDataset(family, id string) (DatasetSpec, bool) {
+	t := strings.ToLower(strings.TrimSpace(id))
+	for _, sp := range catalogDatasets() {
+		if sp.ID == t && sp.Family == family {
+			return sp, true
+		}
+	}
+	return DatasetSpec{}, false
+}
+
+func (s *Server) pickDatasetTarget(ctx context.Context, env catalog.Environment, ctrs []catContainer, reqCtr string) string {
+	if req := strings.TrimSpace(reqCtr); req != "" {
+		if c, ok := findEnvContainer(ctrs, req); ok && c.State == "running" && c.Kind == "node" {
+			return c.Name
+		}
+		return ""
+	}
+	target := ""
+	for _, c := range ctrs {
+		if c.State != "running" || c.Kind != "node" {
+			continue
+		}
+		if target == "" {
+			target = c.Name
+		}
+		if n := s.probeSolutionNode(ctx, env, c); n.Reachable && !n.ReadOnly {
+			return c.Name
+		}
+	}
+	return target
 }
 
 func (s *Server) datasetAvailable(spec DatasetSpec) bool {
 	for _, f := range spec.Files {
 		if _, err := os.Stat(filepath.Join(s.cfg.TestDBDir, spec.Dir, f)); err != nil {
+			return false
+		}
+	}
+	for _, d := range spec.Dumps {
+		if _, err := os.Stat(filepath.Join(s.cfg.TestDBDir, "employees", d)); err != nil {
 			return false
 		}
 	}
