@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- refactor: migrate pkg/webui/status.go and pkg/webui/datasets.go from DefaultProfiles/ClusterProfile to s.env and pkg/catalog (Closes #1005).
 - refactor: add catalog env/statsPort helpers on Server and migrate CLI UI, embed, haproxy, and core/status tests to pkg/catalog (Closes #1003).
 - refactor: delete opsTopoSpec, opsProxyDef, opsPodDef, and opsSpecForEnv and drive opsBuildEnvAccess directly from pkg/catalog (Closes #1001).
 - refactor: delete opsSpecMatchesContainer and switch status, server, query, ops_backup, and ops_test directly to pkg/catalog (Closes #999).

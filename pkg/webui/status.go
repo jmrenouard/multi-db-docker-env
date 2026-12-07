@@ -124,21 +124,21 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	reqEnv := strings.TrimSpace(r.URL.Query().Get("env"))
 	if reqEnv == "" {
-		reqEnv = s.profile.Env
+		reqEnv = s.env.ID
 	}
 	env, found := catalog.DefaultCatalog().Lookup(reqEnv)
+	customProf := s.cfg.Profile != nil && strings.EqualFold(reqEnv, s.env.ID)
+	if customProf {
+		env, found = s.env, true
+	}
 	if !found || env.Status != catalog.StatusActive {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown or EOL environment"})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
 	defer cancel()
-	if env.ID == "innodb" || env.ID == "innodb97" {
-		prof := DefaultProfiles()[env.ID]
-		if strings.EqualFold(s.profile.Env, env.ID) {
-			prof = s.profile
-		}
-		s.writeInnoDBStatus(w, ctx, prof)
+	if customProf || env.ID == "innodb" || env.ID == "innodb97" {
+		s.writeInnoDBStatus(w, ctx, env)
 		return
 	}
 	resp, err := s.buildCatalogStatus(ctx, env)
@@ -149,33 +149,36 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func (s *Server) writeInnoDBStatus(w http.ResponseWriter, ctx context.Context, prof ClusterProfile) {
+func (s *Server) writeInnoDBStatus(w http.ResponseWriter, ctx context.Context, env catalog.Environment) {
 	ctrs := s.dockerContainers(ctx)
-	directURL, u := fmt.Sprintf("http://127.0.0.1:%d/", prof.StatsPort), ""
-	if strings.EqualFold(prof.Env, s.profile.Env) {
+	px, _ := catalog.PrimaryProxy(env)
+	statsPort := px.StatsPort
+	directURL, u := fmt.Sprintf("http://127.0.0.1:%d/", statsPort), ""
+	if strings.EqualFold(env.ID, s.env.ID) {
+		statsPort = s.statsPort
 		directURL, u = s.directStatsURL(), s.cfg.StatsURL
 	}
 	if u == "" {
 		u = directURL + ";csv"
 	}
 	proxy := ProxyStatus{
-		Container: prof.ProxyContainer, State: "missing", RWPort: prof.RWPort, ROPort: prof.ROPort,
-		StatsPort: prof.StatsPort, StatsURL: "/haproxy-stats", DirectStatsURL: directURL,
+		Container: px.Container, State: "missing", RWPort: px.RWPort, ROPort: px.ROPort,
+		StatsPort: statsPort, StatsURL: "/haproxy-stats", DirectStatsURL: directURL,
 		Frontends: []HAProxyFrontend{}, Backends: []HAProxyBackend{},
 	}
-	if m, ok := ctrs[prof.ProxyContainer]; ok {
+	if m, ok := ctrs[px.Container]; ok {
 		proxy.State, proxy.Status = m.state, m.status
 	}
-	nodes := make([]NodeStatus, len(prof.Nodes))
+	nodes := make([]NodeStatus, len(env.Nodes))
 	var wg sync.WaitGroup
-	wg.Add(1 + len(prof.Nodes))
+	wg.Add(1 + len(env.Nodes))
 	go func() {
 		defer wg.Done()
 		if proxy.State != "running" && s.cfg.StatsFetcher == nil {
 			proxy.Error = "container not running"
 			return
 		}
-		raw, _, err := s.fetchHAProxy(ctx, haProxyFetchOpts{ctr: prof.ProxyContainer, hostURL: u, intPort: prof.StatsPort, path: "/;csv", csvMode: true, useStatsFetcher: true, useUnix: true, useWget: true})
+		raw, _, err := s.fetchHAProxy(ctx, haProxyFetchOpts{ctr: px.Container, hostURL: u, intPort: statsPort, path: "/;csv", csvMode: true, useStatsFetcher: true, useUnix: true, useWget: true})
 		if err != nil {
 			proxy.Error = s.redact(err.Error())
 			return
@@ -187,11 +190,11 @@ func (s *Server) writeInnoDBStatus(w http.ResponseWriter, ctx context.Context, p
 		}
 		proxy.StatsReachable, proxy.Frontends, proxy.Backends = true, fe, be
 	}()
-	for i, n := range prof.Nodes {
+	for i, n := range env.Nodes {
 		idx, node := i, n
 		go func() {
 			defer wg.Done()
-			ns := NodeStatus{ID: node.ID, Container: node.Container, HostPort: node.HostPort, DockerState: "missing", Databases: []string{}}
+			ns := NodeStatus{ID: node.ID, Container: node.Container, HostPort: envNodeHostPort(env, node), DockerState: "missing", Databases: []string{}}
 			if m, ok := ctrs[node.Container]; ok {
 				ns.DockerState, ns.DockerStatus = m.state, m.status
 			}
@@ -212,8 +215,8 @@ func (s *Server) writeInnoDBStatus(w http.ResponseWriter, ctx context.Context, p
 	wg.Wait()
 	annotateNodeProxyStatus(nodes, proxy.Backends)
 	writeJSON(w, http.StatusOK, StatusResponse{
-		prof.Env, "mysql", string(catalog.CategoryCluster), prof.EngineVersion,
-		time.Now().UTC().Format(time.RFC3339), true, true, engineSupportsKill("mysql"), proxy, nodes, prof.targetInfos(),
+		env.ID, "mysql", string(catalog.CategoryCluster), env.Version,
+		time.Now().UTC().Format(time.RFC3339), true, true, engineSupportsKill("mysql"), proxy, nodes, envTargetInfos(env),
 	})
 }
 

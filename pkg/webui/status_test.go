@@ -236,4 +236,20 @@ func TestStatusMultiEnvQueryParamAndValidation(t *testing.T) {
 	if c := get("/api/status?env=unknown", nil); c != 400 {
 		t.Fatalf("unknown: want 400 got %d", c)
 	}
+	ch := NewServer(Config{
+		Profile: &ClusterProfile{Env: "custom_gr", ProxyContainer: "haproxy_custom", StatsPort: 8499, Nodes: []NodeSpec{{ID: "c1", Container: "c1", HostPort: 4501}}},
+		Runner: &mockRunner{fn: func(_ context.Context, _ []byte, _ string, _ ...string) ([]byte, []byte, int, error) {
+			return nil, nil, 0, nil
+		}},
+	}).Handler()
+	for _, tc := range []struct {
+		u    string
+		want string
+	}{{"/api/status?env=custom_gr", `"haproxy_custom"`}, {"/api/datasets?env=custom_gr", `"custom_gr"`}} {
+		rec := httptest.NewRecorder()
+		ch.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.u, nil))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), tc.want) {
+			t.Fatalf("%s: want 200+%s got %d %s", tc.u, tc.want, rec.Code, rec.Body.String())
+		}
+	}
 }
