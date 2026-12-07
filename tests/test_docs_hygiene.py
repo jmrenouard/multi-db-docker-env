@@ -30,6 +30,7 @@ MIXED_STE_DOCS = {
     "docs/03-reference-fr/matrice-erreurs-et-alertes.md": "fr",
     "docs/03-reference-fr/tde-et-chiffrement.md": "fr",
     "docs/03-reference-fr/cli-mdb-et-makefile.md": "fr",
+    "docs/03-reference-fr/reference-api-webui-et-admin.md": "fr",
     "docs/03-reference-fr/pg-multimaster-et-benchmarks.md": "fr",
     "docs/03-reference-fr/scripts-utilitaires.md": "fr",
     "docs/03-reference-fr/suites-de-tests.md": "fr",

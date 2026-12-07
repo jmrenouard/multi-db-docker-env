@@ -94,6 +94,7 @@ nav:
     - 03-reference-fr/produits-supportes-et-eol.md
     - 03-reference-fr/tde-et-chiffrement.md
     - 03-reference-fr/cli-mdb-et-makefile.md
+    - 03-reference-fr/reference-api-webui-et-admin.md
     - 03-reference-fr/pg-multimaster-et-benchmarks.md
     - 03-reference-fr/scripts-utilitaires.md
     - 03-reference-fr/suites-de-tests.md
