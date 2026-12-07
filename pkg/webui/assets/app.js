@@ -48,6 +48,13 @@
 
   const $ = (id) => document.getElementById(id);
   st.env = ($('env-pill') && $('env-pill').textContent.trim()) || '';
+  const el = (tag, cls, txt, kids) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt != null) n.textContent = txt;
+    if (kids) n.append(...kids);
+    return n;
+  };
   const L = (en, fr) => (st.lang === 'fr' ? fr : en);
   const t = (k) => (DYN[k] ? DYN[k][st.lang === 'fr' ? 1 : 0] : (st.lang === 'fr' && FR_STATIC[k]) || k);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -379,8 +386,9 @@
     if (!p || !p.container) {
       $('p-name').textContent = 'direct'; $('p-state').className = 'badge cyan'; $('p-state').textContent = 'DIRECT';
       $('p-stats').hidden = true; banner('p-err', '');
-      $('p-fe').innerHTML = `<div class="empty">${esc(t('noProxy'))}</div>`;
-      $('p-bk').innerHTML = `<tr><td colspan="6" class="mut">${esc(t('noProxy'))}</td></tr>`;
+      $('p-fe').replaceChildren(el('div', 'empty', t('noProxy')));
+      const td = el('td', 'mut', t('noProxy')); td.colSpan = 6;
+      $('p-bk').replaceChildren(el('tr', '', null, [td]));
       if (tipTarget && !tipTarget.isConnected) hideTip();
       return;
     }
@@ -438,22 +446,44 @@
       return;
     }
     const isPri = (n) => /^(PRIMARY|MASTER|LEADER|COORDINATOR)$/i.test(n.member_role || '');
-    const sorted = [...nodes].sort((a, b) => isPri(b) - isPri(a));
-    const priCount = sorted.filter(isPri).length;
+    if (!isGR) {
+      const s2 = [...nodes].sort((a, b) => isPri(b) - isPri(a)), hero = s2.filter(isPri).length === 1 && s2.length >= 3;
+      grid.classList.toggle('uniform', !hero);
+      const eng = ((st.status && st.status.engine) || 'DB').toUpperCase();
+      grid.replaceChildren(...s2.map((n) => {
+        const pri = isPri(n), role = n.member_role || 'NODE', id = n.id || n.container, dbs = Array.isArray(n.databases) ? n.databases : [];
+        const jb = el('button', 'btn sm', 'SQL ↗'); jb.type = 'button'; jb.dataset.jump = id;
+        const bgs = [
+          el('span', `badge ${n.reachable ? 'grn' : 'red'}`, `${eng} ${n.reachable ? 'UP' : L('DOWN', 'ARRÊTÉ')}`),
+          el('span', `badge ${pri ? 'grn' : /REPLICA|SECONDARY/i.test(role) ? 'cyan' : 'mut'}`, role)
+        ];
+        if (n.reachable) bgs.push(el('span', `badge ${n.read_only ? 'amb' : 'grn'}`, n.read_only ? 'RO' : 'RW'));
+        if (nodeProxyState(n).routable) bgs.push(el('span', 'badge grn', 'PROXY UP'));
+        const kvs = [['Version', n.member_version || '—', 'num'], ['State', n.docker_state || '—', ''], ['Role', role, ''], ['Port', `:${n.host_port || '—'}`, 'num']]
+          .map(([k, v, c]) => el('div', 'kv', null, [el('b', '', k), el('span', c, v)]));
+        const kids = [
+          el('div', 'chd', null, [el('div', 'row', null, [el('span', `dot ${n.reachable ? 'grn' : 'red'}`), el('h3', '', id), el('span', 'port', `:${n.host_port || '-'}`)]), jb]),
+          el('div', 'node-badges', null, bgs), el('div', 'kv-g', null, kvs)
+        ];
+        if (dbs.length) kids.push(el('div', 'row sm-gap', null, dbs.map((d) => el('span', 'pill', d))));
+        if (n.error) kids.push(el('div', 'banner err', n.error));
+        return el('article', ['card', 'node', pri && hero ? 'hero-span' : '', !n.reachable ? 'down' : pri ? 'pri' : ''].filter(Boolean).join(' '), null, kids);
+      }));
+      if (tipTarget && !tipTarget.isConnected) hideTip();
+      return;
+    }
+    const sorted = [...nodes].sort((a, b) => (b.member_role === 'PRIMARY') - (a.member_role === 'PRIMARY'));
+    const priCount = sorted.filter((n) => n.member_role === 'PRIMARY').length;
     const singleHero = priCount === 1 && sorted.length >= 3;
     grid.classList.toggle('uniform', !singleHero);
 
     grid.innerHTML = sorted.map((n) => {
-      const pri = isPri(n), px = nodeProxyState(n);
-      if (!isGR) {
-        const dbs = Array.isArray(n.databases) ? n.databases : [], eng = ((st.status && st.status.engine) || 'DB').toUpperCase(), role = n.member_role || 'NODE';
-        const cls = ['card', 'node', pri && singleHero ? 'hero-span' : '', !n.reachable ? 'down' : pri ? 'pri' : ''].filter(Boolean);
-        return `<article class="${cls.join(' ')}"><div class="chd"><div class="row"><span class="dot ${n.reachable ? 'grn' : 'red'}"></span><h3>${esc(n.id || n.container)}</h3><span class="port">:${esc(n.host_port || '-')}</span></div><button type="button" class="btn sm" data-jump="${esc(n.id || n.container)}">SQL ↗</button></div><div class="node-badges">${bdg(n.reachable ? 'grn' : 'red', `${eng} ${n.reachable ? 'UP' : L('DOWN', 'ARRÊTÉ')}`)}${bdg(pri ? 'grn' : /REPLICA|SECONDARY/i.test(role) ? 'cyan' : 'mut', role)}${n.reachable ? bdg(n.read_only ? 'amb' : 'grn', n.read_only ? 'RO' : 'RW') : ''}${px.routable ? bdg('grn', 'PROXY UP') : ''}</div><div class="kv-g"><div class="kv"><b>Version</b><span class="num">${esc(n.member_version || '—')}</span></div><div class="kv"><b>State</b><span>${esc(n.docker_state || '—')}</span></div><div class="kv"><b>Role</b><span>${esc(role)}</span></div><div class="kv"><b>Port</b><span class="num">:${esc(n.host_port || '—')}</span></div></div>${dbs.length ? `<div class="row sm-gap">${dbs.map((d) => `<span class="pill">${esc(d)}</span>`).join('')}</div>` : ''}${n.error ? `<div class="banner err">${esc(n.error)}</div>` : ''}</article>`;
-      }
+      const pri = n.member_role === 'PRIMARY';
       const role = n.member_role || 'NODE';
       const grState = n.member_state || 'OFFLINE';
       const grCls = grState === 'ONLINE' ? 'grn' : grState === 'RECOVERING' ? 'amb' : 'red';
       const ro = n.read_only ? (n.super_read_only ? 'SRO' : 'RO') : 'RW';
+      const px = nodeProxyState(n);
       const degraded = Boolean(n.reachable && (grState !== 'ONLINE' || !px.routable));
 
       const procTip = n.reachable
