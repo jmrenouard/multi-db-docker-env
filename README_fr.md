@@ -82,8 +82,8 @@ Exécutez `./mdb doctor` (`mdb.cmd doctor` sous Windows) pour vérifier vos pré
 | `./mdb status` / `info` | Affiche les conteneurs actifs (`--json`), ports et logs. | `./mdb status` |
 | `./mdb logs [env\|svc]` | Suit ou affiche les logs des conteneurs (`--tail N`, `-f`). | `./mdb logs galera` |
 | `./mdb client` / `mycnf` | Ouvre le shell moteur ou écrit `~/.my.cnf`. | `./mdb client` |
-| `./mdb inject` | Charge `sakila`, `employees`, `pg_employees` ou `sirene`. | `./mdb inject employees` |
-| `./mdb backup` / `restore` | Crée ou restaure les archives logiques dans `./backups/`. | `./mdb backup innodb` |
+| `./mdb inject` | Charge `sakila` ou `employees` (`pg_employees`/`sirene` avec `./mdb ui`). | `./mdb inject employees` |
+| `./mdb backup` / `restore` | Sauvegarde/restaure le volume `/backups` de `<galera\|repli>` (`./backups/` dans `./mdb ui`). | `./mdb backup galera` |
 | `./mdb audit` | Exécute les audits MySQLTuner sur les piles actives. | `./mdb audit galera` |
 | `./mdb interactive` | Lance l'assistant bilingue (`en`/`fr`) (`-a`, `-i`, `-l fr`). | `./mdb interactive -l fr` |
 | `./mdb lint` / `test` | Valide `.sh` + Compose YAML et lance les tests (`--suite`). | `./mdb lint` |
@@ -282,7 +282,7 @@ graph TD
 ├── 🐳 docker-compose-patroni.yml # Cluster PostgreSQL HA Patroni
 ├── 🐳 docker-compose-pgpool.yml  # Cluster PostgreSQL PgPool-II
 ├── 🚀 mdb / mdb.cmd        # Point d'entrée CLI unifié multi-OS (Linux/macOS/Windows)
-├── 🚀 cmd/mdb/ & pkg/      # Source Go native (`catalog`, `interactive`, `docker`, `topology`, `pki`, `dbclient`, `bench`, `report`, `webui`)
+├── 🚀 cmd/mdb/ & pkg/      # Source Go native (`bench`, `catalog`, `config`, `dbclient`, `docker`, `interactive`, `pki`, `report`, `runner`, `topology`, `webui`)
 ├── 🛠️ Makefile             # Wrapper de compatibilité déléguant à `./mdb` (plus cibles CI/tests)
 ├── 📂 docs/               # Portail Diataxis et registres de gouvernance
 ├── 📂 reports/            # Rapports de performance et de tests
