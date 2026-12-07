@@ -86,6 +86,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-301 -- Lot 5B PR-46b: FR Eight Families Explanation & WebUI Architecture Sync (`#963`)
+- **Meta**: `2026-12-07` | `#963` | `docs/issue-963-lot5b-fr-explanations` | added `huit-familles-infrastructure.md`, synced `architecture-webui-et-healthchecks-gr.md` (+ screenshots), updated `04-explications/index.md`, `mkdocs.fr.yml`, `MIXED_STE_DOCS`; strict MkDocs & STF pass.
+
 ### ACT-300 -- Lot 5B PR-46a: EN Eight Families Explanation & WebUI ADR-003 Sync (`#963`)
 - **Meta**: `2026-12-07` | `#963` | `docs/issue-963-lot5b-en-explanations` | added `eight-infrastructure-families.md`, synced `adr-003-go-webui-and-gr-healthchecks.md` (+ screenshots), updated `04-explanation/index.md`, `mkdocs.yml`, `MIXED_STE_DOCS`; strict MkDocs & STE pass.
 
