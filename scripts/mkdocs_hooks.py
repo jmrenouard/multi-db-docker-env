@@ -20,7 +20,7 @@ _ALERT_RE = re.compile(r"(?m)^([ \t]*)>[ \t]*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUT
 _QUOTE_PFX_RE = re.compile(r"^[ \t]*>[ \t]?")
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 _EXCLUDED_RE = re.compile(r"(?i)(?:^|/)(?:\.env(?!\.example$)(?:\.[^/]+)?|id_rsa(?:\.[^/]+)?)$|\.(?:kdbx|keyx|pem|key|crt)$")
-_HTML_ATTR_RE = re.compile(r"""(<(?:img|a|source)\b[^>]*?\b(?:src|href)\s*=\s*)(["'])([^"']+)\2""", re.I)
+_HTML_ATTR_RE = re.compile(r"""(<(?:img|a|source)\b[^>]*?\b(?:src|href|srcset)\s*=\s*)(["'])([^"']+)\2""", re.I)
 
 
 def gfm_slugify(value: str, separator: str = "-") -> str:
