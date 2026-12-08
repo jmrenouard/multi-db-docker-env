@@ -15,6 +15,7 @@
 - refactor: delete opsSpecMatchesContainer and switch status, server, query, ops_backup, and ops_test directly to pkg/catalog (Closes #999).
 - refactor: delete opsClusterSpecs, opsHA, and opsPods and back opsSpecForEnv/proxy metadata from pkg/catalog (Closes #997).
 - refactor: remove pg_multimaster.go, generate topology.DefaultRegistry() from pkg/catalog, and use catalog.TLSDirs() in mdb doctor (Closes #995).
+- feat: unify mdb status <env> human table and --json EnvironmentStatus output (Closes #1033).
 - feat: populate Nodes for all 13 PG stacks and HAProxy Proxies for pg-birep, pg18-birep, pgedge, cockroach, and yugabyte in pkg/catalog (Closes #993).
 - feat: add NodeSpec/ProxySpec, TLSDirs()/PrimaryProxy() & core metadata to pkg/catalog; use catalog --json parity (Closes #991).
 - fix: resolve dynamic CockroachDB/YugabyteDB container hosts in postgres.go, drive mdb report default targets from activeCatalog(), and expand printUsage subcommand/flag docs (Closes #989).
