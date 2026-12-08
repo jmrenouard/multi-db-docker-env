@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- feat: enable TLS mounts, 0600 key setup, verify-ca replication/daemon connections, and catalog certs on pg18-logical, pg18-birep, and bucardo (Closes #1135).
 - feat: enable TLS mounts, 0600 key setup, verify-ca replication, and catalog certs on pg18-streaming (Closes #1133).
 - feat: enable TLS mounts, 0600 key setup, verify-ca logical/birep subscriptions, and catalog certs on pg-logical and pg-birep (Closes #1131).
 - feat: enable TLS mounts, 0600 key setup, verify-ca replication, and catalog certs on pg-streaming (Closes #1129).

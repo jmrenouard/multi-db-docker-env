@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-390 -- PR-13b-2b: Enable TLS on `pg18-logical`, `pg18-birep` & `bucardo` (`#1135`)
+- **Meta**: `2026-12-08` | `#1135` | `feat/issue-1135-pg18-logical-birep-bucardo-tls` | enabled server TLS (`ssl=on`, `0600` key copy) across `docker-compose-{pg18-logical,pg18-birep,bucardo}.yml`, `verify-ca` on `bucardo_daemon` (`PGSSLMODE`/`PGSSLROOTCERT`), and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
+
 ### ACT-389 -- PR-13b-2a: Enable TLS on `pg18-streaming` (`#1133`)
 - **Meta**: `2026-12-08` | `#1133` | `feat/issue-1133-pg18-streaming-tls` | enabled server TLS (`ssl=on`, `0600` key copy) across `pg18_standalone`, `pg18_stream_primary`, and `pg18_stream_standby`, `verify-ca` replication (`psql`, `pg_basebackup`, `primary_conninfo`), and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
 

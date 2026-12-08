@@ -12,6 +12,11 @@ x-bucardo-pg: &bucardo-pg
     POSTGRES_USER: ${PG_USER:-postgres}
     POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     POSTGRES_DB: ${PG_DB:-labdb}
+  entrypoint:
+    - sh
+    - -c
+    - mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key && exec docker-entrypoint.sh "$$@"
+    - _
   command:
     - postgres
     - -c
@@ -50,6 +55,14 @@ x-bucardo-pg: &bucardo-pg
     - autovacuum_max_workers=${BUCARDO_AUTOVACUUM_WORKERS:-4}
     - -c
     - log_error_verbosity=verbose
+    - -c
+    - ssl=on
+    - -c
+    - ssl_cert_file=/var/lib/postgresql/ssl/server.crt
+    - -c
+    - ssl_key_file=/var/lib/postgresql/ssl/server.key
+    - -c
+    - ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
   healthcheck:
     test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
     interval: 3s
@@ -64,14 +77,14 @@ services:
     container_name: bucardo_node1
     hostname: bucardo_node1
     ports: ["${BIND_ADDR:-127.0.0.1}:15461:5432"]
-    volumes: ["bucardo_data1:/var/lib/postgresql/data"]
+    volumes: ["bucardo_data1:/var/lib/postgresql/data", "./ssl/bucardo:/tmp/ssl-src:ro"]
 
   bucardo_node2:
     <<: *bucardo-pg
     container_name: bucardo_node2
     hostname: bucardo_node2
     ports: ["${BIND_ADDR:-127.0.0.1}:15462:5432"]
-    volumes: ["bucardo_data2:/var/lib/postgresql/data"]
+    volumes: ["bucardo_data2:/var/lib/postgresql/data", "./ssl/bucardo:/tmp/ssl-src:ro"]
 
   bucardo_daemon:
     build:
@@ -84,6 +97,9 @@ services:
     environment:
       PGUSER: ${PG_USER:-postgres}
       PGPASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      PGSSLMODE: verify-ca
+      PGSSLROOTCERT: /tmp/ssl-src/ca-cert.pem
+    volumes: ["./ssl/bucardo:/tmp/ssl-src:ro"]
     healthcheck:
       test: ["CMD-SHELL", "command -v bucardo >/dev/null && pg_isready -h bucardo_node1 -U $${PGUSER:-postgres} && { [ ! -f /root/.bucardorc ] || { pid=$$(cat /var/run/bucardo/bucardo.mcp.pid 2>/dev/null || true); [ -n \"$$pid\" ] && kill -0 \"$$pid\" 2>/dev/null; }; }"]
       interval: 10s
