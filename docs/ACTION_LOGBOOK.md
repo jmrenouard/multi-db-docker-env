@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-380 -- PR-12c-2: Standardize PG Stacks Batch 1 (`#1115`)
+- **Meta**: `2026-12-08` | `#1115` | `chore/issue-1115-standardize-pg-stacks-1` | updated `docker-compose-{pg17-baseline,pg-streaming,pg-logical,pg-birep,pg18-streaming,pg18-logical}.yml` to `${BIND_ADDR:-127.0.0.1}:` host port bindings and `${DB_ROOT_PASSWORD:-rootpass}` (`< 15K`).
+
 ### ACT-379 -- PR-12c-1: Standardize Standalone Compose (`#1113`)
 - **Meta**: `2026-12-08` | `#1113` | `chore/issue-1113-standardize-standalone-compose` | bound Traefik host ports to `${BIND_ADDR:-127.0.0.1}`, unified `${DB_ROOT_PASSWORD:-rootpass}`, added `restart: unless-stopped` + `--ping=true` healthcheck on `traefik` and YAML-anchored healthchecks across all 11 standalone DBs in `docker-compose.yml` (`< 15K`).
 

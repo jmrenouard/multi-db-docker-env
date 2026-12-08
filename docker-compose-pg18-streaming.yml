@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${PG_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       POSTGRES_DB: ${PG_DB:-labdb}
     command:
       - postgres
@@ -47,7 +47,7 @@ services:
       - -c
       - log_error_verbosity=verbose
     ports:
-      - "127.0.0.1:15531:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15531:5432"
     volumes:
       - pg18_standalone_data:/var/lib/postgresql
     healthcheck:
@@ -65,7 +65,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${PG_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       POSTGRES_DB: ${PG_DB:-labdb}
     entrypoint:
       - bash
@@ -97,7 +97,7 @@ services:
           -c io_workers=${PG18_IO_WORKERS:-4} \
           -c log_error_verbosity=verbose
     ports:
-      - "127.0.0.1:15534:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15534:5432"
     volumes:
       - pg18_stream_primary_data:/var/lib/postgresql
     healthcheck:
@@ -115,7 +115,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${PG_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       POSTGRES_DB: ${PG_DB:-labdb}
     entrypoint:
       - bash
@@ -168,7 +168,7 @@ services:
           -c io_workers=${PG18_IO_WORKERS:-4} \
           -c log_error_verbosity=verbose
     ports:
-      - "127.0.0.1:15535:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15535:5432"
     volumes:
       - pg18_stream_standby_data:/var/lib/postgresql
     depends_on:
