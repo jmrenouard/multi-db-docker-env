@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- chore: standardize rootpass fallback across PG benchmark/matrix runners and add global pg_poc_ephemeral regression guard (Closes #1121).
 - chore: standardize pgedge, cockroach, and yugabyte BIND_ADDR port bindings and replace pg_poc_ephemeral defaults across pgedge and PG test scripts (Closes #1119).
 - chore: standardize PG stacks (pg18-birep, bucardo, citus, yt-cluster), bucardo_daemon healthcheck, and setup/test password defaults (Closes #1117).
 - chore: standardize PG stacks (pg17-baseline, pg-streaming, pg-logical, pg-birep, pg18-streaming, pg18-logical) with BIND_ADDR and DB_ROOT_PASSWORD defaults (Closes #1115).

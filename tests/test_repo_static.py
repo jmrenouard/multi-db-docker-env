@@ -311,6 +311,23 @@ grep -q "mariadb-dump" "$tmp/force.log"
             self.assertIn("${DB_ROOT_PASSWORD:-rootpass}", txt, rel)
             self.assertNotIn("pg_poc_ephemeral", txt, rel)
 
+        for rel in (
+            "scripts/bench_pg18_runner.sh",
+            "scripts/bench_pg_multimaster.sh",
+            "scripts/bench_pg_optimized_runner.sh",
+            "scripts/bench_pg_v2_runner.sh",
+            "scripts/bench_yt_runner.sh",
+            "scripts/test_pg_extended_matrix.sh",
+        ):
+            self.assertIn("${PG_LAB_PASSWORD:-rootpass}", (ROOT / rel).read_text(encoding="utf-8"), rel)
+
+        for p in (
+            list(ROOT.glob("docker-compose*.yml"))
+            + [f for f in (ROOT / "scripts").rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc"]
+            + list((ROOT / "tests").glob("*.sh"))
+        ):
+            self.assertNotIn("pg_poc_ephemeral", p.read_text(encoding="utf-8"), str(p.relative_to(ROOT)))
+
     def test_patroni_self_contained_dockerfiles_and_mtls(self):
         for name, base, user in (
             ("Dockerfile.etcd", "quay.io/coreos/etcd:v3.5.17", "USER etcd"),
