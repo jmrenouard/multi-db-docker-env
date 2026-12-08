@@ -815,7 +815,8 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 		{"patroni", "grant", "app_pg", "", "readwrite", "postgres", false, 403}, {"patroni", "grant", "app_pg", "", "readonly", "postgres", false, 200},
 		{"patroni", "create", "app_pg", "O'Pass1", "readwrite", "appdb", false, 200}, {"patroni", "grant", "app_pg", "", "READ ONLY", "appdb", false, 200},
 		{"yugabyte", "create", "u_yb", "O'Pass1", "readonly", "", false, 200}, {"yugabyte", "grant", "u_yb", "", "ALL PRIVILEGES", "", false, 200},
-		{"yugabyte", "drop", "u_yb", "", "", "", true, 200}, {"cockroach", "create", "cr_u", "", "SELECT", "cr_db", false, 200},
+		{"yugabyte", "drop", "u_yb", "", "", "", true, 200}, {"cockroach", "create", "cr_nopw", "", "SELECT", "cr_db", false, 400},
+		{"cockroach", "create", "cr_u", "O'Pass1", "SELECT", "cr_db", false, 200},
 		{"cockroach", "drop", "cr_u", "", "", "", true, 200}, {"mongo", "create", "m_app", `O'Pass"1`, "readWrite", "shop-db", false, 200},
 		{"mongo", "grant", "m_app", "", "dbAdmin", "shop-db", false, 200}, {"mongo", "drop", "m_app", "", "", "", true, 200},
 		{"patroni", "create", "p_err", `failsec'\"`, "readonly", "", false, 500},
@@ -838,7 +839,7 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 		`\c "appdb"`, `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "app_pg";`,
 		`\set ON_ERROR_STOP on`, `-d appdb`, `GRANT SELECT ON ALL TABLES IN SCHEMA public TO "app_pg";`,
 		`CREATE USER "u_yb" WITH PASSWORD 'O''Pass1';`, `ALTER USER "u_yb" WITH SUPERUSER;`, `DROP USER IF EXISTS "u_yb";`,
-		`CREATE USER "cr_u";`, `GRANT SELECT ON DATABASE "cr_db" TO "cr_u";`, `DROP USER IF EXISTS "cr_u";`,
+		`CREATE USER "cr_u" WITH PASSWORD 'O''Pass1';`, `GRANT SELECT ON DATABASE "cr_db" TO "cr_u";`, `DROP USER IF EXISTS "cr_u";`,
 		`try{db.getSiblingDB("admin").createUser({user:"m_app",pwd:"O'Pass\"1",roles:[{role:"readWrite",db:"shop-db"}]});}catch(e){print(e);process.exit(1);}`,
 		`grantRolesToUser("m_app",[{role:"dbAdmin",db:"shop-db"}])`, `dropUser("m_app")`,
 	} {
@@ -846,7 +847,7 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 			t.Fatal(w)
 		}
 	}
-	if has(joined, `CREATE USER "cr_u" WITH PASSWORD`) {
-		t.Fatalf("unexpected WITH PASSWORD on insecure CRDB: %s", joined)
+	if has(joined, `CREATE USER "cr_u";`) {
+		t.Fatalf("expected WITH PASSWORD on mTLS CRDB: %s", joined)
 	}
 }

@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-395 -- PR-13c-2c: Enable `cockroach` Catalog `TLSDir` & Certs (`#1145`)
+- **Meta**: `2026-12-08` | `#1145` | `feat/issue-1145-crdb-catalog-tls` | configured `TLSDir: "ssl/cockroach"` and `RequiredCerts` (`ca.crt`, `node.crt`, `client.root.crt`) in `pkg/catalog/catalog.go`, updated `pkg/catalog/catalog_test.go`, and updated `pkg/webui/admin_test.go` for passworded CRDB user creation (`< 15K`).
+
 ### ACT-394 -- PR-13c-2b: Update `cockroach` Go Callers to mTLS (`#1143`)
 - **Meta**: `2026-12-08` | `#1143` | `feat/issue-1143-crdb-go-callers` | switched CockroachDB Go callers (`pkg/catalog/client_cmd.go`, `pkg/dbclient/postgres.go`, `pkg/ops/backup.go`) and unit tests from `--insecure` / `sslmode=disable` to `--certs-dir=/cockroach/certs` and `verify-ca` mTLS DSNs (`< 15K`; catalog `TLSDir`/`RequiredCerts` and `admin_test.go` follow in `PR-13c-2c`).
 
