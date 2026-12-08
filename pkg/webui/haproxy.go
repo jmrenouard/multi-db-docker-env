@@ -120,9 +120,13 @@ func (s *Server) fetchHAProxy(ctx context.Context, opts haProxyFetchOpts) (strin
 			lastErr = errors.New("invalid HAProxy response")
 		}
 	}
-	if !opts.isTLS && opts.intPort > 0 && opts.ctr != "" {
+	if opts.intPort > 0 && opts.ctr != "" {
+		target := fmt.Sprintf("TCP:127.0.0.1:%d,shut-none", opts.intPort)
+		if opts.isTLS {
+			target = fmt.Sprintf("OPENSSL:127.0.0.1:%d,verify=0", opts.intPort)
+		}
 		req := fmt.Sprintf("GET %s HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n", opts.path)
-		if b, ok := tryCmd([]byte(req), true, false, "exec", "-i", opts.ctr, "socat", "-", fmt.Sprintf("TCP:127.0.0.1:%d,shut-none", opts.intPort)); ok {
+		if b, ok := tryCmd([]byte(req), true, false, "exec", "-i", opts.ctr, "socat", "-", target); ok {
 			return b, "socat", nil
 		}
 	}
@@ -131,8 +135,13 @@ func (s *Server) fetchHAProxy(ctx context.Context, opts haProxyFetchOpts) (strin
 			return b, "unix_socket", nil
 		}
 	}
-	if !opts.isTLS && opts.useWget && opts.intPort > 0 && opts.ctr != "" {
-		if b, ok := tryCmd(nil, false, false, "exec", opts.ctr, "wget", "-qO-", fmt.Sprintf("http://127.0.0.1:%d%s", opts.intPort, opts.path)); ok {
+	if opts.useWget && opts.intPort > 0 && opts.ctr != "" {
+		args, url := []string{"exec", opts.ctr, "wget"}, fmt.Sprintf("http://127.0.0.1:%d%s", opts.intPort, opts.path)
+		if opts.isTLS {
+			args = append(args, "--no-check-certificate")
+			url = fmt.Sprintf("https://127.0.0.1:%d%s", opts.intPort, opts.path)
+		}
+		if b, ok := tryCmd(nil, false, false, append(args, "-qO-", url)...); ok {
 			return b, "wget", nil
 		}
 	}

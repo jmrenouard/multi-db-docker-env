@@ -107,14 +107,62 @@ func (s *Server) handleHAProxyHTML(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	reqEnv := strings.TrimSpace(r.URL.Query().Get("env"))
+	if reqEnv == "" {
+		reqEnv = s.env.ID
+	}
+	env, found := catalog.DefaultCatalog().Lookup(reqEnv)
+	if s.cfg.CustomEnv != nil && strings.EqualFold(reqEnv, s.env.ID) {
+		env, found = s.env, true
+	}
+	if !found || env.Status != catalog.StatusActive {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown or EOL environment"})
+		return
+	}
+	px, ok := catalog.PrimaryProxy(env)
+	if !ok || px.Type != "haproxy" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no HAProxy configured for " + env.ID})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
 	defer cancel()
-	body, err := s.fetchHAProxyPath(ctx, "/")
+	ctr := px.Container
+	if all, err := s.listDockerContainers(ctx); err == nil {
+		for _, c := range matchEnvContainers(env, all) {
+			if c.State == "running" && (c.Name == px.Container || (c.Kind == "proxy" && (c.Service == px.Container || strings.HasPrefix(c.Name, px.Type) || strings.HasSuffix(c.Name, "-"+px.Container+"-1")))) {
+				ctr = c.Name
+				break
+			}
+		}
+	}
+	hp, ip, uri := px.StatsPort, px.InternalStatsPort, px.StatsURI
+	if uri == "" {
+		uri = "/"
+	}
+	if strings.EqualFold(env.ID, s.env.ID) && s.cfg.StatsPort > 0 {
+		hp = s.cfg.StatsPort
+	}
+	if ip <= 0 {
+		ip = hp
+	}
+	var body string
+	var err error
+	if s.cfg.StatsFetcher != nil {
+		scheme := "http"
+		if px.TLS {
+			scheme = "https"
+		}
+		hostURL := fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, hp, uri)
+		body, _, err = s.fetchHAProxy(ctx, haProxyFetchOpts{ctr: ctr, hostURL: hostURL, intPort: ip, path: uri, isTLS: px.TLS, useStatsFetcher: true, useWget: true, httpGet: opsHTTPGet})
+	} else {
+		body, _, err = s.opsFetchHAProxy(ctx, ctr, hp, ip, uri, px.TLS, false)
+	}
 	if err != nil {
 		http.Error(w, s.redact(err.Error()), http.StatusBadGateway)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, sanitizeHAProxyHTML(body))
 }
 

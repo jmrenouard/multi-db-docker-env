@@ -322,3 +322,85 @@ func TestCatalogProxyStatusGaleraCompose(t *testing.T) {
 		t.Fatalf("expected internal port 8404 not host 15489: %v", socatArgs)
 	}
 }
+
+func TestHAProxyStatsEnvRouting(t *testing.T) {
+	origHTTP := opsHTTPGet
+	opsHTTPGet = func(_ context.Context, _ string) (string, error) { return "", errors.New("no http") }
+	t.Cleanup(func() { opsHTTPGet = origHTTP })
+
+	failPatroniSocat := false
+	var repliSocat string
+	r := &mockRunner{fn: func(_ context.Context, stdin []byte, _ string, args ...string) ([]byte, []byte, int, error) {
+		j, in := strings.Join(args, " "), string(stdin)
+		switch {
+		case strings.Contains(j, "ps -a"):
+			return []byte("multi-db-docker-env-haproxy_galera-1\thaproxy\trunning\tUp\t\tcom.docker.compose.service=haproxy_galera,com.docker.compose.project.config_files=docker-compose-galera.yml\n" +
+				"haproxy-patroni\thaproxy\trunning\tUp\t\tcom.docker.compose.service=haproxy-patroni,com.docker.compose.project.config_files=docker-compose-patroni.yml\n"), nil, 0, nil
+		case strings.Contains(j, "multi-db-docker-env-haproxy_galera-1") && strings.Contains(j, "TCP:127.0.0.1:8404,shut-none") && strings.Contains(in, "GET /stats HTTP/1.0"):
+			return []byte("HTTP/1.0 200 OK\r\n\r\n<html><script>x()</script>Galera Stats</html>"), nil, 0, nil
+		case strings.Contains(j, "haproxy-patroni") && !failPatroniSocat && strings.Contains(j, "OPENSSL:127.0.0.1:7000,verify=0") && strings.Contains(in, "GET / HTTP/1.0"):
+			return []byte("HTTP/1.0 200 OK\r\n\r\n<html>Patroni TLS</html>"), nil, 0, nil
+		case strings.Contains(j, "haproxy-patroni") && strings.Contains(j, "wget --no-check-certificate -qO- https://127.0.0.1:7000/"):
+			return []byte("<html>Patroni Wget</html>"), nil, 0, nil
+		case strings.Contains(j, "haproxy_repli") && strings.Contains(j, "socat"):
+			repliSocat = j
+			return []byte("HTTP/1.0 200 OK\r\n\r\n<html>Repli Stats</html>"), nil, 0, nil
+		case strings.Contains(j, "haproxy_custom") && strings.Contains(j, "socat"):
+			return []byte("HTTP/1.0 200 OK\r\n\r\n<html>Custom Stats</html>"), nil, 0, nil
+		}
+		return nil, []byte("unhandled"), 1, errors.New("exit 1")
+	}}
+	h := NewServer(Config{Env: "innodb", Runner: r}).Handler()
+	for _, tc := range []struct {
+		u, want string
+		code    int
+	}{
+		{"/haproxy-stats?env=galera", "Galera Stats", 200},
+		{"/haproxy-stats?env=patroni", "Patroni TLS", 200},
+		{"/haproxy-stats?env=pg17-baseline", "", 404},
+		{"/haproxy-stats?env=postgres17", "", 404},
+		{"/haproxy-stats?env=badenv", "", 400},
+		{"/haproxy-stats?env=mysql80", "", 400},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.u, nil))
+		if b := rec.Body.String(); rec.Code != tc.code || (tc.code == 200 && (rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(b, tc.want) || strings.Contains(b, "<script"))) {
+			t.Fatalf("%s: want %d+%q cc=%q got %d %s", tc.u, tc.code, tc.want, rec.Header().Get("Cache-Control"), rec.Code, b)
+		}
+	}
+	failPatroniSocat = true
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/haproxy-stats?env=patroni", nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Patroni Wget") {
+		t.Fatalf("patroni wget fallback: %d %s", rec.Code, rec.Body.String())
+	}
+	rh := NewServer(Config{Env: "repli", StatsPort: 18405, Runner: r}).Handler()
+	rec = httptest.NewRecorder()
+	rh.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/haproxy-stats", nil))
+	if rec.Code != 200 || !strings.Contains(repliSocat, "TCP:127.0.0.1:8404,shut-none") || strings.Contains(repliSocat, "18405") {
+		t.Fatalf("repli split port: code=%d socat=%q", rec.Code, repliSocat)
+	}
+	var sfURLs []string
+	sfh := NewServer(Config{Env: "innodb", Runner: r, StatsFetcher: func(_ context.Context, u string) (string, error) {
+		sfURLs = append(sfURLs, u)
+		return "<html>sf</html>", nil
+	}}).Handler()
+	for _, u := range []string{"/haproxy-stats?env=patroni", "/haproxy-stats?env=galera"} {
+		rec = httptest.NewRecorder()
+		sfh.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, u, nil))
+		if rec.Code != 200 {
+			t.Fatalf("sf %s: %d", u, rec.Code)
+		}
+	}
+	if len(sfURLs) != 2 || sfURLs[0] != "https://127.0.0.1:7000/" || sfURLs[1] != "http://127.0.0.1:8404/stats" {
+		t.Fatalf("unexpected StatsFetcher URLs: %v", sfURLs)
+	}
+	ch := NewServer(Config{CustomEnv: &catalog.Environment{ID: "custom_gr", Category: catalog.CategoryCluster, Engine: "mysql", Status: catalog.StatusActive, Proxies: []catalog.ProxySpec{{Name: "HAProxy", Container: "haproxy_custom", Type: "haproxy", StatsPort: 8499}}}, Runner: r}).Handler()
+	for _, u := range []string{"/haproxy-stats", "/haproxy-stats?env=custom_gr"} {
+		rec = httptest.NewRecorder()
+		ch.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, u, nil))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Custom Stats") {
+			t.Fatalf("%s: %d %s", u, rec.Code, rec.Body.String())
+		}
+	}
+}

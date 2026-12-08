@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- fix: support ?env=<id>, CustomEnv, StatsURI, and TLS HTML stats fetch in /haproxy-stats and haproxy.go (Closes #1047).
 - fix: drive annotateNodeProxyStatus and buildCatalogStatus from catalog.PrimaryProxy with Compose container matching and remove app.js backend regex fallback (Closes #1045).
 - refactor: delete dead SolutionDataset/listSolutionDatasets/injectSolutionDataset and datasets.go shims; add cockroach/yugabyte query and cockroach processlist tests (Closes #1043).
 - refactor: delete unused /api/solution/{env}/{datasets,datasets/inject} routes and tests (Closes #1041).
