@@ -17,7 +17,7 @@ This directory contains automated test suites to validate all supported database
 - **[test_innodb_cluster.sh](./test_innodb_cluster.sh)** / **[test_mongo_rs.sh](./test_mongo_rs.sh)**: MySQL 8.4 InnoDB Cluster and MongoDB 7.0/8.0 ReplicaSet suites.
 - **[test_patroni.sh](./test_patroni.sh)** / **[test_pgpool.sh](./test_pgpool.sh)**: PostgreSQL Patroni HA and PgPool-II suites.
 - **PostgreSQL 17/18 & Distributed SQL**: `test_pg_*.sh`, `test_pg18_*.sh`, `test_pgedge.sh`, `test_bucardo.sh`, `test_citus.sh`, `test_cockroach.sh`, `test_yugabyte.sh`, and `test_yt_cluster.sh`.
-- **Python Unit & Static Tests**: `test_lab.py`, `test_pg_libs.py`, `test_project_governance_rules.py`, `test_python_audit_fixes.py`, `test_python_runners.py`, `test_release_workflow.py`, and `test_repo_static.py`.
+- **Python Unit & Static Tests**: `test_lab.py`, `test_pg_libs.py`, `test_project_governance_rules.py`, `test_python_audit_fixes.py`, `test_release_workflow.py`, and `test_repo_static.py`.
 
 ### 3. Load Balancing & HA
 
