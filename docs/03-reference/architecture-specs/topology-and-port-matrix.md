@@ -23,7 +23,7 @@ Source: [catalog.go](../../../pkg/catalog/catalog.go).
 | `patroni` | Bridge | `etcd1`–`3`, `node1`–`3`, `haproxy-patroni` | `5000`, `5001`, `7000` (HTTPS) | `8008` (REST mTLS), `2379` (etcd mTLS) | `certs_patroni/` |
 | `pgpool` | `10.8.0.0/24` | `pg_node1`–`3` (`.11`–`.13`), `pgpool` `4.4.3` (`.20:9999`), `haproxy_pgpool` (`.100`) | `9999`, `5100`, `5101`, `8406` | `5611`–`5613` | `ssl/pgpool/` |
 | `mongo` | `10.10.0.0/24` | `mongo1`–`3` (`.11`–`.13`), `haproxy_mongo` (`.20`) | `27100`, `8408` | `27411`–`27413` | `ssl/mongo/` |
-| `mongo8` | `10.11.0.0/24` | `mongo8_n1`–`n3` (`.11`–`.13`), `haproxy_mongo8` (`.20`) | `27200`, `8409` | `27511`–`27513` | `ssl/certs/mongo8/` |
+| `mongo8` | `10.11.0.0/24` | `mongo8_n1`–`n3` (`.11`–`.13`), `haproxy_mongo8` (`.20`) | `27200`, `8409` | `27511`–`27513` | `ssl/mongo8/` |
 
 ## Patroni Self-Contained Images (`conf/patroni.yml`)
 

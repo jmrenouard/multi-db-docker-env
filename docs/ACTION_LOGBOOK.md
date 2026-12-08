@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-368 -- PR-11a-docs: Update `mongo8` SSL Reference Docs (`#1091`)
+- **Meta**: `2026-12-07` | `#1091` | `docs/issue-1091-mongo8-ssl-docs` | updated EN/FR TLS and topology reference matrices from `ssl/certs/mongo8/` to `ssl/mongo8/` (`< 15K`).
+
 ### ACT-367 -- PR-11a: Normalize `mongo8` SSL Dir (`#1089`)
 - **Meta**: `2026-12-07` | `#1089` | `refactor/issue-1089-normalize-mongo8-ssl-dir` | normalized `ssl/certs/mongo8` -> `ssl/mongo8` across PKI, catalog, topology, Compose, Makefile, `gen_ssl_mongo.sh`, and governance tests (`< 15K`; reference docs split to follow-up PR).
 
