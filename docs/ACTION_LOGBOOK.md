@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-369 -- PR-11b-1a: Native Patroni PKI Bundle (`#1093`)
+- **Meta**: `2026-12-07` | `#1093` | `refactor/issue-1093-unify-patroni-pki` | added native Patroni mTLS bundle generation/verification (`ssl/patroni/`) in `pkg/pki/cert.go` + unit tests (`< 15K`; Compose/catalog/topology wiring split to follow-up PR).
+
 ### ACT-368 -- PR-11a-docs: Update `mongo8` SSL Reference Docs (`#1091`)
 - **Meta**: `2026-12-07` | `#1091` | `docs/issue-1091-mongo8-ssl-docs` | updated EN/FR TLS and topology reference matrices from `ssl/certs/mongo8/` to `ssl/mongo8/` (`< 15K`).
 

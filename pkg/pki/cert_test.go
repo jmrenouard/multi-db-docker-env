@@ -98,9 +98,9 @@ func TestPKIEngine_Topologies(t *testing.T) {
 	if err := me.GenerateTopologyCerts("patroni"); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.Remove(filepath.Join(md, "patroni", "ca-key.pem"))
+	_ = os.Remove(filepath.Join(md, "patroni", "ca.key"))
 	if ok, err := me.VerifyTopologyCerts("patroni"); !ok || err != nil {
-		t.Fatalf("patroni without ca-key.pem failed: (%v, %v)", ok, err)
+		t.Fatalf("patroni without ca.key failed: (%v, %v)", ok, err)
 	}
 	if err := me.GenerateTopologyCerts("mongo"); err != nil {
 		t.Fatal(err)
@@ -229,6 +229,84 @@ func TestPKIEngine_ChownPermDeniedFallback(t *testing.T) {
 	dockerRun = func(a ...string) ([]byte, error) { args = a; return nil, nil }
 	if err := chownFilesOrDir(filepath.Join(d, "pgpool"), nil, 999, 999); err != nil || !strings.Contains(strings.Join(args, " "), "-R 999:999 /ssl") {
 		t.Fatalf("subdir: %v %v", err, args)
+	}
+}
+
+func TestPKIEngine_PatroniFullBundle(t *testing.T) {
+	d := t.TempDir()
+	e := NewPKIEngine(d)
+	if err := e.GenerateTopologyCerts("patroni"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(d, "patroni")
+	for name, wantCN := range map[string]string{
+		"ca.crt": "Patroni-Cluster-CA", "etcd-server.crt": "etcd-server", "etcd-client.crt": "patroni",
+		"patroni-api.crt": "patroni-api", "postgresql-server.crt": "postgresql-server",
+		"postgresql-client.crt": "replicator", "pgbouncer.crt": "pgbouncer",
+	} {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		b, _ := pem.Decode(raw)
+		if err != nil || b == nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		cert, err := x509.ParseCertificate(b.Bytes)
+		if err != nil || cert.Subject.CommonName != wantCN || (name == "ca.crt" && !cert.IsCA) {
+			t.Fatalf("%s cn=%q isCA=%v err=%v", name, cert.Subject.CommonName, cert.IsCA, err)
+		}
+	}
+	for _, kf := range []string{"ca.key", "etcd-server.key", "etcd-client.key", "patroni-api.key", "postgresql-server.key", "postgresql-client.key", "pgbouncer.key", "haproxy.pem"} {
+		st, err := os.Stat(filepath.Join(dir, kf))
+		if err != nil || st.Size() == 0 || (runtime.GOOS != "windows" && st.Mode().Perm() != 0600) {
+			t.Fatalf("key %s mode=%v err=%v", kf, st.Mode().Perm(), err)
+		}
+	}
+	if ok, err := e.VerifyTopologyCerts("patroni"); !ok || err != nil {
+		t.Fatalf("verify patroni: %v %v", ok, err)
+	}
+	caRaw, _ := os.ReadFile(filepath.Join(dir, "ca.crt"))
+	keyRaw, _ := os.ReadFile(filepath.Join(dir, "ca.key"))
+	cb, _ := pem.Decode(caRaw)
+	kb, _ := pem.Decode(keyRaw)
+	caCert, _ := x509.ParseCertificate(cb.Bytes)
+	caKey, _ := x509.ParsePKCS1PrivateKey(kb.Bytes)
+	badCli, _ := e.GenerateSignedCert(CertSpec{Name: "etcd-client", CommonName: "wrong", IsClient: true}, &KeyPair{Cert: caCert, Key: caKey})
+	_ = e.SaveKeyPair(dir, "etcd-client.crt", "etcd-client.key", badCli, 0600)
+	if ok, err := e.VerifyTopologyCerts("patroni"); ok || err == nil || !strings.Contains(err.Error(), "CN") {
+		t.Fatalf("expected CN mismatch error, got %v %v", ok, err)
+	}
+
+	d2 := t.TempDir()
+	e2 := NewPKIEngine(d2)
+	t.Setenv("EXTRA_SANS", "DNS:,DNS:patroni-extra.local,IP:10.0.0.9")
+	t.Setenv("ETCD_PATRONI_USER", "custom_etcd")
+	t.Setenv("REPLICATOR_USER", "custom_repl")
+	if err := e2.GenerateTopologyCerts("patroni"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e2.VerifyTopologyCerts("patroni"); !ok || err != nil {
+		t.Fatalf("verify custom patroni: %v %v", ok, err)
+	}
+	parse := func(f string) *x509.Certificate {
+		r, _ := os.ReadFile(filepath.Join(d2, "patroni", f))
+		p, _ := pem.Decode(r)
+		c, _ := x509.ParseCertificate(p.Bytes)
+		return c
+	}
+	srv := parse("postgresql-server.crt")
+	if slices := strings.Join(srv.DNSNames, ","); !strings.Contains(slices, "haproxy-patroni") || !strings.Contains(slices, "patroni-extra.local") {
+		t.Fatalf("DNS SANs: %v", srv.DNSNames)
+	}
+	for _, s := range srv.DNSNames {
+		if s == "" {
+			t.Fatalf("unexpected empty DNS SAN in %v", srv.DNSNames)
+		}
+	}
+	ips := fmt.Sprint(srv.IPAddresses)
+	if !strings.Contains(ips, "127.0.0.1") || !strings.Contains(ips, "10.0.0.9") {
+		t.Fatalf("IP SANs: %s", ips)
+	}
+	if parse("etcd-client.crt").Subject.CommonName != "custom_etcd" || parse("postgresql-client.crt").Subject.CommonName != "custom_repl" {
+		t.Fatalf("custom client CNs mismatch")
 	}
 }
 
