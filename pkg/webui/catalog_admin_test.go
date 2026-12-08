@@ -173,6 +173,9 @@ func newMultiEngineMock(t *testing.T) *catMockRunner {
 			}
 			return []byte(""), nil, 0, nil
 		}
+		if strings.Contains(in, "SELECT @@log_slave_updates") {
+			return []byte("1\n"), nil, 0, nil
+		}
 		if strings.Contains(in, "SELECT @@version") {
 			return []byte("v\tro\tdbs\n8.4.5\t0\tsakila,app\n"), nil, 0, nil
 		}
@@ -361,6 +364,7 @@ func TestSolutionLogsNodeAndSwitchover(t *testing.T) {
 		{"patroni", "node1", true},
 		{"mongo", "", true},
 		{"innodb", "", true},
+		{"repli", "mariadb_02", true},
 		{"mysql84", "", false},
 	} {
 		rec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/switchover", map[string]any{"target": tc.target, "confirm": true})
@@ -374,6 +378,39 @@ func TestSolutionLogsNodeAndSwitchover(t *testing.T) {
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
 		if out.Supported != tc.wantSupp || (tc.wantSupp && !out.OK) {
 			t.Fatalf("switchover %s unexpected: %+v %s", tc.env, out, rec.Body.String())
+		}
+	}
+	var calls strings.Builder
+	for _, c := range r.snapshotCalls() {
+		calls.WriteString(strings.Join(c.args, " ") + "|" + c.stdin + "\n")
+	}
+	for _, w := range []string{"SELECT @@log_slave_updates;", "STOP REPLICA;", "CHANGE MASTER TO MASTER_HOST='mariadb_02'"} {
+		if !strings.Contains(calls.String(), w) {
+			t.Fatalf("missing %q", w)
+		}
+	}
+	if rec := doCatReq(h, http.MethodPost, "/api/solution/repli/switchover", map[string]any{"target": "bogus", "confirm": true}); rec.Code != 400 {
+		t.Fatalf("repli bogus: %d", rec.Code)
+	}
+	if rec := doCatReq(h, http.MethodPost, "/api/solution/repli/switchover", map[string]any{"target": "mariadb_01", "confirm": true}); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"ok":false`) {
+		t.Fatalf("repli primary: %d %s", rec.Code, rec.Body.String())
+	}
+	orig := r.fn
+	lsuOff := true
+	r.fn = func(ctx context.Context, in []byte, n string, a ...string) ([]byte, []byte, int, error) {
+		if lsuOff && strings.Contains(string(in), "SELECT @@log_slave_updates") {
+			return []byte("0\n"), nil, 0, nil
+		}
+		if !lsuOff && strings.Contains(string(in), "CHANGE MASTER TO") {
+			return nil, []byte("err replipass supersecret-pw"), 1, errors.New("exit 1")
+		}
+		return orig(ctx, in, n, a...)
+	}
+	for _, mode := range []bool{true, false} {
+		lsuOff = mode
+		rec := doCatReq(h, http.MethodPost, "/api/solution/repli/switchover", map[string]any{"target": "mariadb_02", "confirm": true})
+		if out := rec.Body.String(); rec.Code != 200 || !strings.Contains(out, `"ok":false`) || strings.Contains(out, "replipass") || strings.Contains(out, "supersecret-pw") {
+			t.Fatalf("repli fail(%v): %d %s", mode, rec.Code, out)
 		}
 	}
 }

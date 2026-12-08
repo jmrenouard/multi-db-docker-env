@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-361 -- PR-8a-4 (`#1077`)
+- **Meta**: `2026-12-07` | `#1077` | `feat/issue-1077-mongo-killop-repli-pgpool-switchover` | `mongodb` `killOp` + `repli` switchover (`log_slave_updates=ON`; `pgpool` deferred to PR-8a-5, `< 15K`).
+
 ### ACT-360 -- PR-8a-3: Variables Admin (`#1075`)
 - **Meta**: `2026-12-07` | `#1075` | `feat/issue-1075-multi-engine-variables-admin` | added PG/CRDB tuning and YugabyteDB read-only `pg_settings` to `/api/admin/variables` (`validateTunableValue`, `< 15K`).
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"regexp"
 	"sort"
@@ -114,13 +115,13 @@ func engineFamily(engine string) string {
 
 func engineSupportsKill(engine string) bool {
 	f := engineFamily(engine)
-	return f == "mysql" || f == "postgres" || f == "yugabytedb"
+	return f == "mysql" || f == "postgres" || f == "yugabytedb" || f == "mongodb"
 }
 
 func envSupportsGRAdmin(id string) bool { return id == "innodb" || id == "innodb97" }
 
 func envSupportsSwitchover(id string) bool {
-	return id == "innodb" || id == "innodb97" || id == "patroni" || id == "mongo" || id == "mongo8"
+	return id == "innodb" || id == "innodb97" || id == "patroni" || id == "mongo" || id == "mongo8" || id == "repli"
 }
 
 func isDockerLabelKey(k string) bool {
@@ -613,12 +614,14 @@ func (s *Server) execSolutionKill(ctx context.Context, env catalog.Environment, 
 			return "", errors.New("mode must be query or connection")
 		}
 		sql = fmt.Sprintf("SELECT %s(%d);", fn, pid)
+	case "mongodb":
+		sql = fmt.Sprintf(`try{const r=db.getSiblingDB("admin").killOp(%d);if(r&&r.ok===0)throw new Error(r.errmsg||"killOp failed");}catch(e){print(e);process.exit(1);}`, pid)
 	default:
 		return "", fmt.Errorf("kill not supported for engine %s", env.Engine)
 	}
-	_, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", sql, false, false, "")
+	out, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", sql, false, false, "")
 	if err != nil || code != 0 {
-		return "", errors.New(s.redact(errMsg(se, err)))
+		return "", errors.New(s.redact(execErr(out, se, err)))
 	}
 	return fmt.Sprintf("executed %s kill for pid %d on %s", mode, pid, ctr), nil
 }
@@ -663,6 +666,8 @@ func (s *Server) execSolutionSwitchover(ctx context.Context, env catalog.Environ
 			return true, ctr, "", errors.New(s.redact(errMsg(se, err)))
 		}
 		return true, ctr, strings.TrimSpace(s.redact(string(out))), nil
+	case "repli":
+		return s.switchoverRepli(ctx, env, running, target)
 	default:
 		ctr := target
 		if ctr == "" {
@@ -694,4 +699,61 @@ func (s *Server) execSolutionSwitchover(ctx context.Context, env catalog.Environ
 		}
 		return true, ctr, strings.TrimSpace(s.redact(string(out))), nil
 	}
+}
+
+func execErr(out, se []byte, err error) string {
+	if strings.TrimSpace(string(se)) == "" && strings.TrimSpace(string(out)) != "" {
+		return strings.TrimSpace(string(out))
+	}
+	return errMsg(se, err)
+}
+
+func (s *Server) switchoverRepli(ctx context.Context, env catalog.Environment, running []catContainer, target string) (bool, string, string, error) {
+	if len(running) < 2 {
+		return true, target, "", errors.New("need >=2 running nodes")
+	}
+	ctr, masterHost, targetRole := target, "", ""
+	for _, c := range running {
+		role := s.probeSolutionNode(ctx, env, c).Role
+		if target == "" && ctr == "" && role == "REPLICA" {
+			ctr = c.Name
+		}
+		if c.Name == ctr {
+			targetRole, masterHost = role, ctr
+			if c.Service != "" {
+				masterHost = c.Service
+			}
+		}
+	}
+	if ctr == "" || targetRole == "PRIMARY" {
+		return true, ctr, "", errors.New("no eligible replica target")
+	}
+	lsuOut, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", "SELECT @@log_slave_updates;", false, false, "")
+	if err != nil || code != 0 {
+		return true, ctr, "", errors.New(s.redact(execErr(lsuOut, se, err)))
+	}
+	lsuLines := splitNonEmptyLines(string(lsuOut))
+	if len(lsuLines) == 0 || strings.TrimSpace(lsuLines[len(lsuLines)-1]) != "1" {
+		return true, ctr, "", errors.New("target replica has log_slave_updates=OFF")
+	}
+	if _, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", "STOP REPLICA;\nRESET REPLICA ALL;\nSET GLOBAL read_only = OFF;", false, false, ""); err != nil || code != 0 {
+		return true, ctr, "", errors.New(s.redact(errMsg(se, err)))
+	}
+	rUser, rPass := os.Getenv("REPLI_USER"), os.Getenv("REPLI_PASS")
+	if rUser == "" {
+		rUser = "repli_user"
+	}
+	if rPass == "" {
+		rPass = "replipass"
+	}
+	repoint := fmt.Sprintf("SET GLOBAL read_only = ON;\nSTOP REPLICA;\nCHANGE MASTER TO MASTER_HOST='%s', MASTER_USER='%s', MASTER_PASSWORD='%s', MASTER_USE_GTID=current_pos;\nSTART REPLICA;",
+		strings.ReplaceAll(masterHost, "'", "''"), strings.ReplaceAll(rUser, "'", "''"), strings.ReplaceAll(rPass, "'", "''"))
+	for _, c := range running {
+		if c.Name != ctr {
+			if _, se, code, err := s.execEngine(ctx, env.Engine, c.Name, "", repoint, false, false, ""); err != nil || code != 0 {
+				return true, ctr, "", errors.New(strings.ReplaceAll(s.redact(errMsg(se, err)), rPass, "***"))
+			}
+		}
+	}
+	return true, ctr, fmt.Sprintf("promoted %s (%d sibling(s) repointed)", ctr, len(running)-1), nil
 }

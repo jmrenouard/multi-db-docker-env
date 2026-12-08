@@ -623,6 +623,7 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 			return []byte("node1\tpatroni\trunning\tUp 1m\t\tcom.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
 				"galera_node1\tmariadb:11\trunning\tUp 1m\t\tcom.docker.compose.service=galera_node1,com.docker.compose.project.config_files=/repo/docker-compose-galera.yml\n" +
 				"yb_node1\tyb\trunning\tUp\t\tcom.docker.compose.service=yb_node1,com.docker.compose.project.config_files=docker-compose-yugabyte.yml\n" +
+				"mongo1\tmongo:7\trunning\tUp\t\tcom.docker.compose.service=mongo1,com.docker.compose.project.config_files=docker-compose-mongo-rs.yml\n" +
 				"crdb_node1\tcockroach:25.4\trunning\tUp 1m\t\tcom.docker.compose.service=crdb_node1,com.docker.compose.project.config_files=/repo/docker-compose-cockroach.yml\n"), nil, 0, nil
 		case has(in, "SHOW QUERIES"):
 			return []byte("query_id\tuser_name\tclient_address\tcol\tcmd\tsec\tst\tq\n55\troot\t127.0.0.1\t\tactive\t2\t\tSELECT 1\n"), nil, 0, nil
@@ -642,6 +643,8 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 			return []byte("Variable_name\tValue\nmax_connections\t250\n"), nil, 0, nil
 		case has(in, "pg_settings"):
 			return []byte("name\tsetting\nstatement_timeout\t0\nwork_mem\t4MB\n"), nil, 0, nil
+		case has(in, "killOp(999)"):
+			return []byte("not authorized\n"), nil, 1, errors.New("exit 1")
 		case has(in, "SHOW ALL CLUSTER SETTINGS"):
 			return []byte("variable\tvalue\nsql.defaults.statement_timeout\t0s\nsql.stats.automatic_collection.enabled\ttrue\n"), nil, 0, nil
 		}
@@ -668,7 +671,10 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 		p, b string
 		w    int
 	}{
-		{"/api/admin/kill", `{"env":"mongo","target":"mongo1","thread_id":1}`, 400},
+		{"/api/admin/kill", `{"env":"cockroach","target":"crdb_node1","thread_id":1}`, 400},
+		{"/api/admin/kill", `{"env":"mongo","target":"mongo1","thread_id":0}`, 400},
+		{"/api/admin/kill", `{"env":"mongo","target":"mongo1","thread_id":123}`, 200},
+		{"/api/admin/kill", `{"env":"mongo","target":"mongo1","thread_id":999}`, 500},
 		{"/api/admin/kill", `{"target":"mysql_node1","thread_id":1,"pid":2}`, 400},
 		{"/api/admin/variables", `{"env":"patroni","target":"node1","name":"max_connections","value":"200"}`, 400},
 		{"/api/admin/variables", `{"env":"galera","target":"galera_node1","name":"group_replication_consistency","value":"EVENTUAL"}`, 400},
@@ -696,6 +702,9 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 		if !has(joined, w) {
 			t.Fatal(w)
 		}
+	}
+	if !has(joined, "killOp(123)") {
+		t.Fatal("missing killOp(123)")
 	}
 	for _, w := range []string{`\set ON_ERROR_STOP on`, "ALTER SYSTEM SET statement_timeout = 5000;", "SELECT pg_reload_conf();", "ALTER SYSTEM SET work_mem = '16MB';", "-d yugabyte", "LIKE 'sql.defaults%'", "SET CLUSTER SETTING sql.defaults.statement_timeout = '30s';", "sql.stats.automatic_collection.enabled = true;"} {
 		if !has(joined, w) {
