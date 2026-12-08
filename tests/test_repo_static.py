@@ -223,6 +223,10 @@ grep -q "mariadb-dump" "$tmp/force.log"
         self.assertIn('mem_limit: ${YB_MEM_LIMIT:-3072m}', (ROOT / "docker-compose-yugabyte.yml").read_text(encoding="utf-8"))
         self.assertIn('mem_limit: ${CRDB_MEM_LIMIT:-3072m}', (ROOT / "docker-compose-cockroach.yml").read_text(encoding="utf-8"))
         haproxy_specs = (
+            ("pg17_baseline", "docker-compose-pg17-baseline.yml", "option pgsql-check user postgres"),
+            ("pg_streaming", "docker-compose-pg-streaming.yml", "option pgsql-check user postgres"),
+            ("pg_logical", "docker-compose-pg-logical.yml", "option pgsql-check user postgres"),
+            ("pg18_streaming", "docker-compose-pg18-streaming.yml", "option pgsql-check user postgres"),
             ("pg_birep", "docker-compose-pg-birep.yml", "option pgsql-check user postgres"),
             ("pg18_birep", "docker-compose-pg18-birep.yml", "option pgsql-check user postgres"),
             ("pgedge", "docker-compose-pgedge.yml", "option pgsql-check user postgres"),

@@ -182,6 +182,18 @@ services:
     networks:
       - pg18_streaming_net
 
+  haproxy_pg18_streaming:
+    image: haproxy:lts-alpine
+    container_name: haproxy_pg18_streaming
+    hostname: haproxy_pg18_streaming
+    restart: unless-stopped
+    mem_limit: ${HAPROXY_MEM_LIMIT:-64m}
+    ports: ["${BIND_ADDR:-127.0.0.1}:15530:5432", "${BIND_ADDR:-127.0.0.1}:15532:5433", "${BIND_ADDR:-127.0.0.1}:15539:8404"]
+    volumes: ["./conf/haproxy/pg18_streaming.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    depends_on: {pg18_stream_primary: {condition: service_healthy}, pg18_stream_standby: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8404/stats >/dev/null || exit 1"], interval: 5s, timeout: 3s, retries: 10}
+    networks: [pg18_streaming_net]
+
 volumes:
   pg18_standalone_data:
   pg18_stream_primary_data:

@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- feat: add HAProxy L7 routing and stats to pg17-baseline, pg-streaming, pg-logical, and pg18-streaming (Closes #1085).
 - feat: unlock multi-engine Web UI schemas/users/vars admin and mongodb kill fallback (Closes #1081).
 - refactor: centralize HAProxy configs in conf/haproxy and add MongoDB nodes 2-3 backends (Closes #1083).
 - feat: add PostgreSQL pgpool switchover via pg_promote and standby rejoin (Closes #1079).

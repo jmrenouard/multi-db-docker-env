@@ -131,6 +131,18 @@ services:
     networks:
       - pg17_baseline_net
 
+  haproxy_pg17_baseline:
+    image: haproxy:lts-alpine
+    container_name: haproxy_pg17_baseline
+    hostname: haproxy_pg17_baseline
+    restart: unless-stopped
+    mem_limit: ${HAPROXY_MEM_LIMIT:-64m}
+    ports: ["${BIND_ADDR:-127.0.0.1}:15430:5432", "${BIND_ADDR:-127.0.0.1}:15420:5433", "${BIND_ADDR:-127.0.0.1}:15429:8404"]
+    volumes: ["./conf/haproxy/pg17_baseline.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    depends_on: {pg17_sync_primary: {condition: service_healthy}, pg17_sync_standby: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8404/stats >/dev/null || exit 1"], interval: 5s, timeout: 3s, retries: 10}
+    networks: [pg17_baseline_net]
+
 volumes:
   pg17_standalone_data:
   pg17_sync_primary_data:
