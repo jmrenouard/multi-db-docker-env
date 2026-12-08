@@ -20,7 +20,7 @@ for i in 1 2 3; do
     qn "$n" "SELECT pg_reload_conf();" >/dev/null
     qn "$n" "CREATE EXTENSION IF NOT EXISTS spock; CREATE EXTENSION IF NOT EXISTS snowflake;" >/dev/null
     if [ "$(qn "$n" "SELECT count(*) FROM spock.node WHERE node_name='n${i}';")" = "0" ]; then
-        qn "$n" "SELECT spock.node_create(node_name:='n${i}', dsn:='host=${n} port=5432 dbname=${PG_DB} user=${PG_USER} password=${ESC_PASS}');" >/dev/null
+        qn "$n" "SELECT spock.node_create(node_name:='n${i}', dsn:='host=${n} port=5432 dbname=${PG_DB} user=${PG_USER} password=${ESC_PASS} sslmode=verify-ca sslrootcert=/var/lib/pgsql/ssl/ca-cert.pem');" >/dev/null
     fi
     echo "[OK] $n initialized (spock + snowflake.node=$i)"
 done
@@ -30,7 +30,7 @@ for dst in 1 2 3; do
         [ "$dst" = "$src" ] && continue
         dn="pgedge_node${dst}"; sn="pgedge_node${src}"; sub="sub_n${dst}_n${src}"
         if [ "$(qn "$dn" "SELECT count(*) FROM spock.subscription WHERE sub_name='${sub}';")" = "0" ]; then
-            qn "$dn" "SELECT spock.sub_create(subscription_name:='${sub}', provider_dsn:='host=${sn} port=5432 dbname=${PG_DB} user=${PG_USER} password=${ESC_PASS}');" >/dev/null
+            qn "$dn" "SELECT spock.sub_create(subscription_name:='${sub}', provider_dsn:='host=${sn} port=5432 dbname=${PG_DB} user=${PG_USER} password=${ESC_PASS} sslmode=verify-ca sslrootcert=/var/lib/pgsql/ssl/ca-cert.pem');" >/dev/null
         fi
     done
 done
