@@ -756,7 +756,6 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 		{s, `{"env":"yugabyte","action":"drop","name":"yb_db","confirm":true}`, 200},
 		{s, `{"env":"mongo","action":"create","name":"shop-db"}`, 200},
 		{s, `{"env":"mongo","action":"drop","name":"shop-db","confirm":true}`, 200},
-		{u, `{"env":"postgres18","action":"create","user":"app","password":"pw12","role":"readonly"}`, 400},
 		{s, `{"env":"unknown","action":"create","name":"appdb"}`, 400},
 		{s, `{"env":"galera","target":"galera_node1","action":"create","name":"newdb","charset":"utf8mb4"}`, 200},
 		{s, `{"env":"galera","target":"galera_node1","action":"drop","name":"newdb","confirm":true}`, 200},
@@ -769,6 +768,30 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 	if b := adminReq(t, h, "POST", u, `{"env":"galera","target":"galera_node1","action":"create","user":"gerr","password":"failsec'\\\"","role":"readonly"}`, 500).Body.String(); has(b, "failsec") {
 		t.Fatal(b)
 	}
+	for _, tc := range []struct {
+		e, a, usr, pw, r, sc string
+		cf                   bool
+		w                    int
+	}{
+		{"patroni", "create", "bad;u", "pw12", "readonly", "", false, 400}, {"patroni", "create", "1bad", "pw12", "readonly", "", false, 400},
+		{"patroni", "create", "app_pg", "", "readonly", "", false, 400}, {"patroni", "create", "app_pg", "pw12", "root", "", false, 400},
+		{"mongo", "grant", "m_app", "", "root", "", false, 400}, {"patroni", "drop", "app_pg", "", "", "", false, 400},
+		{"patroni", "create", "pg_stat", "pw12", "admin", "", false, 403}, {"yugabyte", "drop", "yb_admin", "", "", "", true, 403},
+		{"yugabyte", "create", "yugabyte_fdw", "pw12", "readonly", "", false, 403}, {"cockroach", "grant", "crdb_u", "", "readonly", "", false, 403},
+		{"cockroach", "drop", "nodeadmin", "", "", "", true, 403}, {"mongo", "drop", "monitor", "", "", "", true, 403},
+		{"patroni", "grant", "app_pg", "", "readwrite", "postgres", false, 403}, {"patroni", "grant", "app_pg", "", "readonly", "postgres", false, 200},
+		{"patroni", "create", "app_pg", "O'Pass1", "readwrite", "appdb", false, 200}, {"patroni", "grant", "app_pg", "", "READ ONLY", "appdb", false, 200},
+		{"yugabyte", "create", "u_yb", "O'Pass1", "readonly", "", false, 200}, {"yugabyte", "grant", "u_yb", "", "ALL PRIVILEGES", "", false, 200},
+		{"yugabyte", "drop", "u_yb", "", "", "", true, 200}, {"cockroach", "create", "cr_u", "", "SELECT", "cr_db", false, 200},
+		{"cockroach", "drop", "cr_u", "", "", "", true, 200}, {"mongo", "create", "m_app", `O'Pass"1`, "readWrite", "shop-db", false, 200},
+		{"mongo", "grant", "m_app", "", "dbAdmin", "shop-db", false, 200}, {"mongo", "drop", "m_app", "", "", "", true, 200},
+		{"patroni", "create", "p_err", `failsec'\"`, "readonly", "", false, 500},
+	} {
+		b, _ := json.Marshal(map[string]any{"env": tc.e, "action": tc.a, "user": tc.usr, "password": tc.pw, "role": tc.r, "schema": tc.sc, "confirm": tc.cf})
+		if resp := adminReq(t, h, "POST", u, string(b), tc.w).Body.String(); tc.w == 500 && has(resp, "failsec") {
+			t.Fatal(resp)
+		}
+	}
 	mu.Lock()
 	joined := strings.Join(cmds, "\n")
 	mu.Unlock()
@@ -778,9 +801,19 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 		`CREATE DATABASE "appdb";`, `DROP DATABASE IF EXISTS "appdb";`, `CREATE DATABASE "cr_db";`,
 		"-d yugabyte", `DROP DATABASE IF EXISTS "yb_db";`,
 		`db.getSiblingDB("shop-db").createCollection("_init");`, `db.getSiblingDB("shop-db").dropDatabase();`,
+		`CREATE USER "app_pg" WITH PASSWORD 'O''Pass1';`, `GRANT CONNECT, TEMP ON DATABASE "appdb" TO "app_pg";`,
+		`\c "appdb"`, `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "app_pg";`,
+		`\set ON_ERROR_STOP on`, `-d appdb`, `GRANT SELECT ON ALL TABLES IN SCHEMA public TO "app_pg";`,
+		`CREATE USER "u_yb" WITH PASSWORD 'O''Pass1';`, `ALTER USER "u_yb" WITH SUPERUSER;`, `DROP USER IF EXISTS "u_yb";`,
+		`CREATE USER "cr_u";`, `GRANT SELECT ON DATABASE "cr_db" TO "cr_u";`, `DROP USER IF EXISTS "cr_u";`,
+		`try{db.getSiblingDB("admin").createUser({user:"m_app",pwd:"O'Pass\"1",roles:[{role:"readWrite",db:"shop-db"}]});}catch(e){print(e);process.exit(1);}`,
+		`grantRolesToUser("m_app",[{role:"dbAdmin",db:"shop-db"}])`, `dropUser("m_app")`,
 	} {
 		if !has(joined, w) {
 			t.Fatal(w)
 		}
+	}
+	if has(joined, `CREATE USER "cr_u" WITH PASSWORD`) {
+		t.Fatalf("unexpected WITH PASSWORD on insecure CRDB: %s", joined)
 	}
 }

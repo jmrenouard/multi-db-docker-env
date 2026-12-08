@@ -135,7 +135,11 @@ func isSystemSchema(name string) bool { return systemSchemas[strings.ToLower(str
 
 func isProtectedUser(user string) bool {
 	u := strings.ToLower(strings.TrimSpace(user))
-	return u == "root" || u == "repl_user" || strings.HasPrefix(u, "mysql.")
+	switch u {
+	case "root", "repl_user", "postgres", "admin", "yugabyte", "yugabyte_fdw", "cockroach", "nodeadmin", "repl", "monitor":
+		return true
+	}
+	return strings.HasPrefix(u, "mysql.") || strings.HasPrefix(u, "pg_") || strings.HasPrefix(u, "yb_") || strings.HasPrefix(u, "crdb_")
 }
 
 func validPassword(pwd string) bool {
@@ -312,7 +316,7 @@ func (s *Server) execCatalogDB(w http.ResponseWriter, r *http.Request, env catal
 	}
 	out, se, code, err := s.execEngine(ctx, env.Engine, target, db, sql, raw, false, "")
 	if err != nil || code != 0 {
-		msg := s.redact(errMsg(se, err))
+		msg := errMsg(se, err)
 		if secret != "" {
 			jTok := strings.TrimSuffix(strings.TrimPrefix(jsonLit(secret), `"`), `"`)
 			for _, tok := range []string{escapeMySQLString(secret), strings.ReplaceAll(secret, "'", "''"), jTok, secret} {
@@ -321,7 +325,7 @@ func (s *Server) execCatalogDB(w http.ResponseWriter, r *http.Request, env catal
 				}
 			}
 		}
-		serverErr(w, msg)
+		serverErr(w, s.redact(msg))
 		return "", nil, false
 	}
 	return target, out, true
@@ -529,8 +533,13 @@ func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) 
 	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
-	env, isInnoDB, ok := s.resolveMySQLPostEnv(w, r, req.Env)
+	env, isInnoDB, ok := s.resolveActiveEnv(reqEnv(req.Env, r))
 	if !ok {
+		badReq(w, "unknown or EOL environment")
+		return
+	}
+	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
+		s.mutateCatalogUser(w, r, env, req.Target, req.Action, req.User, req.Password, req.Role, req.Schema, req.Confirm)
 		return
 	}
 	if req.Host == "" {
@@ -752,4 +761,136 @@ func (s *Server) mutateCatalogSchema(w http.ResponseWriter, r *http.Request, env
 	if target, _, ok := s.execCatalogDB(w, r, env, reqTarget, ctrlDB, cmd, false, ""); ok {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "env": env.ID, "action": action, "name": name, "target": target, "message": fmt.Sprintf("schema %s: %s succeeded on %s", name, action, target)})
 	}
+}
+
+var catalogRoleAliases = map[string]string{
+	"readonly": "readonly", "select": "readonly", "read only": "readonly", "read": "readonly", "readanydatabase": "readonly",
+	"readwrite": "readwrite", "select, insert, update, delete": "readwrite", "read/write": "readwrite", "readwriteanydatabase": "readwrite",
+	"admin": "admin", "all": "admin", "all privileges": "admin", "dbadmin": "admin", "useradmin": "admin",
+}
+
+func (s *Server) mutateCatalogUser(w http.ResponseWriter, r *http.Request, env catalog.Environment, reqTarget, action, user, pwd, rawRole, rawSchema string, confirm bool) {
+	fam := engineFamily(env.Engine)
+	if fam != "postgres" && fam != "cockroachdb" && fam != "yugabytedb" && fam != "mongodb" {
+		badReq(w, "unsupported engine "+env.Engine)
+		return
+	}
+	if (fam == "mongodb" && !reAdminUser.MatchString(user)) || (fam != "mongodb" && !reSQLIdent.MatchString(user)) {
+		badReq(w, "invalid username")
+		return
+	}
+	if isProtectedUser(user) {
+		writeJSONError(w, http.StatusForbidden, "system account is protected")
+		return
+	}
+	schema, role, secret := strings.TrimSpace(rawSchema), "", ""
+	switch action {
+	case "create", "grant":
+		if action == "create" && (!(fam == "cockroachdb" && env.TLSDir == "") || pwd != "") {
+			if !validPassword(pwd) {
+				badReq(w, "password must be 4-128 printable characters")
+				return
+			}
+			secret = pwd
+		}
+		var ok bool
+		if role, ok = catalogRoleAliases[strings.ToLower(strings.TrimSpace(rawRole))]; !ok {
+			badReq(w, "invalid role or privilege")
+			return
+		}
+		if schema != "" && schema != "*" {
+			if (fam == "mongodb" && !reMongoDB.MatchString(schema)) || (fam != "mongodb" && !reSQLIdent.MatchString(schema)) {
+				badReq(w, "invalid schema")
+				return
+			}
+			if isSystemSchema(schema) && role != "readonly" {
+				writeJSONError(w, http.StatusForbidden, "only readonly role allowed on system schemas")
+				return
+			}
+		}
+	case "drop":
+		if !confirm {
+			badReq(w, "confirmation required")
+			return
+		}
+	default:
+		badReq(w, "unsupported action")
+		return
+	}
+	ctrlDB, cmd := buildCatalogUserCmd(fam, env.TLSDir != "", action, user, pwd, role, schema)
+	if target, _, ok := s.execCatalogDB(w, r, env, reqTarget, ctrlDB, cmd, false, secret); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "env": env.ID, "action": action, "user": user, "target": target, "message": fmt.Sprintf("user %s %s succeeded", user, action)})
+	}
+}
+
+func pgSchemaGrantSQL(user, role string) string {
+	p := map[string][2]string{
+		"readonly":  {"USAGE", "SELECT"},
+		"readwrite": {"USAGE, CREATE", "SELECT, INSERT, UPDATE, DELETE"},
+		"admin":     {"ALL PRIVILEGES", "ALL PRIVILEGES"},
+	}[role]
+	return fmt.Sprintf(`GRANT %s ON SCHEMA public TO "%s"; GRANT %s ON ALL TABLES IN SCHEMA public TO "%s";`, p[0], user, p[1], user)
+}
+
+func buildCatalogUserCmd(fam string, hasTLS bool, action, user, pwd, role, schema string) (string, string) {
+	scoped := schema != "" && schema != "*"
+	if fam == "mongodb" {
+		uLit, js := jsonLit(user), ""
+		if action == "drop" {
+			js = fmt.Sprintf(`db.getSiblingDB("admin").dropUser(%s);`, uLit)
+		} else {
+			dbTarget := "admin"
+			mRole := map[string]string{"readonly": "readAnyDatabase", "readwrite": "readWriteAnyDatabase", "admin": "userAdminAnyDatabase"}[role]
+			if scoped {
+				dbTarget = schema
+				mRole = map[string]string{"readonly": "read", "readwrite": "readWrite", "admin": "dbAdmin"}[role]
+			}
+			if action == "grant" {
+				js = fmt.Sprintf(`db.getSiblingDB("admin").grantRolesToUser(%s,[{role:%s,db:%s}]);`, uLit, jsonLit(mRole), jsonLit(dbTarget))
+			} else {
+				js = fmt.Sprintf(`db.getSiblingDB("admin").createUser({user:%s,pwd:%s,roles:[{role:%s,db:%s}]});`, uLit, jsonLit(pwd), jsonLit(mRole), jsonLit(dbTarget))
+			}
+		}
+		return "", "try{" + js + "}catch(e){print(e);process.exit(1);}"
+	}
+	ctrlDB := map[string]string{"yugabytedb": "yugabyte", "postgres": "postgres", "cockroachdb": "defaultdb"}[fam]
+	if action == "drop" {
+		sql := fmt.Sprintf(`DROP USER IF EXISTS "%s";`, user)
+		if fam != "cockroachdb" {
+			sql = "\\set ON_ERROR_STOP on\n" + sql
+		}
+		return ctrlDB, sql
+	}
+	var grant string
+	switch {
+	case fam == "cockroachdb" && scoped:
+		grant = fmt.Sprintf(`GRANT %s ON DATABASE "%s" TO "%s";`, map[string]string{"readonly": "SELECT", "readwrite": "SELECT, INSERT, UPDATE, DELETE", "admin": "ALL"}[role], schema, user)
+	case fam == "cockroachdb" && role == "admin":
+		grant = fmt.Sprintf(`GRANT admin TO "%s";`, user)
+	case fam == "cockroachdb":
+		grant = fmt.Sprintf(`GRANT %s ON DATABASE "defaultdb" TO "%s";`, map[string]string{"readonly": "SELECT", "readwrite": "SELECT, INSERT, UPDATE, DELETE"}[role], user)
+	case action == "grant" && scoped:
+		ctrlDB, grant = schema, pgSchemaGrantSQL(user, role)
+	case scoped:
+		grant = fmt.Sprintf("GRANT %s ON DATABASE \"%s\" TO \"%s\";\n\\c \"%s\"\n%s", map[string]string{"readonly": "CONNECT", "readwrite": "CONNECT, TEMP", "admin": "ALL PRIVILEGES"}[role], schema, user, schema, pgSchemaGrantSQL(user, role))
+	case role == "admin":
+		grant = fmt.Sprintf(`ALTER USER "%s" WITH SUPERUSER;`, user)
+	case role == "readwrite":
+		grant = fmt.Sprintf(`GRANT pg_read_all_data, pg_write_all_data TO "%s";`, user)
+	default:
+		grant = fmt.Sprintf(`GRANT pg_read_all_data TO "%s";`, user)
+	}
+	if fam == "cockroachdb" {
+		if action == "grant" {
+			return ctrlDB, grant
+		}
+		if !hasTLS || pwd == "" {
+			return ctrlDB, fmt.Sprintf("CREATE USER \"%s\";\n%s", user, grant)
+		}
+		return ctrlDB, fmt.Sprintf("CREATE USER \"%s\" WITH PASSWORD '%s';\n%s", user, strings.ReplaceAll(pwd, "'", "''"), grant)
+	}
+	if action == "grant" {
+		return ctrlDB, "\\set ON_ERROR_STOP on\n" + grant
+	}
+	return ctrlDB, fmt.Sprintf("\\set ON_ERROR_STOP on\nCREATE USER \"%s\" WITH PASSWORD '%s';\n%s", user, strings.ReplaceAll(pwd, "'", "''"), grant)
 }
