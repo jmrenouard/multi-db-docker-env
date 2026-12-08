@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-386 -- PR-13b-1a: Enable TLS on `pg17-baseline` (`#1127`)
+- **Meta**: `2026-12-08` | `#1127` | `feat/issue-1127-pg17-clusters-tls` | enabled server TLS (`ssl=on`, `0600` key copy), `verify-ca` replication (`pg_basebackup`, `primary_conninfo`), and catalog `TLSDir`/`RequiredCerts` on `pg17-baseline`, plus `withTempDir(t)` in `TestPGStacks_UpRunsComposeAndSetupWithBucardoBuild` (`< 15K`; `pg-streaming`/`pg-logical`/`pg-birep` split to `PR-13b-1b`/`1c`).
+
 ### ACT-385 -- PR-13a-2: Enable TLS Across Standalone Compose, Catalog & Topology (`#1125`)
 - **Meta**: `2026-12-08` | `#1125` | `feat/issue-1125-standalone-tls` | wired TLS mounts, `0600` key copy entrypoints, and `-h 127.0.0.1` PG healthcheck in `docker-compose.yml`, populated standalone `TLSDir`/`RequiredCerts` in `pkg/catalog`, added auto-PKI check/gen in `StandaloneTopology.UpProfile`, and enabled TLS verification in `tests/test_lab.py` (`< 15K`).
 
