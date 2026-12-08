@@ -71,7 +71,7 @@ func BuildBackupCmd(env catalog.Environment, ctr, db, password string, fallback 
 		if db != "" {
 			sql = fmt.Sprintf("USE \"%s\";\nSHOW CREATE ALL TABLES;\n", db)
 		}
-		return []string{"exec", "-i", ctr, "/cockroach/cockroach", "sql", "--insecure", "--host=" + ctr + ":26257", "--format=raw"},
+		return []string{"exec", "-i", ctr, "/cockroach/cockroach", "sql", "--certs-dir=/cockroach/certs", "--host=" + ctr + ":26257", "--format=raw"},
 			[]byte(sql),
 			"-- CockroachDB SQL schema export; full cluster dump requires BACKUP INTO 'nodelocal://1/...'",
 			nil
@@ -131,7 +131,7 @@ func BuildRestoreCmd(env catalog.Environment, ctr, db, password, filename string
 		if !isSQL {
 			return nil, errors.New("cockroachdb restore only supports .sql or .sql.gz schema dumps")
 		}
-		a := []string{"exec", "-i", ctr, "/cockroach/cockroach", "sql", "--insecure", "--host=" + ctr + ":26257"}
+		a := []string{"exec", "-i", ctr, "/cockroach/cockroach", "sql", "--certs-dir=/cockroach/certs", "--host=" + ctr + ":26257"}
 		if db != "" {
 			a = append(a, "-d", db)
 		}
