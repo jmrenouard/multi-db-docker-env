@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- refactor: remove legacy certs_patroni references from mdb clean, .gitignore, mkdocs, and test_patroni (Closes #1097).
 - refactor: wire Patroni topology, catalog, Compose, Makefile, and gen_ssl_patroni to ssl/patroni PKI (Closes #1095).
 - refactor: add native Patroni mTLS bundle generation and verification to pkg/pki (Refs #1093).
 - doc: update EN/FR reference matrices from ssl/certs/mongo8 to ssl/mongo8 (Closes #1091).

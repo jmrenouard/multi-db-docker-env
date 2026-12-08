@@ -29,7 +29,6 @@ __pycache__/
 .coverage
 htmlcov/
 *.code-workspace
-certs_patroni/**
 pgcopydb/
 
 # Documentation & Worktrees

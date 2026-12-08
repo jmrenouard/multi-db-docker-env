@@ -491,19 +491,19 @@ func runCleanCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalo
 		_ = runDownCmd(ctx, client, cat, "repli")
 		return removeGlobs(ctx, client, "datadir_*", "backups_*")
 	case "ssl":
-		return removeGlobs(ctx, client, "ssl", "certs_patroni")
+		return removeGlobs(ctx, client, "ssl")
 	case "reports":
 		return removeGlobs(ctx, client, "reports/*.md", "reports/*.html")
 	case "data":
 		if err := client.ComposeDownAll(ctx, nil, docker.ProjectName()); err != nil {
 			return err
 		}
-		return removeGlobs(ctx, client, "gdatadir_*", "gbackups_*", "datadir_*", "backups_*", "ssl", "certs_patroni")
+		return removeGlobs(ctx, client, "gdatadir_*", "gbackups_*", "datadir_*", "backups_*", "ssl")
 	case "all":
 		if err := client.ComposeDownAll(ctx, nil, docker.ProjectName()); err != nil {
 			return err
 		}
-		return removeGlobs(ctx, client, "gdatadir_*", "gbackups_*", "datadir_*", "backups_*", "ssl", "certs_patroni", "reports/*.md", "reports/*.html")
+		return removeGlobs(ctx, client, "gdatadir_*", "gbackups_*", "datadir_*", "backups_*", "ssl", "reports/*.md", "reports/*.html")
 	default:
 		return fmt.Errorf("unknown clean target %q", args[0])
 	}

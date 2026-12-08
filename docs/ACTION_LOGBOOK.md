@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-371 -- PR-11b-2a: Remove `certs_patroni` Code/Config Refs (`#1097`)
+- **Meta**: `2026-12-07` | `#1097` | `refactor/issue-1097-remove-certs-patroni-refs` | removed `certs_patroni` from `commands_admin.go`, `.gitignore`, `mkdocs*.yml`, `test_mkdocs_publishing.py`, and `test_patroni.sh` (`< 15K`; EN/FR docs & `generate_certs.sh` removal in follow-up).
+
 ### ACT-370 -- PR-11b-1b: Wire Patroni SSL (`#1095`)
 - **Meta**: `2026-12-07` | `#1095` | `refactor/issue-1095-wire-patroni-ssl` | wired `ssl/patroni/` across topology, catalog, Compose, Makefile (`patroni-gen-certs`, `check-ssl-all`), and `gen_ssl_patroni.sh` (`< 15K`; `.gitignore`/`commands_admin`/mkdocs/docs deferred to PR-11b-2).
 
