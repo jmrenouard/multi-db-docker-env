@@ -1288,10 +1288,10 @@
 
 ### RCA-174 -- `cmd/mdb` Subcommand `--help` Exit 1 (`#1158`)
 - **Date / Linked Action**: `2026-12-08` (`ACT-402` / `#1158`)
-- **Observed Symptom**: Subcommands using `flag.NewFlagSet` (`bench`, `status`, `catalog`, `logs`, `backup`, `restore`, `test`, `ui`, `images list`) returned `flag.ErrHelp` to `runOrExit` and exited 1 with suppressed output.
-- **Root Cause Analysis**: `fs.SetOutput(io.Discard)` suppressed usage while `fs.Parse` returned `flag.ErrHelp` unhandled as an error.
-- **Applied Change / Fix**: Added `parseFlagHelp` and `errors.Is(err, flag.ErrHelp)` handling across `cmd/mdb/*.go` to print usage to `stdout` and return `nil`, plus `TestCLIHelpFlagsReturnNil` in `cmd/mdb/main_test.go`.
-- **Result & Non-Regression Test**: `go test -count=1 ./...` (`TestCLIHelpFlagsReturnNil`) and `python -m unittest discover -s tests -v` pass.
+- **Observed Symptom**: Subcommands exited 1 on `-h`/`--help` with suppressed usage.
+- **Root Cause Analysis**: `FlagSet` returned `flag.ErrHelp` unhandled; `report` hit `runReportAggregateCmd` first.
+- **Applied Change / Fix**: Added `parseFlagHelp`, `runReportCmd`, and `TestCLIHelpFlagsReturnNil` (`stdout` + `nil`).
+- **Result & Non-Regression Test**: `go test -count=1 ./...` and Python `unittest` pass.
 
 ---
 

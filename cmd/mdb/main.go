@@ -58,8 +58,7 @@ func main() {
 		fs.SetOutput(io.Discard)
 		envPath := fs.String("env", "", "Path to .env file")
 		if help, err := parseFlagHelp(fs, os.Args[2:], os.Stdout, "Usage: mdb config [--env PATH]"); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			runOrExit(err)
 		} else if help {
 			break
 		}
@@ -149,20 +148,14 @@ func main() {
 	case "ui":
 		runOrExit(runUICmd(ctx, resolveVersion(), os.Args[2:], os.Stdout, os.Stderr))
 	case "report":
-		if handled, err := runReportAggregateCmd(os.Args[2:], os.Stdout, os.Stderr); handled {
+		if handled, err := runReportCmd(os.Args[2:], os.Stdout, os.Stderr); handled {
 			runOrExit(err)
 			break
 		}
-		fs := flag.NewFlagSet("report", flag.ContinueOnError)
-		fs.SetOutput(io.Discard)
+		fs := flag.NewFlagSet("report", flag.ExitOnError)
 		jsonOut := fs.String("json", "", "Path to export JSON telemetry report")
 		htmlOut := fs.String("html", "", "Path to export HTML report")
-		if help, err := parseFlagHelp(fs, os.Args[2:], os.Stdout, "Usage: mdb report [env...] [--json PATH] [--html PATH] [--aggregate] [--reports-dir DIR]"); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		} else if help {
-			break
-		}
+		_ = fs.Parse(os.Args[2:])
 
 		pass := loadPassword()
 		rep := report.NewReport(resolveVersion())
@@ -239,6 +232,20 @@ func defaultReportTargets(cat *catalog.Catalog) []string {
 		targets = append(targets, e.ID)
 	}
 	return targets
+}
+
+func runReportCmd(args []string, stdout, stderr io.Writer) (bool, error) {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			break
+		} else if args[i] == "-h" || args[i] == "--help" {
+			fmt.Fprintln(stdout, "Usage: mdb report [env...] [--json PATH] [--html PATH] [--aggregate] [--reports-dir DIR]")
+			return true, nil
+		} else if args[i] == "--json" || args[i] == "-json" || args[i] == "--html" || args[i] == "-html" || args[i] == "--reports-dir" || args[i] == "-reports-dir" {
+			i++
+		}
+	}
+	return runReportAggregateCmd(args, stdout, stderr)
 }
 
 func runReportAggregateCmd(args []string, stdout, stderr io.Writer) (bool, error) {
