@@ -26,6 +26,6 @@ Configuration keys loaded by [config.go](../../../pkg/config/config.go) and cert
 | `innodb97` | `ssl/innodb97/` | `ca-cert.pem`, `server-cert.pem`, `server-key.pem` (`mysql97_node1`–`3`, `haproxy_innodb97`) | `require_secure_transport=ON` (`make gen-ssl-innodb`) |
 | `pgpool` | `ssl/pgpool/` (`/var/lib/pgpool/ssl/:ro`) | `ca-cert.pem`, `server.crt`, `server.key` | `ssl=on`, `PGPOOL_PARAMS_SSL=on` (`make gen-ssl-pgpool`) |
 | `patroni` | `certs_patroni/` (`/etc/patroni/certs/`) | `ca.crt`, `etcd-*.{crt,key}`, `patroni-api.{crt,key}`, `postgresql-*.{crt,key}`, `haproxy.pem` | `PG_HBA_SSL_TYPE=hostssl`, `PGSSLMODE=verify-ca` (`make gen-ssl-patroni`) |
-| `mongo` / `mongo8` | `ssl/mongo/` / `ssl/certs/mongo8/` (`/etc/ssl/mongo/:ro`) | `ca.pem`, `server.crt`, `server.key`, combined `mongodb.pem` | `--tlsMode requireTLS` (`make gen-ssl-mongo`) |
+| `mongo` / `mongo8` | `ssl/mongo/` / `ssl/mongo8/` (`/etc/ssl/mongo/:ro`) | `ca.pem`, `server.crt`, `server.key`, combined `mongodb.pem` | `--tlsMode requireTLS` (`make gen-ssl-mongo`) |
 
 Run `make gen-ssl-all` to generate all bundles and `make check-ssl-all` to verify CA chains. Private keys (`*.key`, `*-key.pem`, `mongodb.pem`, `haproxy.pem`) require mode `0600` and stay excluded from Git and MkDocs (`exclude_docs`). See [TLS, PKI, and TDE Boundaries](../../02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md).

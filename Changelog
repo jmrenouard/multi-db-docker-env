@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- doc: update EN/FR reference matrices from ssl/certs/mongo8 to ssl/mongo8 (Closes #1091).
 - refactor: normalize mongo8 TLS certificate directory from ssl/certs/mongo8 to ssl/mongo8 (Closes #1089).
 - feat: add HAProxy L7 routing and stats to pg18-logical, bucardo, citus, and yt-cluster (Closes #1087).
 - feat: add HAProxy L7 routing and stats to pg17-baseline, pg-streaming, pg-logical, and pg18-streaming (Closes #1085).
