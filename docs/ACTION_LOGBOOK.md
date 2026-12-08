@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-350 -- PR-6c-3: Delete `opsJobStore` Wrapper (`#1055`)
+- **Meta**: `2026-12-07` | `#1055` | `refactor/issue-1055-delete-opsjobstore` | deleted `opsJobStore` (`ops_backup.go`) and updated `ops_test.go` to call `s.jobStore()` directly (`< 15K`).
+
 ### ACT-349 -- PR-6c-2b: Unify `opsLiveCtr`/`opsMatchEnvLive` into `catContainer`/`matchEnvContainers` (`#1053`)
 - **Meta**: `2026-12-07` | `#1053` | `refactor/issue-1053-unify-opslivectr` | deleted `opsLiveCtr`, `opsIsNonDB`, and `opsMatchEnvLive` in `ops_backup.go`/`ops_access_proxy.go` in favor of `catContainer`/`matchEnvContainers` (`engine_exec.go`), and added `opsEnvPods` sidecar/proxy filtering and `CustomEnv` `matchEnvContainers` unit tests in `ops_test.go` (`< 15K`).
 

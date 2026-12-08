@@ -63,8 +63,6 @@ type OpsJob struct {
 	Error      string   `json:"error"`
 }
 
-type opsJobStore struct{ store *jobStore }
-
 func opsErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
@@ -88,13 +86,11 @@ func (s *Server) registerOpsRoutes(mux *http.ServeMux) {
 	s.registerOpsAccessProxyRoutes(mux)
 }
 
-func (s *Server) opsJobs() *opsJobStore { return &opsJobStore{store: s.jobStore()} }
-
 func opsJobToDTO(e jobEntry) OpsJob {
 	return OpsJob{ID: e.ID, Kind: e.Kind, Env: e.Env, Engine: e.Engine, Database: e.Database, Filename: e.Filename, Container: e.Container, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, SizeBytes: e.SizeBytes, Logs: e.Logs, Error: e.Error}
 }
 
-func (st *opsJobStore) create(kind, env, engine, db, file, ctr string) (*OpsJob, error) {
+func opsCreateJob(st *jobStore, kind, env, engine, db, file, ctr string) (*OpsJob, error) {
 	var conflict func(*jobEntry) error
 	if kind == "restore" {
 		conflict = func(cur *jobEntry) error {
@@ -104,7 +100,7 @@ func (st *opsJobStore) create(kind, env, engine, db, file, ctr string) (*OpsJob,
 			return nil
 		}
 	}
-	e, err := st.store.create("ops", conflict, func(cur *jobEntry) {
+	e, err := st.create("ops", conflict, func(cur *jobEntry) {
 		cur.Kind, cur.Env, cur.Engine, cur.Database, cur.Filename, cur.Container = kind, env, engine, db, file, ctr
 	})
 	if err != nil {
@@ -114,31 +110,22 @@ func (st *opsJobStore) create(kind, env, engine, db, file, ctr string) (*OpsJob,
 	return &dto, nil
 }
 
-func (st *opsJobStore) log(id, line string) {
+func opsLog(st *jobStore, id, line string) {
 	if line != "" {
-		st.store.appendLogs(id, false, line)
+		st.appendLogs(id, false, line)
 	}
 }
 
-func (st *opsJobStore) finish(id string, code int, size int64, errText string) {
+func opsFinishJob(st *jobStore, id string, code int, size int64, errText string) {
 	status := "failed"
 	if code == 0 && errText == "" {
 		status = "succeeded"
 	}
-	st.store.finish(id, status, code, errText, func(e *jobEntry) { e.SizeBytes = size })
+	st.finish(id, status, code, errText, func(e *jobEntry) { e.SizeBytes = size })
 }
 
-func (st *opsJobStore) get(id string) (*OpsJob, bool) {
-	e, ok := st.store.get("ops", id)
-	if !ok {
-		return nil, false
-	}
-	dto := opsJobToDTO(e)
-	return &dto, true
-}
-
-func (st *opsJobStore) list() []OpsJob {
-	entries := st.store.list("ops")
+func opsJobList(st *jobStore) []OpsJob {
+	entries := st.list("ops")
 	out := make([]OpsJob, len(entries))
 	for i, e := range entries {
 		out[i] = opsJobToDTO(e)
@@ -208,7 +195,7 @@ func (s *Server) handleOpsBackups(w http.ResponseWriter, r *http.Request) {
 		}
 		return files[i].Filename > files[j].Filename
 	})
-	writeJSON(w, http.StatusOK, map[string]any{"backup_dir": opsBackupDir, "backups": files, "jobs": s.opsJobs().list()})
+	writeJSON(w, http.StatusOK, map[string]any{"backup_dir": opsBackupDir, "backups": files, "jobs": opsJobList(s.jobStore())})
 }
 
 func (s *Server) handleOpsBackupDeletePost(w http.ResponseWriter, r *http.Request) {
@@ -270,19 +257,19 @@ func (s *Server) handleOpsJobs(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"jobs": s.opsJobs().list()})
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": opsJobList(s.jobStore())})
 }
 
 func (s *Server) handleOpsJobByID(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	job, ok := s.opsJobs().get(strings.TrimPrefix(r.URL.Path, "/api/ops/jobs/"))
+	e, ok := s.jobStore().get("ops", strings.TrimPrefix(r.URL.Path, "/api/ops/jobs/"))
 	if !ok {
 		opsErr(w, http.StatusNotFound, "job not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, job)
+	writeJSON(w, http.StatusOK, opsJobToDTO(e))
 }
 
 // defaultOpsStreamExec streams stdin/stdout directly to avoid buffering large dumps in RAM.
@@ -368,7 +355,7 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 		ext = "archive"
 	}
 	filename := opsUniqueBackupName(env.ID, ext)
-	job, err := s.opsJobs().create("backup", env.ID, env.Engine, db, filename, ctr)
+	job, err := opsCreateJob(s.jobStore(), "backup", env.ID, env.Engine, db, filename, ctr)
 	if err != nil {
 		opsErr(w, http.StatusConflict, err.Error())
 		return
@@ -378,7 +365,7 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db, filename string) {
-	store := s.opsJobs()
+	store := s.jobStore()
 	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, opsJobTimeout)
 	defer cancel()
 	finalPath, err := opsValidateFilename(filename)
@@ -386,12 +373,12 @@ func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db,
 		err = os.MkdirAll(opsBackupDir, 0755)
 	}
 	if err != nil {
-		store.finish(jobID, 1, 0, s.redact(err.Error()))
+		opsFinishJob(store, jobID, 1, 0, s.redact(err.Error()))
 		return
 	}
 	tmp, err := os.CreateTemp(opsBackupDir, ".tmp-backup-*")
 	if err != nil {
-		store.finish(jobID, 1, 0, s.redact(err.Error()))
+		opsFinishJob(store, jobID, 1, 0, s.redact(err.Error()))
 		return
 	}
 	tmpPath, cleanTmp := tmp.Name(), true
@@ -401,7 +388,7 @@ func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db,
 			_ = os.Remove(tmpPath)
 		}
 	}()
-	store.log(jobID, fmt.Sprintf("Starting %s backup for %s on %s -> %s", env.Engine, env.ID, ctr, filename))
+	opsLog(store, jobID, fmt.Sprintf("Starting %s backup for %s on %s -> %s", env.Engine, env.ID, ctr, filename))
 	runOnce := func(fb bool) ([]byte, int, error) {
 		args, in, note, bErr := ops.BuildBackupCmd(env, ctr, db, s.cfg.Password, fb)
 		if bErr != nil {
@@ -409,7 +396,7 @@ func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db,
 		}
 		if !fb && note != "" {
 			_, _ = tmp.WriteString(note + "\n")
-			store.log(jobID, "Note: "+strings.TrimPrefix(note, "-- "))
+			opsLog(store, jobID, "Note: "+strings.TrimPrefix(note, "-- "))
 		}
 		var r io.Reader
 		if len(in) > 0 {
@@ -419,15 +406,15 @@ func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db,
 	}
 	se, code, err := runOnce(false)
 	if (err != nil || code != 0) && ops.NeedMariaFallback(env.Engine, code, se) {
-		store.log(jobID, "mariadb-dump unavailable; retrying with mysqldump")
+		opsLog(store, jobID, "mariadb-dump unavailable; retrying with mysqldump")
 		_, _ = tmp.Seek(0, io.SeekStart)
 		_ = tmp.Truncate(0)
 		se, code, err = runOnce(true)
 	}
 	if err != nil || code != 0 {
 		msg := s.redact(errMsg(se, err))
-		store.log(jobID, "Backup failed: "+msg)
-		store.finish(jobID, max(code, 1), 0, msg)
+		opsLog(store, jobID, "Backup failed: "+msg)
+		opsFinishJob(store, jobID, max(code, 1), 0, msg)
 		return
 	}
 	var sz int64
@@ -438,18 +425,12 @@ func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db,
 		err = os.Rename(tmpPath, finalPath)
 	}
 	if err != nil {
-		store.finish(jobID, 1, 0, s.redact(err.Error()))
+		opsFinishJob(store, jobID, 1, 0, s.redact(err.Error()))
 		return
 	}
 	cleanTmp = false
-	store.log(jobID, fmt.Sprintf("Backup completed (%d bytes): %s", sz, filename))
-	store.finish(jobID, 0, sz, "")
-}
-
-func (st *opsJobStore) hasRunningRestore(env string) bool {
-	return st.store.any("ops", func(e *jobEntry) bool {
-		return e.Kind == "restore" && e.Env == env && e.Status == "running"
-	})
+	opsLog(store, jobID, fmt.Sprintf("Backup completed (%d bytes): %s", sz, filename))
+	opsFinishJob(store, jobID, 0, sz, "")
 }
 
 func (s *Server) opsPickPrimaryTarget(ctx context.Context, env catalog.Environment) (string, error) {
@@ -504,7 +485,8 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 		opsErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if s.opsJobs().hasRunningRestore(env.ID) {
+	store := s.jobStore()
+	if store.any("ops", func(e *jobEntry) bool { return e.Kind == "restore" && e.Env == env.ID && e.Status == "running" }) {
 		opsErr(w, http.StatusConflict, "restore already running for "+env.ID)
 		return
 	}
@@ -513,7 +495,7 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 		opsErr(w, http.StatusConflict, err.Error())
 		return
 	}
-	job, err := s.opsJobs().create("restore", env.ID, env.Engine, db, req.Filename, ctr)
+	job, err := opsCreateJob(store, "restore", env.ID, env.Engine, db, req.Filename, ctr)
 	if err != nil {
 		if errors.Is(err, errOpsRestoreBusy) {
 			opsErr(w, http.StatusConflict, err.Error())
@@ -543,10 +525,10 @@ func opsOpenRestoreReader(fullPath string) (io.Reader, func(), error) {
 }
 
 func (s *Server) runOpsRestoreJob(jobID string, env catalog.Environment, ctr, db, filename, fullPath string) {
-	store := s.opsJobs()
+	store := s.jobStore()
 	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, opsJobTimeout)
 	defer cancel()
-	store.log(jobID, fmt.Sprintf("Starting %s restore of %s into %s (%s)", env.Engine, filename, env.ID, ctr))
+	opsLog(store, jobID, fmt.Sprintf("Starting %s restore of %s into %s (%s)", env.Engine, filename, env.ID, ctr))
 	runOnce := func(fallback bool) ([]byte, []byte, int, error) {
 		a, err := ops.BuildRestoreCmd(env, ctr, db, s.cfg.Password, filename, fallback)
 		if err != nil {
@@ -563,18 +545,18 @@ func (s *Server) runOpsRestoreJob(jobID string, env catalog.Environment, ctr, db
 	}
 	out, se, code, err := runOnce(false)
 	if (err != nil || code != 0) && ops.NeedMariaFallback(env.Engine, code, se) {
-		store.log(jobID, "mariadb client unavailable; retrying with mysql")
+		opsLog(store, jobID, "mariadb client unavailable; retrying with mysql")
 		out, se, code, err = runOnce(true)
 	}
 	for _, line := range splitNonEmptyLines(s.redact(string(out))) {
-		store.log(jobID, line)
+		opsLog(store, jobID, line)
 	}
 	if err != nil || code != 0 {
 		msg := s.redact(errMsg(se, err))
-		store.log(jobID, "Restore failed: "+msg)
-		store.finish(jobID, max(code, 1), 0, msg)
+		opsLog(store, jobID, "Restore failed: "+msg)
+		opsFinishJob(store, jobID, max(code, 1), 0, msg)
 		return
 	}
-	store.log(jobID, fmt.Sprintf("Restore completed successfully on %s", ctr))
-	store.finish(jobID, 0, 0, "")
+	opsLog(store, jobID, fmt.Sprintf("Restore completed successfully on %s", ctr))
+	opsFinishJob(store, jobID, 0, 0, "")
 }
