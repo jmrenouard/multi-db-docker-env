@@ -37,7 +37,11 @@ for spec in "${N1}:sub_from_node2:${N2}" "${N2}:sub_from_node1:${N1}"; do
     sub="${rest%%:*}"
     peer="${rest##*:}"
     if [ "$(run_sql "$node" "SELECT count(*) FROM pg_subscription WHERE subname='${sub}';")" = "0" ]; then
-        run_sql "$node" "CREATE SUBSCRIPTION ${sub} CONNECTION 'host=${peer} port=5432 dbname=${PG_DB} user=${PG_USER} password=${ESC_PASS}' PUBLICATION ${PUB_NAME} WITH (origin = none, copy_data = true);" >/dev/null
+        SSL_CONN=""
+        if docker exec "$node" test -f /var/lib/postgresql/ssl/ca-cert.pem >/dev/null 2>&1; then
+            SSL_CONN=" sslmode=verify-ca sslrootcert=/var/lib/postgresql/ssl/ca-cert.pem"
+        fi
+        run_sql "$node" "CREATE SUBSCRIPTION ${sub} CONNECTION 'host=${peer} port=5432 dbname=${PG_DB} user=${PG_USER} password=${ESC_PASS}${SSL_CONN}' PUBLICATION ${PUB_NAME} WITH (origin = none, copy_data = true);" >/dev/null
     fi
     i=0
     until [ "$(run_sql "$node" "SELECT count(*) FROM pg_subscription_rel r JOIN pg_subscription s ON r.srsubid=s.oid WHERE s.subname='${sub}' AND r.srsubstate='r';")" = "1" ] 2>/dev/null; do
