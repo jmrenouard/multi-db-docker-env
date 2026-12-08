@@ -10,9 +10,15 @@ x-template: &template
   image: mariadb_ssh:004
   restart: unless-stopped
   environment:
-    - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
+    - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:-rootpass}
     # Expert Tip: Sets internal DNS for name resolution
     - MARIADB_ROOT_HOST=%
+  healthcheck:
+    test: ["CMD-SHELL", "MYSQL_PWD=\"$$MARIADB_ROOT_PASSWORD\" mariadb-admin ping -h 127.0.0.1 -uroot --silent"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+    start_period: 30s
   networks:
     backend_db:
 
@@ -20,12 +26,13 @@ services:
   # 🟢 Server 1
   mariadb_01:
     <<: *template
+    container_name: mariadb_01
     hostname: frm01
     ports:
-      - "23001:22"
-      - "3411:3306"
+      - "${BIND_ADDR:-127.0.0.1}:23001:22"
+      - "${BIND_ADDR:-127.0.0.1}:3411:3306"
     volumes:
-      - "./datadir_01:/var/lib/mysql"
+      - "repli_data_01:/var/lib/mysql"
       - "./backups_01:/backups"
       - "./conf/custom_1.cnf:/etc/mysql/mariadb.conf.d/999_custom.cnf:ro"
       - "./conf/init-permissions.sql:/docker-entrypoint-initdb.d/init-permissions.sql:ro"
@@ -38,12 +45,13 @@ services:
   # 🟢 Server 2
   mariadb_02:
     <<: *template
+    container_name: mariadb_02
     hostname: frm02
     ports:
-      - "23002:22"
-      - "3412:3306"
+      - "${BIND_ADDR:-127.0.0.1}:23002:22"
+      - "${BIND_ADDR:-127.0.0.1}:3412:3306"
     volumes:
-      - "./datadir_02:/var/lib/mysql"
+      - "repli_data_02:/var/lib/mysql"
       - "./backups_02:/backups"
       - "./conf/custom_2.cnf:/etc/mysql/mariadb.conf.d/999_custom.cnf:ro"
       - "./conf/init-permissions.sql:/docker-entrypoint-initdb.d/init-permissions.sql:ro"
@@ -56,12 +64,13 @@ services:
   # 🟢 Server 3
   mariadb_03:
     <<: *template
+    container_name: mariadb_03
     hostname: frm03
     ports:
-      - "23003:22" # SSH port correction to follow logic (22003 or 2322 depending on choice, here 2322 for variety)
-      - "3413:3306"
+      - "${BIND_ADDR:-127.0.0.1}:23003:22"
+      - "${BIND_ADDR:-127.0.0.1}:3413:3306"
     volumes:
-      - "./datadir_03:/var/lib/mysql"
+      - "repli_data_03:/var/lib/mysql"
       - "./backups_03:/backups"
       - "./conf/custom_3.cnf:/etc/mysql/mariadb.conf.d/999_custom.cnf:ro"
       - "./conf/init-permissions.sql:/docker-entrypoint-initdb.d/init-permissions.sql:ro"
@@ -78,9 +87,14 @@ services:
     volumes:
       - ./conf/haproxy-repli.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     ports:
-      - "3406:3306" # Writes (Master)
-      - "3407:3307" # Reads (Slaves)
-      - "8405:8404" # Stats on 8405 to avoid conflict with Galera HAProxy
+      - "${BIND_ADDR:-127.0.0.1}:3406:3306" # Writes (Master)
+      - "${BIND_ADDR:-127.0.0.1}:3407:3307" # Reads (Slaves)
+      - "${BIND_ADDR:-127.0.0.1}:8405:8404" # Stats on 8405 to avoid conflict with Galera HAProxy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8404 && printf 'GET /stats HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r l <&3 && [[ $$l == *200* ]]"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     networks:
       backend_db:
         ipv4_address: 10.5.0.100
@@ -88,3 +102,8 @@ services:
       - mariadb_01
       - mariadb_02
       - mariadb_03
+
+volumes:
+  repli_data_01:
+  repli_data_02:
+  repli_data_03:

@@ -171,7 +171,7 @@ func TestCatalog_MetadataAndHelpers(t *testing.T) {
 	} else if px, ok := PrimaryProxy(e); !ok || px.Type != "traefik" {
 		t.Fatalf("px: %+v", px)
 	}
-	for id, rw := range map[string]int{"galera": 3306, "repli": 3406, "innodb": 6446, "innodb97": 6946, "patroni": 5000, "pgpool": 5100, "mongo": 27100, "mongo8": 27200} {
+	for id, rw := range map[string]int{"galera": 3307, "repli": 3406, "innodb": 6446, "innodb97": 6946, "patroni": 5000, "pgpool": 5100, "mongo": 27100, "mongo8": 27200} {
 		e, _ := c.Lookup(id)
 		px, ok := PrimaryProxy(e)
 		if len(e.Nodes) != 3 || !ok || px.Type != "haproxy" || px.RWPort != rw || px.RWBackend == "" || px.TLS != (id == "patroni") {

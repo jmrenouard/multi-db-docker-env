@@ -152,7 +152,7 @@ var clusterMeta = map[string]struct {
 	p []ProxySpec
 	b bool
 }{
-	"galera":         {"ssl", nd(3306, "galera_01:NODE:3511", "galera_02:NODE:3512", "galera_03:NODE:3513"), haPx("haproxy_galera", 3306, 3306, 0, 0, 8404, 8404, "/stats", "galera_nodes", "", false), false},
+	"galera":         {"ssl", nd(3306, "galera_01:NODE:3511", "galera_02:NODE:3512", "galera_03:NODE:3513"), haPx("haproxy_galera", 3307, 3306, 0, 0, 8404, 8404, "/stats", "galera_nodes", "", false), false},
 	"repli":          {"ssl", nd(3306, "mariadb_01:PRIMARY:3411", "mariadb_02:SECONDARY:3412", "mariadb_03:SECONDARY:3413"), haPx("haproxy_repli", 3406, 3306, 3407, 3307, 8405, 8404, "/stats", "repli_master", "repli_slaves", false), false},
 	"innodb":         {"ssl/innodb", nd(3306, "mysql_node1:PRIMARY:4411", "mysql_node2:SECONDARY:4412", "mysql_node3:SECONDARY:4413"), haPx("haproxy_innodb", 6446, 6446, 6447, 6447, 8407, 8407, "/", "mysql_primary", "mysql_secondaries", false), false},
 	"innodb97":       {"ssl/innodb97", nd(3306, "mysql97_node1:PRIMARY:4911", "mysql97_node2:SECONDARY:4912", "mysql97_node3:SECONDARY:4913"), haPx("haproxy_innodb97", 6946, 6946, 6947, 6947, 8410, 8410, "/", "mysql_primary", "mysql_secondaries", false), false},
@@ -192,7 +192,7 @@ var baseEnvs = []Environment{
 	sEnv("postgres16", "postgres", "16"),
 	sEnv("postgres15", "postgres", "15"),
 
-	cEnv("galera", "mariadb", "11.8", "", "galera_01", "", "MariaDB 3-node Galera cluster + HAProxy", 3306, mCerts),
+	cEnv("galera", "mariadb", "11.8", "", "galera_01", "", "MariaDB 3-node Galera cluster + HAProxy", 3307, mCerts),
 	cEnv("repli", "mariadb", "11.8", "", "mariadb_01", "setup_repli.sh", "MariaDB 3-node GTID replication", 3406, mCerts),
 	cEnv("innodb", "mysql", "8.4", "docker-compose-innodb-cluster.yml", "mysql_node1", "conf/innodb-cluster/setup_cluster.sh", "MySQL 8.4 InnoDB Cluster + HAProxy", 6446, iCerts),
 	withSetup(cEnv("innodb97", "mysql", "9.7", "docker-compose-innodb97-cluster.yml", "mysql97_node1", "conf/innodb-cluster/setup_cluster.sh", "MySQL 9.7 InnoDB Cluster + HAProxy", 6946, i97Cert), []string{"mysql97_node1", "mysql97_node2", "mysql97_node3"}, []string{"INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3", "INNODB_PRIMARY=mysql97_node1"}),
