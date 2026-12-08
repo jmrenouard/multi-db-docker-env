@@ -16,6 +16,11 @@ x-yt-common: &yt-common
     YT_TABLES: "public.%"
     YT_MAX_PREPARED: "${YT_MAX_PREPARED:-300}"
     YT_CONFIG_TRIGGER: "1"
+  entrypoint:
+    - sh
+    - -c
+    - mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key && exec tini -- yt-entrypoint.sh "$$@"
+    - _
   command:
     - postgres
     - -c
@@ -46,6 +51,14 @@ x-yt-common: &yt-common
     - io_method=${PG18_IO_METHOD:-worker}
     - -c
     - io_workers=${PG18_IO_WORKERS:-4}
+    - -c
+    - ssl=on
+    - -c
+    - ssl_cert_file=/var/lib/postgresql/ssl/server.crt
+    - -c
+    - ssl_key_file=/var/lib/postgresql/ssl/server.key
+    - -c
+    - ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
   healthcheck:
     test:
       - CMD-SHELL
@@ -66,6 +79,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:5491:5432"
     volumes:
       - yt1_data:/var/lib/postgresql
+      - ./ssl/yt-cluster:/tmp/ssl-src:ro
 
   yt2:
     <<: *yt-common
@@ -75,6 +89,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:5492:5432"
     volumes:
       - yt2_data:/var/lib/postgresql
+      - ./ssl/yt-cluster:/tmp/ssl-src:ro
 
   yt3:
     <<: *yt-common
@@ -84,6 +99,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:5493:5432"
     volumes:
       - yt3_data:/var/lib/postgresql
+      - ./ssl/yt-cluster:/tmp/ssl-src:ro
 
   haproxy_yt_cluster:
     image: haproxy:lts-alpine

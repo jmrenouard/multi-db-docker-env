@@ -11,6 +11,13 @@ x-citus-node: &citus-node
     POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     POSTGRES_DB: postgres
     PGUSER: postgres
+    PGSSLMODE: verify-ca
+    PGSSLROOTCERT: /var/lib/postgresql/ssl/ca-cert.pem
+  entrypoint:
+    - sh
+    - -c
+    - mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key && exec docker-entrypoint.sh "$$@"
+    - _
   command:
     - postgres
     - -c
@@ -49,6 +56,14 @@ x-citus-node: &citus-node
     - citus.local_shared_pool_size=${CITUS_LOCAL_SHARED_POOL_SIZE:-50}
     - -c
     - log_error_verbosity=verbose
+    - -c
+    - ssl=on
+    - -c
+    - ssl_cert_file=/var/lib/postgresql/ssl/server.crt
+    - -c
+    - ssl_key_file=/var/lib/postgresql/ssl/server.key
+    - -c
+    - ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
   healthcheck:
     test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d postgres"]
     interval: 5s
@@ -66,6 +81,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:15490:5432"
     volumes:
       - citus_coord_data:/var/lib/postgresql/data
+      - ./ssl/citus:/tmp/ssl-src:ro
     depends_on:
       citus_worker1:
         condition: service_healthy
@@ -80,6 +96,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:15491:5432"
     volumes:
       - citus_worker1_data:/var/lib/postgresql/data
+      - ./ssl/citus:/tmp/ssl-src:ro
 
   citus_worker2:
     <<: *citus-node
@@ -89,6 +106,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:15492:5432"
     volumes:
       - citus_worker2_data:/var/lib/postgresql/data
+      - ./ssl/citus:/tmp/ssl-src:ro
 
   haproxy_citus:
     image: haproxy:lts-alpine

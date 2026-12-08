@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-392 -- PR-13c-1: Enable TLS on `citus` & `yt-cluster` (`#1139`)
+- **Meta**: `2026-12-08` | `#1139` | `feat/issue-1139-citus-yt-tls` | enabled server TLS (`ssl=on`, `0600` key copy) across `docker-compose-{citus,yt-cluster}.yml`, `PGSSLMODE=verify-ca` + `PGSSLROOTCERT` on Citus nodes, and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
+
 ### ACT-391 -- PR-13b-2c: Enable TLS on `pgedge` Spock 5 (`#1137`)
 - **Meta**: `2026-12-08` | `#1137` | `feat/issue-1137-pgedge-tls` | enabled server TLS (`ssl=on`, `user: "0:0"` + `0600` key copy + `runuser -u postgres` drop) in `docker-compose-pgedge.yml`, `verify-ca` Spock node/subscription DSNs in `scripts/pgedge/setup_pgedge.sh`, and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
 
