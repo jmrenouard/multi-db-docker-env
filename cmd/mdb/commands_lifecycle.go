@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -84,6 +85,17 @@ func checkEOLError(env catalog.Environment) error {
 		env.ID, env.Description, env.EOLDate, env.Replacement)
 }
 
+func parseFlagHelp(fs *flag.FlagSet, args []string, stdout io.Writer, usage string) (bool, error) {
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(stdout, usage)
+			return true, nil
+		}
+		return false, err
+	}
+	return false, nil
+}
+
 func runCatalogCmd(args []string, cat *catalog.Catalog, stdout io.Writer) error {
 	fs := flag.NewFlagSet("catalog", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -93,7 +105,7 @@ func runCatalogCmd(args []string, cat *catalog.Catalog, stdout io.Writer) error 
 	allF := fs.Bool("all", false, "")
 	jsonF := fs.Bool("json", false, "")
 	flags, _ := splitFlagsAndArgs(args, map[string]bool{"eol": true, "all": true, "json": true})
-	if err := fs.Parse(flags); err != nil {
+	if help, err := parseFlagHelp(fs, flags, stdout, "Usage: mdb catalog [--category <cat>] [--engine <eng>] [--eol] [--all] [--json]"); err != nil || help {
 		return err
 	}
 	if c := strings.TrimSpace(*catF); c != "" && !strings.EqualFold(c, catalog.CategoryStandalone) && !strings.EqualFold(c, catalog.CategoryCluster) {

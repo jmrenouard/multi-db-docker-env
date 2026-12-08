@@ -117,12 +117,15 @@ func runImagesCmd(ctx context.Context, client *docker.Client, args []string, std
 		target = args[1]
 	}
 	switch strings.ToLower(args[0]) {
+	case "-h", "--help":
+		fmt.Fprintln(stdout, usage)
+		return nil
 	case "list":
 		fs := flag.NewFlagSet("images list", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		jsonF := fs.Bool("json", false, "")
 		flags, _ := splitFlagsAndArgs(args[1:], map[string]bool{"json": true})
-		if err := fs.Parse(flags); err != nil {
+		if help, err := parseFlagHelp(fs, flags, stdout, "usage: mdb images list [--json]"); err != nil || help {
 			return err
 		}
 		items, present, err := inspectImageStatuses(ctx, client)

@@ -54,9 +54,15 @@ func main() {
 	case "version", "--version", "-v":
 		fmt.Printf("mdb version %s\n", resolveVersion())
 	case "config":
-		fs := flag.NewFlagSet("config", flag.ExitOnError)
+		fs := flag.NewFlagSet("config", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
 		envPath := fs.String("env", "", "Path to .env file")
-		_ = fs.Parse(os.Args[2:])
+		if help, err := parseFlagHelp(fs, os.Args[2:], os.Stdout, "Usage: mdb config [--env PATH]"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		} else if help {
+			break
+		}
 		cfg, err := config.Load(*envPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -102,7 +108,7 @@ func main() {
 	case "info":
 		runOrExit(runInfoCmd(ctx, docker.NewClient(), os.Stdout))
 	case "logs":
-		runOrExit(runLogsCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:]))
+		runOrExit(runLogsCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:], os.Stdout))
 	case "client":
 		runOrExit(runClientCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:], os.Stderr))
 	case "mycnf":
@@ -123,6 +129,10 @@ func main() {
 		runOrExit(runCleanCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:]))
 	case "interactive", "wizard":
 		opts, err := interactive.ParseArgs(os.Args[2:])
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stdout, "Usage: mdb interactive [-a|--auto] [-i|--interactive] [-l|--lang en|fr]")
+			break
+		}
 		runOrExit(err)
 		opts.Catalog = activeCatalog()
 		runOrExit(interactive.Run(ctx, opts))
@@ -143,10 +153,16 @@ func main() {
 			runOrExit(err)
 			break
 		}
-		fs := flag.NewFlagSet("report", flag.ExitOnError)
+		fs := flag.NewFlagSet("report", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
 		jsonOut := fs.String("json", "", "Path to export JSON telemetry report")
 		htmlOut := fs.String("html", "", "Path to export HTML report")
-		_ = fs.Parse(os.Args[2:])
+		if help, err := parseFlagHelp(fs, os.Args[2:], os.Stdout, "Usage: mdb report [env...] [--json PATH] [--html PATH] [--aggregate] [--reports-dir DIR]"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		} else if help {
+			break
+		}
 
 		pass := loadPassword()
 		rep := report.NewReport(resolveVersion())

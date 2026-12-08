@@ -1286,6 +1286,13 @@
 - **Applied Change / Fix**: Added `parsePrivateKeyPEM` + `verifyKeyMatchesCert` in `pkg/pki/cert.go`, validated every leaf key and `spec.combined` certificate/key pair against CA + `Equal(crypto.PublicKey)`, and added mismatched-key and corrupted/mismatched combined PEM tests in `pkg/pki/cert_test.go`. Related WSL follow-up (`#1157`): updated `tests/test_webui_e2e.py:_find_mdb_bin` to prefer `("mdb", "mdb.exe")` when `sys.platform != "win32"`.
 - **Result & Non-Regression Test**: `go test -count=1 ./pkg/pki/...` (`TestPKIEngine_VerifyRejectsCorruptedOrMismatchedKey`) and `python -m unittest discover -s tests -v` pass.
 
+### RCA-174 -- `cmd/mdb` Subcommand `--help` Exit 1 (`#1158`)
+- **Date / Linked Action**: `2026-12-08` (`ACT-402` / `#1158`)
+- **Observed Symptom**: Subcommands using `flag.NewFlagSet` (`bench`, `status`, `catalog`, `logs`, `backup`, `restore`, `test`, `ui`, `images list`) returned `flag.ErrHelp` to `runOrExit` and exited 1 with suppressed output.
+- **Root Cause Analysis**: `fs.SetOutput(io.Discard)` suppressed usage while `fs.Parse` returned `flag.ErrHelp` unhandled as an error.
+- **Applied Change / Fix**: Added `parseFlagHelp` and `errors.Is(err, flag.ErrHelp)` handling across `cmd/mdb/*.go` to print usage to `stdout` and return `nil`, plus `TestCLIHelpFlagsReturnNil` in `cmd/mdb/main_test.go`.
+- **Result & Non-Regression Test**: `go test -count=1 ./...` (`TestCLIHelpFlagsReturnNil`) and `python -m unittest discover -s tests -v` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

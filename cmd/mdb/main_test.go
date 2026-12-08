@@ -1059,3 +1059,30 @@ func TestRunReportCmd_AggregateOffline(t *testing.T) {
 		}
 	}
 }
+
+func TestCLIHelpFlagsReturnNil(t *testing.T) {
+	ctx, cat, client := context.Background(), activeCatalog(), docker.NewClientWithRunner(&docker.MockCommandRunner{})
+	for _, tc := range []struct {
+		name string
+		fn   func(io.Writer, io.Writer, string) error
+		want string
+	}{
+		{"bench", func(o, e io.Writer, h string) error { return runBenchCmd(ctx, client, cat, []string{h}, o, e) }, "mdb bench"},
+		{"status", func(o, _ io.Writer, h string) error { return runStatusCmd(ctx, client, cat, []string{h}, o) }, "mdb status"},
+		{"catalog", func(o, _ io.Writer, h string) error { return runCatalogCmd([]string{h}, cat, o) }, "mdb catalog"},
+		{"logs", func(o, _ io.Writer, h string) error { return runLogsCmd(ctx, client, cat, []string{h}, o) }, "mdb logs"},
+		{"backup", func(o, e io.Writer, h string) error { return runBackupCmd(ctx, client, cat, []string{h}, o, e) }, "mdb backup"},
+		{"restore", func(o, e io.Writer, h string) error { return runRestoreCmd(ctx, client, cat, []string{h}, o, e) }, "mdb restore"},
+		{"test", func(o, e io.Writer, h string) error { return runTestCmd(ctx, client, cat, []string{h}, o, e, nil) }, "mdb test"},
+		{"ui", func(o, e io.Writer, h string) error { return runUICmd(ctx, "2.7.0", []string{h}, o, e) }, "mdb ui"},
+		{"images", func(o, _ io.Writer, h string) error { return runImagesCmd(ctx, client, []string{h}, o) }, "mdb images"},
+		{"images_list", func(o, _ io.Writer, h string) error { return runImagesCmd(ctx, client, []string{"list", h}, o) }, "mdb images list"},
+	} {
+		for _, h := range []string{"--help", "-h"} {
+			var out, errBuf bytes.Buffer
+			if err := tc.fn(&out, &errBuf, h); err != nil || !strings.Contains(out.String(), tc.want) {
+				t.Fatalf("%s %s: err=%v out=%q", tc.name, h, err, out.String())
+			}
+		}
+	}
+}
