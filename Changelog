@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- feat: add PG/CockroachDB variable tuning and YugabyteDB read-only pg_settings to /api/admin/variables (Closes #1075).
 - feat: add PostgreSQL, CockroachDB, YugabyteDB, and MongoDB user create/grant/drop support to /api/admin/users with expanded system-role and privilege guards (Closes #1073).
 - feat: add PostgreSQL, CockroachDB, YugabyteDB, and MongoDB schema create/drop support to /api/admin/schemas with system-DB and identifier guards (Closes #1071).
 - chore: delete deprecated interactive_runner.py helper (Closes #1069).

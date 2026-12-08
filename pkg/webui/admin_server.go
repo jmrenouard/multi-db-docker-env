@@ -124,13 +124,6 @@ var (
 	}
 )
 
-func findTunableVar(name string) (TunableVarSpec, bool) {
-	if i := slices.IndexFunc(tunableVariables, func(v TunableVarSpec) bool { return v.Name == name }); i >= 0 {
-		return tunableVariables[i], true
-	}
-	return TunableVarSpec{}, false
-}
-
 func isSystemSchema(name string) bool { return systemSchemas[strings.ToLower(strings.TrimSpace(name))] }
 
 func isProtectedUser(user string) bool {
@@ -598,6 +591,15 @@ func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleAdminVariablesList(w http.ResponseWriter, r *http.Request) {
 	prefix := strings.TrimSpace(r.URL.Query().Get("prefix"))
+	env, isInnoDB, ok := s.resolveActiveEnv(r.URL.Query().Get("env"))
+	if !ok {
+		badReq(w, "unknown or EOL environment")
+		return
+	}
+	if fam := engineFamily(env.Engine); !isInnoDB && fam != "mysql" {
+		s.listCatalogVariables(w, r, env, fam, prefix)
+		return
+	}
 	sql := "SHOW GLOBAL VARIABLES;"
 	if prefix != "" && prefix != "all" {
 		if !validDBName.MatchString(prefix) {
@@ -605,15 +607,6 @@ func (s *Server) handleAdminVariablesList(w http.ResponseWriter, r *http.Request
 			return
 		}
 		sql = fmt.Sprintf("SHOW GLOBAL VARIABLES LIKE '%s%%';", strings.ReplaceAll(prefix, "_", `\_`))
-	}
-	env, isInnoDB, ok := s.resolveActiveEnv(r.URL.Query().Get("env"))
-	if !ok {
-		badReq(w, "unknown or EOL environment")
-		return
-	}
-	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
-		writeJSON(w, 200, map[string]any{"env": env.ID, "engine": env.Engine, "supported": false, "prefix": prefix, "variables": []VariableItem{}, "allowlist": []TunableVarSpec{}, "tunable": []TunableVarSpec{}})
-		return
 	}
 	var target string
 	var rows [][]string
@@ -639,7 +632,7 @@ func (s *Server) handleAdminVariablesList(w http.ResponseWriter, r *http.Request
 	vars, allow := make([]VariableItem, 0, len(rows)), tunableVarsFor(isInnoDB)
 	for _, row := range rows {
 		if name := colAt(row, 0); name != "" {
-			_, tunable := findTunableVar(name)
+			_, tunable := findTunableIn(tunableVariables, name)
 			vars = append(vars, VariableItem{name, colAt(row, 1), tunable && (isInnoDB || !strings.HasPrefix(name, "group_replication_"))})
 		}
 	}
@@ -670,29 +663,22 @@ func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
-		badReq(w, "mysql-family only")
+		s.setCatalogVariable(w, r, env, req.Target, req.Name, req.Value)
 		return
 	}
-	spec, ok := findTunableVar(req.Name)
+	spec, ok := findTunableIn(tunableVariables, req.Name)
 	if !ok || (!isInnoDB && strings.HasPrefix(spec.Name, "group_replication_")) {
 		badReq(w, "variable not allowlisted")
 		return
 	}
-	var sql, normalized string
-	if spec.Type == "enum" {
-		val := strings.ToUpper(strings.TrimSpace(req.Value))
-		if !slices.Contains(spec.Values, val) {
-			badReq(w, "invalid value for "+spec.Name)
-			return
-		}
-		normalized, sql = val, fmt.Sprintf("SET GLOBAL %s = '%s';", spec.Name, val)
-	} else {
-		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
-		if err != nil || n < *spec.Min || n > *spec.Max {
-			badReq(w, fmt.Sprintf("%s must be %d..%d", spec.Name, *spec.Min, *spec.Max))
-			return
-		}
-		normalized, sql = strconv.Itoa(n), fmt.Sprintf("SET GLOBAL %s = %d;", spec.Name, n)
+	normalized, isEnum, vErr := validateTunableValue(spec, req.Value)
+	if vErr != "" {
+		badReq(w, vErr)
+		return
+	}
+	sql := fmt.Sprintf("SET GLOBAL %s = %s;", spec.Name, normalized)
+	if isEnum {
+		sql = fmt.Sprintf("SET GLOBAL %s = '%s';", spec.Name, normalized)
 	}
 	if !isInnoDB {
 		if strings.TrimSpace(req.Target) == "" {
@@ -893,4 +879,121 @@ func buildCatalogUserCmd(fam string, hasTLS bool, action, user, pwd, role, schem
 		return ctrlDB, "\\set ON_ERROR_STOP on\n" + grant
 	}
 	return ctrlDB, fmt.Sprintf("\\set ON_ERROR_STOP on\nCREATE USER \"%s\" WITH PASSWORD '%s';\n%s", user, strings.ReplaceAll(pwd, "'", "''"), grant)
+}
+
+var (
+	reCRDBPrefix = regexp.MustCompile(`^[a-zA-Z0-9_.]{1,64}$`)
+	catVarSpecs  = map[string]struct {
+		db    string
+		allow []TunableVarSpec
+	}{
+		"postgres": {"postgres", []TunableVarSpec{
+			{"statement_timeout", "int", nil, intPtr(0), intPtr(3600000)},
+			{"lock_timeout", "int", nil, intPtr(0), intPtr(600000)},
+			{"log_min_duration_statement", "int", nil, intPtr(-1), intPtr(60000)},
+			{"work_mem", "enum", []string{"4MB", "8MB", "16MB", "32MB", "64MB", "128MB"}, nil, nil},
+			{"synchronous_commit", "enum", []string{"on", "off", "local", "remote_write", "remote_apply"}, nil, nil},
+			{"log_statement", "enum", []string{"none", "ddl", "mod", "all"}, nil, nil},
+		}},
+		"yugabytedb": {"yugabyte", []TunableVarSpec{}},
+		"cockroachdb": {"defaultdb", []TunableVarSpec{
+			{"sql.defaults.statement_timeout", "enum", []string{"0s", "5s", "30s", "60s", "300s"}, nil, nil},
+			{"sql.stats.automatic_collection.enabled", "enum", []string{"true", "false"}, nil, nil},
+			{"server.time_until_store_dead", "enum", []string{"1m", "5m", "10m"}, nil, nil},
+		}},
+	}
+)
+
+func findTunableIn(list []TunableVarSpec, name string) (TunableVarSpec, bool) {
+	if i := slices.IndexFunc(list, func(v TunableVarSpec) bool { return v.Name == name }); i >= 0 {
+		return list[i], true
+	}
+	return TunableVarSpec{}, false
+}
+
+func validateTunableValue(spec TunableVarSpec, raw string) (string, bool, string) {
+	t := strings.TrimSpace(raw)
+	if spec.Type == "enum" {
+		for _, v := range spec.Values {
+			if strings.EqualFold(v, t) {
+				return v, true, ""
+			}
+		}
+		return "", true, "invalid value for " + spec.Name
+	}
+	n, err := strconv.Atoi(t)
+	if err != nil || n < *spec.Min || n > *spec.Max {
+		return "", false, fmt.Sprintf("%s must be %d..%d", spec.Name, *spec.Min, *spec.Max)
+	}
+	return strconv.Itoa(n), false, ""
+}
+
+func (s *Server) listCatalogVariables(w http.ResponseWriter, r *http.Request, env catalog.Environment, fam, prefix string) {
+	cfg, ok := catVarSpecs[fam]
+	resp := map[string]any{"env": env.ID, "engine": env.Engine, "supported": ok, "prefix": prefix, "variables": []VariableItem{}, "allowlist": []TunableVarSpec{}, "tunable": []TunableVarSpec{}}
+	if !ok {
+		writeJSON(w, 200, resp)
+		return
+	}
+	col, valCol, tbl := "name", "setting", "pg_settings"
+	if fam == "cockroachdb" {
+		col, valCol, tbl = "variable", "value", "[SHOW ALL CLUSTER SETTINGS]"
+	}
+	where := ""
+	if prefix != "" && prefix != "all" {
+		re := validDBName
+		if col != "name" {
+			re = reCRDBPrefix
+		}
+		if !re.MatchString(prefix) {
+			badReq(w, "invalid prefix")
+			return
+		}
+		where = fmt.Sprintf(" WHERE %s LIKE '%s%%'", col, strings.ReplaceAll(prefix, "_", `\_`))
+	}
+	sql := fmt.Sprintf("SELECT %s, COALESCE(%s,'') FROM %s%s ORDER BY %s;", col, valCol, tbl, where, col)
+	target, out, ok := s.execCatalogDB(w, r, env, r.URL.Query().Get("target"), cfg.db, sql, true, "")
+	if !ok {
+		return
+	}
+	_, rows, _ := parseTSVRows(string(out), true, 1000)
+	vars := make([]VariableItem, 0, len(rows))
+	for _, row := range rows {
+		if name := colAt(row, 0); name != "" {
+			_, tunable := findTunableIn(cfg.allow, name)
+			vars = append(vars, VariableItem{name, colAt(row, 1), tunable})
+		}
+	}
+	resp["target"], resp["variables"], resp["allowlist"], resp["tunable"] = target, vars, cfg.allow, cfg.allow
+	writeJSON(w, 200, resp)
+}
+
+func (s *Server) setCatalogVariable(w http.ResponseWriter, r *http.Request, env catalog.Environment, reqTarget, name, rawVal string) {
+	fam := engineFamily(env.Engine)
+	cfg, ok := catVarSpecs[fam]
+	if !ok {
+		badReq(w, "unsupported engine")
+		return
+	}
+	spec, ok := findTunableIn(cfg.allow, name)
+	if !ok {
+		badReq(w, "variable not allowlisted")
+		return
+	}
+	norm, isEnum, vErr := validateTunableValue(spec, rawVal)
+	if vErr != "" {
+		badReq(w, vErr)
+		return
+	}
+	sqlLit := norm
+	if isEnum && !(fam == "cockroachdb" && (norm == "true" || norm == "false")) {
+		sqlLit = "'" + norm + "'"
+	}
+	sql := fmt.Sprintf("SET CLUSTER SETTING %s = %s;", spec.Name, sqlLit)
+	if fam != "cockroachdb" {
+		sql = fmt.Sprintf("\\set ON_ERROR_STOP on\nALTER SYSTEM SET %s = %s;\nSELECT pg_reload_conf();", spec.Name, sqlLit)
+	}
+	if target, _, ok := s.execCatalogDB(w, r, env, reqTarget, cfg.db, sql, false, ""); ok {
+		writeJSON(w, 200, map[string]any{"ok": true, "env": env.ID, "target": target, "name": spec.Name, "value": norm})
+	}
 }

@@ -622,6 +622,7 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 		case has(cmd, "ps -a"):
 			return []byte("node1\tpatroni\trunning\tUp 1m\t\tcom.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
 				"galera_node1\tmariadb:11\trunning\tUp 1m\t\tcom.docker.compose.service=galera_node1,com.docker.compose.project.config_files=/repo/docker-compose-galera.yml\n" +
+				"yb_node1\tyb\trunning\tUp\t\tcom.docker.compose.service=yb_node1,com.docker.compose.project.config_files=docker-compose-yugabyte.yml\n" +
 				"crdb_node1\tcockroach:25.4\trunning\tUp 1m\t\tcom.docker.compose.service=crdb_node1,com.docker.compose.project.config_files=/repo/docker-compose-cockroach.yml\n"), nil, 0, nil
 		case has(in, "SHOW QUERIES"):
 			return []byte("query_id\tuser_name\tclient_address\tcol\tcmd\tsec\tst\tq\n55\troot\t127.0.0.1\t\tactive\t2\t\tSELECT 1\n"), nil, 0, nil
@@ -639,6 +640,10 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 			return []byte("pid\tusename\tclient_addr\tdatname\tstate\tsec\twait\tquery\n77\tpostgres\tlocal\tpostgres\tactive\t3\tClientRead\tSELECT 77\n"), nil, 0, nil
 		case has(in, "SHOW GLOBAL VARIABLES"):
 			return []byte("Variable_name\tValue\nmax_connections\t250\n"), nil, 0, nil
+		case has(in, "pg_settings"):
+			return []byte("name\tsetting\nstatement_timeout\t0\nwork_mem\t4MB\n"), nil, 0, nil
+		case has(in, "SHOW ALL CLUSTER SETTINGS"):
+			return []byte("variable\tvalue\nsql.defaults.statement_timeout\t0s\nsql.stats.automatic_collection.enabled\ttrue\n"), nil, 0, nil
 		}
 		return []byte("OK\n"), nil, 0, nil
 	}}
@@ -646,7 +651,10 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 	for _, tc := range [][4]string{
 		{"/api/admin/processlist?env=patroni", `"container":"node1"`, `"id":77`, ""},
 		{"/api/admin/processlist?env=cockroach", `"container":"crdb_node1"`, `"supports_kill":false`, `"supports_kill":true`},
-		{"/api/admin/variables?env=patroni", `"supported":false`, `"tunable":[]`, ""},
+		{"/api/admin/variables?env=patroni", `"supported":true`, `"name":"statement_timeout"`, ""},
+		{"/api/admin/variables?env=yugabyte", `"supported":true`, `"tunable":[]`, `"tunable":true`},
+		{"/api/admin/variables?env=cockroach&prefix=sql.defaults", `"supported":true`, `"sql.defaults.statement_timeout"`, `"name":"variable"`},
+		{"/api/admin/variables?env=mongo", `"supported":false`, `"tunable":[]`, ""},
 		{"/api/admin/variables?env=galera&target=galera_node1", `"target":"galera_node1"`, `"250"`, "group_replication_"},
 		{"/api/admin/processlist?env=innodb97&target=mysql97_node2", `"target":"mysql97_node2"`, `"id":91`, ""},
 	} {
@@ -655,6 +663,7 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 		}
 	}
 	adminReq(t, h, "GET", "/api/admin/processlist?env=unknown", "", 400)
+	adminReq(t, h, "GET", "/api/admin/variables?env=patroni&prefix=bad'x", "", 400)
 	for _, tc := range []struct {
 		p, b string
 		w    int
@@ -670,10 +679,25 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 	} {
 		adminReq(t, h, "POST", tc.p, tc.b, tc.w)
 	}
+	for _, vc := range [][4]any{
+		{"patroni", "statement_timeout", "-5", 400}, {"patroni", "synchronous_commit", "bogus", 400},
+		{"cockroach", "unknown.setting", "1s", 400}, {"mongo", "statement_timeout", "100", 400},
+		{"patroni", "statement_timeout", "5000", 200}, {"patroni", "work_mem", "16mb", 200},
+		{"yugabyte", "synchronous_commit", "local", 400}, {"cockroach", "sql.defaults.statement_timeout", "30s", 200},
+		{"cockroach", "sql.stats.automatic_collection.enabled", "true", 200},
+	} {
+		b, _ := json.Marshal(map[string]any{"env": vc[0], "name": vc[1], "value": vc[2]})
+		adminReq(t, h, "POST", "/api/admin/variables", string(b), vc[3].(int))
+	}
 	mu.Lock()
 	joined := strings.Join(cmds, "\n")
 	mu.Unlock()
 	for _, w := range []string{"node1 psql", "pg_cancel_backend(77)", "galera_node1 mariadb", "SET GLOBAL max_connections = 300;", "mysql97_node2 mysql", "KILL CONNECTION 91;", "SET GLOBAL max_connections = 333;"} {
+		if !has(joined, w) {
+			t.Fatal(w)
+		}
+	}
+	for _, w := range []string{`\set ON_ERROR_STOP on`, "ALTER SYSTEM SET statement_timeout = 5000;", "SELECT pg_reload_conf();", "ALTER SYSTEM SET work_mem = '16MB';", "-d yugabyte", "LIKE 'sql.defaults%'", "SET CLUSTER SETTING sql.defaults.statement_timeout = '30s';", "sql.stats.automatic_collection.enabled = true;"} {
 		if !has(joined, w) {
 			t.Fatal(w)
 		}
