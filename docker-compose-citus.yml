@@ -8,7 +8,7 @@ x-citus-node: &citus-node
   mem_limit: ${CITUS_MEM_LIMIT:-2048m}
   environment:
     POSTGRES_USER: postgres
-    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     POSTGRES_DB: postgres
     PGUSER: postgres
   command:
@@ -63,7 +63,7 @@ services:
     container_name: citus_coord
     hostname: citus_coord
     ports:
-      - "127.0.0.1:15490:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15490:5432"
     volumes:
       - citus_coord_data:/var/lib/postgresql/data
     depends_on:
@@ -77,7 +77,7 @@ services:
     container_name: citus_worker1
     hostname: citus_worker1
     ports:
-      - "127.0.0.1:15491:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15491:5432"
     volumes:
       - citus_worker1_data:/var/lib/postgresql/data
 
@@ -86,7 +86,7 @@ services:
     container_name: citus_worker2
     hostname: citus_worker2
     ports:
-      - "127.0.0.1:15492:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15492:5432"
     volumes:
       - citus_worker2_data:/var/lib/postgresql/data
 

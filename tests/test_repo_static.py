@@ -286,14 +286,20 @@ grep -q "mariadb-dump" "$tmp/force.log"
         for rel in (
             "docker-compose-citus.yml",
             "docker-compose-yt-cluster.yml",
+            "docker-compose-bucardo.yml",
+            "docker-compose-pg18-birep.yml",
             "scripts/citus/setup_citus.sh",
             "scripts/yt_cluster/setup_yt_cluster.sh",
+            "scripts/bucardo/setup_bucardo.sh",
+            "scripts/pg_common/lib.sh",
             "tests/test_citus.sh",
             "tests/test_yt_cluster.sh",
+            "tests/test_bucardo.sh",
+            "tests/test_pg18_birep.sh",
         ):
             txt = (ROOT / rel).read_text(encoding="utf-8")
-            self.assertIn("${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}", txt, rel)
-            self.assertNotIn("${PG_LAB_PASSWORD:-${DB_ROOT_PASSWORD", txt, rel)
+            self.assertIn("${DB_ROOT_PASSWORD:-rootpass}", txt, rel)
+            self.assertNotIn("pg_poc_ephemeral", txt, rel)
 
     def test_patroni_self_contained_dockerfiles_and_mtls(self):
         for name, base, user in (

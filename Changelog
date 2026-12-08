@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- chore: standardize PG stacks (pg18-birep, bucardo, citus, yt-cluster), bucardo_daemon healthcheck, and setup/test password defaults (Closes #1117).
 - chore: standardize PG stacks (pg17-baseline, pg-streaming, pg-logical, pg-birep, pg18-streaming, pg18-logical) with BIND_ADDR and DB_ROOT_PASSWORD defaults (Closes #1115).
 - chore: standardize standalone docker-compose.yml (localhost bindings, DB_ROOT_PASSWORD fallback, Traefik ping and DB healthchecks) (Closes #1113).
 - chore: standardize Patroni and PgPool-II compose files, healthchecks, and unified REPLI_USER/REPLI_PASS defaults (Closes #1111).
