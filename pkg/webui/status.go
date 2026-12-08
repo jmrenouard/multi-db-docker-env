@@ -213,7 +213,7 @@ func (s *Server) writeInnoDBStatus(w http.ResponseWriter, ctx context.Context, e
 		}()
 	}
 	wg.Wait()
-	annotateNodeProxyStatus(nodes, proxy.Backends)
+	annotateNodeProxyStatus(nodes, proxy.Backends, px)
 	writeJSON(w, http.StatusOK, StatusResponse{
 		env.ID, "mysql", string(catalog.CategoryCluster), env.Version,
 		time.Now().UTC().Format(time.RFC3339), true, true, engineSupportsKill("mysql"), proxy, nodes, envTargetInfos(env),
@@ -275,7 +275,7 @@ func (s *Server) catalogProxyStatus(ctx context.Context, env catalog.Environment
 	}
 	proxy.Container, proxy.RWPort, proxy.ROPort, proxy.StatsPort = px.Container, px.RWPort, px.ROPort, px.StatsPort
 	for _, c := range ctrs {
-		if c.Name == proxy.Container || (c.Kind == "proxy" && (c.Service == proxy.Container || strings.HasPrefix(c.Name, px.Type))) {
+		if c.Name == proxy.Container || (c.Kind == "proxy" && (c.Service == proxy.Container || strings.HasPrefix(c.Name, px.Type) || strings.HasSuffix(c.Name, "-"+px.Container+"-1"))) {
 			proxy.Container, proxy.State, proxy.Status = c.Name, c.State, c.Status
 			break
 		}
@@ -290,14 +290,21 @@ func (s *Server) catalogProxyStatus(ctx context.Context, env catalog.Environment
 	}
 	if proxy.State != "running" {
 		proxy.Error = "container not running"
-	} else if px.Type == "haproxy" && px.StatsURI != "" {
-		if raw, _, err := s.opsFetchHAProxy(ctx, proxy.Container, px.StatsPort, px.InternalStatsPort, px.StatsURI, px.TLS, true); err != nil {
+	} else if px.Type == "haproxy" {
+		uri, intPort := px.StatsURI, px.InternalStatsPort
+		if uri == "" {
+			uri = "/"
+		}
+		if intPort <= 0 {
+			intPort = px.StatsPort
+		}
+		if raw, _, err := s.opsFetchHAProxy(ctx, proxy.Container, px.StatsPort, intPort, uri, px.TLS, true); err != nil {
 			proxy.Error = s.redact(err.Error())
 		} else if fe, be, err := parseHAProxyCSV(raw); err != nil {
 			proxy.Error = s.redact(err.Error())
 		} else {
 			proxy.StatsReachable, proxy.Frontends, proxy.Backends = true, fe, be
-			annotateNodeProxyStatus(nodes, be)
+			annotateNodeProxyStatus(nodes, be, px)
 		}
 	}
 	return proxy
@@ -308,30 +315,38 @@ func isHAProxyBackendUp(status string) bool {
 	return st == "UP" || strings.HasPrefix(st, "UP ")
 }
 
+func nodeMatchesServer(n NodeStatus, srv string) bool {
+	if srv == "" {
+		return false
+	}
+	if n.ID == srv || n.Container == srv {
+		return true
+	}
+	if idx := strings.LastIndexByte(n.Container, '-'); idx > 0 {
+		if _, err := strconv.Atoi(n.Container[idx+1:]); err == nil {
+			p := n.Container[:idx]
+			return p == srv || strings.HasSuffix(p, "-"+srv)
+		}
+	}
+	return false
+}
+
 // annotateNodeProxyStatus maps live HAProxy RW/RO backend states onto each node.
-func annotateNodeProxyStatus(nodes []NodeStatus, backends []HAProxyBackend) {
+func annotateNodeProxyStatus(nodes []NodeStatus, backends []HAProxyBackend, px catalog.ProxySpec) {
 	if len(backends) == 0 {
 		return
 	}
-	rwStatus := make(map[string]string, len(nodes))
-	roStatus := make(map[string]string, len(nodes))
-	for _, b := range backends {
-		switch b.Proxy {
-		case "mysql_primary":
-			rwStatus[b.Server] = b.Status
-		case "mysql_secondaries":
-			roStatus[b.Server] = b.Status
-		}
-	}
-	lookup := func(m map[string]string, n NodeStatus) string {
-		if v, ok := m[n.ID]; ok {
-			return v
-		}
-		return m[n.Container]
-	}
 	for i := range nodes {
-		nodes[i].ProxyRWStatus = lookup(rwStatus, nodes[i])
-		nodes[i].ProxyROStatus = lookup(roStatus, nodes[i])
+		for _, b := range backends {
+			if !nodeMatchesServer(nodes[i], b.Server) {
+				continue
+			}
+			if px.RWBackend != "" && b.Proxy == px.RWBackend {
+				nodes[i].ProxyRWStatus = b.Status
+			} else if px.ROBackend != "" && b.Proxy == px.ROBackend {
+				nodes[i].ProxyROStatus = b.Status
+			}
+		}
 		nodes[i].ProxyRoutable = isHAProxyBackendUp(nodes[i].ProxyRWStatus) || isHAProxyBackendUp(nodes[i].ProxyROStatus)
 	}
 }
