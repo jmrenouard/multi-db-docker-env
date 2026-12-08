@@ -136,7 +136,7 @@ func TestCatalog_ClusterComposeAndCerts(t *testing.T) {
 		"repli":    {"ssl/ca-cert.pem", "ssl/server-cert.pem", "ssl/client-cert.pem"},
 		"innodb":   {"ssl/innodb/ca-cert.pem", "ssl/innodb/server-cert.pem"},
 		"innodb97": {"ssl/innodb97/ca-cert.pem", "ssl/innodb97/server-cert.pem"},
-		"patroni":  {"certs_patroni/ca.crt", "certs_patroni/postgresql-server.crt"},
+		"patroni":  {"ssl/patroni/ca.crt", "ssl/patroni/postgresql-server.crt"},
 		"pgpool":   {"ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt"},
 		"mongo":    {"ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem"},
 		"mongo8":   {"ssl/mongo8/ca.pem", "ssl/mongo8/mongodb.pem"},
@@ -162,7 +162,7 @@ func TestCatalog_ClusterComposeAndCerts(t *testing.T) {
 }
 
 func TestCatalog_MetadataAndHelpers(t *testing.T) {
-	c, want := DefaultCatalog(), []string{"ssl", "ssl/innodb", "ssl/innodb97", "certs_patroni", "ssl/pgpool", "ssl/mongo", "ssl/mongo8"}
+	c, want := DefaultCatalog(), []string{"ssl", "ssl/innodb", "ssl/innodb97", "ssl/patroni", "ssl/pgpool", "ssl/mongo", "ssl/mongo8"}
 	if got := c.TLSDirs(); !slices.Equal(got, want) || !slices.Equal(TLSDirs(), want) {
 		t.Fatalf("TLSDirs=%v", got)
 	}

@@ -22,7 +22,7 @@ COMPOSE_innodb = docker-compose-innodb-cluster.yml
 COMPOSE_innodb97 = docker-compose-innodb97-cluster.yml
 
 patroni-gen-certs:
-	@CERT_DIR=certs_patroni ./scripts/patroni/generate_certs.sh
+	@./mdb pki gen patroni
 
 patroni-up: patroni-gen-certs
 pgpool-up: gen-ssl-pgpool
@@ -433,7 +433,7 @@ check-ssl-all: ## Verify TLS certificate validity for all products
 	@if command -v go >/dev/null 2>&1; then go run ./cmd/mdb pki verify all; fi
 	@RET=0; for d in ssl ssl/innodb ssl/innodb97 ssl/pgpool ssl/mongo ssl/mongo8 ssl/patroni; do \
 		[ -d "$$d" ] || { echo "⏭️  $$d: directory not found"; continue; }; \
-		CA=$$(ls $$d/ca-cert.pem $$d/ca.pem 2>/dev/null | head -1); CERT=$$(ls $$d/server-cert.pem $$d/server.crt 2>/dev/null | head -1); \
+		CA=""; CERT=""; for f in $$d/ca.crt $$d/ca-cert.pem $$d/ca.pem; do [ -f "$$f" ] && CA="$$f" && break; done; for f in $$d/postgresql-server.crt $$d/server-cert.pem $$d/server.crt; do [ -f "$$f" ] && CERT="$$f" && break; done; \
 		[ -n "$$CA" ] && [ -n "$$CERT" ] || { echo "⚠️  $$d: no certificates found"; continue; }; \
 		openssl verify -CAfile "$$CA" "$$CERT" >/dev/null 2>&1 && echo "✅ $$d: valid" || { echo "❌ $$d: INVALID"; RET=1; }; \
 	done; exit $$RET

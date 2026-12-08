@@ -62,7 +62,7 @@ func TestBuildClientCommand(t *testing.T) {
 	if !strings.Contains(strings.Join(my.ExecArgs, " "), "command -v mariadb") || my.HostCLICmd != "" || my.DSNURI != "" {
 		t.Fatalf("interactive mysql: %+v", my)
 	}
-	pg := BuildClientCommand(opt{Engine: "postgres", EnvID: "patroni", Container: "haproxy-patroni", ExecCtr: "node1", HostPort: 5000, InternalPort: 5000, Password: sec, TLS: true, CACert: "certs_patroni/ca.crt"})
+	pg := BuildClientCommand(opt{Engine: "postgres", EnvID: "patroni", Container: "haproxy-patroni", ExecCtr: "node1", HostPort: 5000, InternalPort: 5000, Password: sec, TLS: true, CACert: "ssl/patroni/ca.crt"})
 	if !strings.Contains(pg.HostCLICmd, "$DB_ROOT_PASSWORD") || !strings.Contains(pg.DSNURI, "sslmode=verify-ca") || !strings.Contains(pg.DockerExecCmd, "node1 psql -h haproxy-patroni -p 5000") || strings.Contains(pg.HostCLICmd+pg.DSNURI+pg.DockerExecCmd, sec) {
 		t.Fatalf("proxy pg: %+v", pg)
 	}

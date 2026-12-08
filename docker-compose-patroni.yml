@@ -16,7 +16,7 @@ services:
     ports:
       - "2379:2379"
     volumes:
-      - ./certs_patroni:/certs:ro
+      - ./ssl/patroni:/certs:ro
       - ./scripts:/scripts:ro
       - etcd1_data:/etcd-data
     networks:
@@ -37,7 +37,7 @@ services:
       - INT_ETCD_PEER_PORT=2380
       - VERIFY_CLIENT_CERT=true
     volumes:
-      - ./certs_patroni:/certs:ro
+      - ./ssl/patroni:/certs:ro
       - ./scripts:/scripts:ro
       - etcd2_data:/etcd-data
     networks:
@@ -58,7 +58,7 @@ services:
       - INT_ETCD_PEER_PORT=2380
       - VERIFY_CLIENT_CERT=true
     volumes:
-      - ./certs_patroni:/certs:ro
+      - ./ssl/patroni:/certs:ro
       - ./scripts:/scripts:ro
       - etcd3_data:/etcd-data
     networks:
@@ -97,7 +97,7 @@ services:
       - PGSSLROOTCERT=/etc/patroni/certs/ca.crt
     volumes:
       - node1_data:/datas
-      - ./certs_patroni:/certs:ro
+      - ./ssl/patroni:/certs:ro
       - ./scripts:/scripts:ro
     depends_on:
       etcd1:
@@ -142,7 +142,7 @@ services:
       - PGSSLROOTCERT=/etc/patroni/certs/ca.crt
     volumes:
       - node2_data:/datas
-      - ./certs_patroni:/certs:ro
+      - ./ssl/patroni:/certs:ro
       - ./scripts:/scripts:ro
     depends_on:
       etcd1:
@@ -187,7 +187,7 @@ services:
       - PGSSLROOTCERT=/etc/patroni/certs/ca.crt
     volumes:
       - node3_data:/datas
-      - ./certs_patroni:/certs:ro
+      - ./ssl/patroni:/certs:ro
       - ./scripts:/scripts:ro
     depends_on:
       etcd1:
@@ -214,7 +214,7 @@ services:
       - "5001:5001"
       - "7000:7000"
     volumes:
-      - ./certs_patroni:/certs:ro
+      - ./ssl/patroni:/certs:ro
       - ./conf/haproxy-patroni.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
       node1:
