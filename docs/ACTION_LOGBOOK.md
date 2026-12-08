@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-384 -- PR-13a-1: Extend `pkg/pki` (`#1123`)
+- **Meta**: `2026-12-08` | `#1123` | `feat/issue-1123-extend-pki-pg-distributed` | added `DualAuth`, `pgTopo()`, standalone SANs, 12 PG + `cockroach`/`yugabyte` topologies, and dual-EKU checks in `pkg/pki` (`< 15K`; Compose wiring in `PR-13a-2`..`13c`).
+
 ### ACT-383 -- PR-12c-4: Standardize PG Bench/Matrix Runner Passwords & Global Guard (`#1121`)
 - **Meta**: `2026-12-08` | `#1121` | `chore/issue-1121-standardize-pg-bench-passwords` | replaced `pg_poc_ephemeral` with `rootpass` across all 6 PG bench/matrix runner scripts while preserving `PG_LAB_PASSWORD` fallback behavior and added global `pg_poc_ephemeral` regression guard across `docker-compose*.yml`, `scripts/`, and `tests/*.sh` in `tests/test_repo_static.py` (`< 15K`).
 

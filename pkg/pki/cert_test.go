@@ -310,3 +310,50 @@ func TestPKIEngine_PatroniFullBundle(t *testing.T) {
 	}
 }
 
+func TestPKIEngine_DistributedPGDualAuth(t *testing.T) {
+	d := t.TempDir()
+	e := NewPKIEngine(d)
+	must := func(err error) { if err != nil { t.Fatal(err) } }
+	readC := func(parts ...string) *x509.Certificate {
+		r, err := os.ReadFile(filepath.Join(append([]string{d}, parts...)...))
+		must(err)
+		b, _ := pem.Decode(r)
+		c, err := x509.ParseCertificate(b.Bytes)
+		must(err)
+		return c
+	}
+	for _, topo := range []string{"cockroach", "yugabyte"} {
+		must(e.GenerateTopologyCerts(topo))
+		ok, err := e.VerifyTopologyCerts(topo)
+		if !ok || err != nil {
+			t.Fatalf("%s: %v %v", topo, ok, err)
+		}
+	}
+	n, cli := readC("cockroach", "node.crt"), readC("cockroach", "client.root.crt")
+	if n.Subject.CommonName != "node" || len(n.ExtKeyUsage) != 2 || cli.Subject.CommonName != "root" || len(cli.ExtKeyUsage) != 1 || cli.ExtKeyUsage[0] != x509.ExtKeyUsageClientAuth {
+		t.Fatalf("crdb CN/EKU: %q %v", n.Subject.CommonName, cli.ExtKeyUsage)
+	}
+	for _, yb := range []string{"yb-node1", "yb-node2", "yb-node3"} {
+		if c := readC("yugabyte", "node."+yb+".crt"); len(c.ExtKeyUsage) != 2 {
+			t.Fatalf("yb %s EKU=%v", yb, c.ExtKeyUsage)
+		}
+		if st, err := os.Stat(filepath.Join(d, "yugabyte", "node."+yb+".key")); err != nil || st.Size() == 0 {
+			t.Fatalf("yb %s key: %v", yb, err)
+		}
+	}
+	for topo, s := range map[string]string{"mariadb": "percona-server-8.4", "postgres": "postgres-18", "pg17-baseline": "pg17_standalone", "citus": "citus_coord", "yt-cluster": "yt3"} {
+		must(e.GenerateTopologyCerts(topo))
+		if !strings.Contains(strings.Join(readC(topoMap[topo].sub, topoMap[topo].srvCert).DNSNames, ","), s) {
+			t.Fatalf("%s missing %s", topo, s)
+		}
+	}
+	kr, _ := os.ReadFile(filepath.Join(d, "cockroach", "ca.key"))
+	kb, _ := pem.Decode(kr)
+	ck, _ := x509.ParsePKCS1PrivateKey(kb.Bytes)
+	bad, err := e.GenerateSignedCert(CertSpec{Name: "node", CommonName: "node", DNSNames: topoMap["cockroach"].dns}, &KeyPair{Cert: readC("cockroach", "ca.crt"), Key: ck})
+	must(err)
+	must(e.SaveKeyPair(filepath.Join(d, "cockroach"), "node.crt", "node.key", bad, 0600))
+	if ok, err := e.VerifyTopologyCerts("cockroach"); ok || err == nil || !strings.Contains(err.Error(), "EKU") {
+		t.Fatalf("want EKU err: %v %v", ok, err)
+	}
+}
