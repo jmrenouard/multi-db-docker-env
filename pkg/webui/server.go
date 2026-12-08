@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/ops"
 )
 
 const (
@@ -223,7 +224,7 @@ func NewServer(cfg Config) *Server {
 	}
 	specs := cfg.Datasets
 	if len(specs) == 0 {
-		specs = defaultDatasets()
+		specs = ops.DefaultMySQLDatasets()
 	}
 	dsMap := make(map[string]DatasetSpec, len(specs))
 	for _, d := range specs {
@@ -362,6 +363,11 @@ func (s *Server) findPrimaryNode(ctx context.Context) string {
 }
 
 func (s *Server) findPrimaryNodeFor(ctx context.Context, env catalog.Environment) string {
+	if env.ID == "innodb" || env.ID == "innodb97" || env.ID == "repli" {
+		if p := ops.PickPrimaryContainer(ctx, s.cfg.Runner, env, s.cfg.Password, nil); p != "" {
+			return p
+		}
+	}
 	for _, n := range env.Nodes {
 		if out, _, code, err := s.runMySQLStdin(ctx, n.Container, "127.0.0.1", 3306, "", "SELECT @@read_only;\n", "", false); err == nil && code == 0 {
 			if ls := splitNonEmptyLines(string(out)); len(ls) > 0 && strings.TrimSpace(ls[len(ls)-1]) == "0" {

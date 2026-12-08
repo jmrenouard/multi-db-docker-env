@@ -4,24 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/ops"
 )
 
 // DatasetSpec defines an allowlisted dataset under test_db.
-type DatasetSpec struct {
-	ID, Name, Schema, Dir, Description string
-	Files                              []string
-	PipeStdin                          bool
-	Family                             string
-	Dumps                              []string
-	Commands                           bool
-}
+type DatasetSpec = ops.DatasetSpec
 
 type DatasetInfo struct {
 	ID           string   `json:"id"`
@@ -61,30 +54,17 @@ type Job struct {
 	Error         string   `json:"error"`
 }
 
-func defaultDatasets() []DatasetSpec {
-	return []DatasetSpec{
-		{ID: "sakila", Name: "Sakila", Schema: "sakila", Dir: "sakila", Description: "DVD rental DB (~3.4 MB, 16 tables · datacharmer/test_db)", Files: []string{"sakila-mv-schema.sql", "sakila-mv-data.sql"}, Family: "mysql", Commands: true},
-		{ID: "employees", Name: "Employees", Schema: "employees", Dir: "employees", Description: "HR DB (~167 MB, 300k employees · datacharmer/test_db)", Files: []string{"employees.sql"}, Family: "mysql", Commands: true},
-		{ID: "employees_partitioned", Name: "Employees (Partitioned)", Schema: "employees", Dir: "employees", Description: "Partitioned HR DB (~167 MB, RANGE COLUMNS · datacharmer/test_db)", Files: []string{"employees_partitioned.sql"}, Family: "mysql", Commands: true},
-		{ID: "employees_objects", Name: "Employees Objects", Schema: "employees", Dir: "employees", Description: "Views, routines & triggers (~24 KB · datacharmer/test_db)", Files: []string{"objects.sql"}, PipeStdin: true, Family: "mysql"},
-	}
-}
-
-func catalogDatasets() []DatasetSpec {
-	return append(defaultDatasets(),
-		DatasetSpec{ID: "pg_employees", Name: "Employees (PostgreSQL)", Schema: "employees", Dir: "postgresql", Description: "PostgreSQL port of the HR sample database", Files: []string{"employees.sql"}, Family: "postgres", Dumps: []string{"load_departments.dump", "load_employees.dump", "load_dept_emp.dump", "load_dept_manager.dump", "load_titles.dump", "load_salaries1.dump", "load_salaries2.dump", "load_salaries3.dump"}},
-		DatasetSpec{ID: "sirene", Name: "SIRENE (PostgreSQL)", Schema: "sirene", Dir: "sirene", Description: "Synthetic French business registry 3NF dataset", Files: []string{"load_sirene.sql"}, Family: "postgres"},
-	)
-}
+func catalogDatasets() []DatasetSpec { return ops.DatasetsForFamily("") }
 
 func findCatalogDataset(family, id string) (DatasetSpec, bool) {
-	t := strings.ToLower(strings.TrimSpace(id))
-	for _, sp := range catalogDatasets() {
-		if sp.ID == t && sp.Family == family {
-			return sp, true
-		}
+	if family != "mysql" && family != "postgres" {
+		return DatasetSpec{}, false
 	}
-	return DatasetSpec{}, false
+	return ops.LookupDataset(family, id)
+}
+
+func (s *Server) datasetAvailable(sp DatasetSpec) bool {
+	return ops.DatasetAvailable(s.cfg.TestDBDir, sp)
 }
 
 func (s *Server) pickDatasetTarget(ctx context.Context, env catalog.Environment, ctrs []catContainer, reqCtr string) string {
@@ -94,33 +74,16 @@ func (s *Server) pickDatasetTarget(ctx context.Context, env catalog.Environment,
 		}
 		return ""
 	}
-	target := ""
+	var nodes []string
 	for _, c := range ctrs {
-		if c.State != "running" || c.Kind != "node" {
-			continue
-		}
-		if target == "" {
-			target = c.Name
-		}
-		if n := s.probeSolutionNode(ctx, env, c); n.Reachable && !n.ReadOnly {
-			return c.Name
+		if c.State == "running" && c.Kind == "node" {
+			nodes = append(nodes, c.Name)
 		}
 	}
-	return target
-}
-
-func (s *Server) datasetAvailable(spec DatasetSpec) bool {
-	for _, f := range spec.Files {
-		if _, err := os.Stat(filepath.Join(s.cfg.TestDBDir, spec.Dir, f)); err != nil {
-			return false
-		}
+	if len(nodes) == 0 {
+		return ""
 	}
-	for _, d := range spec.Dumps {
-		if _, err := os.Stat(filepath.Join(s.cfg.TestDBDir, "employees", d)); err != nil {
-			return false
-		}
-	}
-	return len(spec.Files) > 0
+	return ops.PickPrimaryContainer(ctx, s.cfg.Runner, env, s.cfg.Password, nodes)
 }
 
 func (s *Server) resolveEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, bool) {
@@ -189,9 +152,9 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 		ndbs := s.nodeDBs(ctx, env)
 		for _, sp := range s.datasets {
 			p := s.schemaNodes(ndbs, env, sp.Schema)
-			list = append(list, DatasetInfo{sp.ID, sp.Name, sp.Schema, sp.Description, s.datasetAvailable(sp), len(p) > 0, p})
+			list = append(list, DatasetInfo{sp.ID, sp.Name, sp.Schema, sp.Description, ops.DatasetAvailable(s.cfg.TestDBDir, sp), len(p) > 0, p})
 		}
-	} else if fam := engineFamily(env.Engine); fam == "mysql" || fam == "postgres" {
+	} else if fam := ops.EngineFamily(env.Engine); fam == "mysql" || fam == "postgres" {
 		all, err := s.listDockerContainers(ctx)
 		if err != nil {
 			writeCatErr(w, 502, s.redact(err.Error()))
@@ -206,14 +169,12 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		for _, sp := range catalogDatasets() {
-			if sp.Family == fam {
-				p := bySchema[sp.Schema]
-				if p == nil {
-					p = []string{}
-				}
-				list = append(list, DatasetInfo{sp.ID, sp.Name, sp.Schema, sp.Description, s.datasetAvailable(sp), len(p) > 0, p})
+		for _, sp := range ops.DatasetsForFamily(fam) {
+			p := bySchema[sp.Schema]
+			if p == nil {
+				p = []string{}
 			}
+			list = append(list, DatasetInfo{sp.ID, sp.Name, sp.Schema, sp.Description, ops.DatasetAvailable(s.cfg.TestDBDir, sp), len(p) > 0, p})
 		}
 	}
 	jobs := []Job{}
@@ -258,10 +219,12 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 	var spec DatasetSpec
 	if isInnoDB {
 		spec, ok = s.dsMap[strings.ToLower(strings.TrimSpace(req.Dataset))]
+	} else if fam := ops.EngineFamily(env.Engine); fam == "mysql" || fam == "postgres" {
+		spec, ok = ops.LookupDataset(fam, req.Dataset)
 	} else {
-		spec, ok = findCatalogDataset(engineFamily(env.Engine), req.Dataset)
+		ok = false
 	}
-	if !ok || !s.datasetAvailable(spec) {
+	if !ok || !ops.DatasetAvailable(s.cfg.TestDBDir, spec) {
 		writeCatErr(w, 400, "invalid dataset")
 		return
 	}
@@ -287,8 +250,8 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 	s.runDSJob(w, env.ID, spec.ID, "Queued "+spec.ID, func(j *Job) {
 		jCtx, jCancel := context.WithTimeout(s.cfg.BaseCtx, catJobTimeout)
 		defer jCancel()
-		if err := s.injectSolutionDataset(jCtx, env, target, spec, func(l string) { s.appendJobLog(j, l) }); err != nil {
-			s.failJob(j, 1, "inject", nil, nil, err)
+		if err := ops.InjectDataset(jCtx, s.cfg.Runner, env, target, s.cfg.TestDBDir, s.cfg.Password, spec, func(l string) { s.appendJobLog(j, l) }); err != nil {
+			s.failJob(j, 1, "inject", nil, nil, fmt.Errorf("%s", s.redact(err.Error())))
 			return
 		}
 		s.appendJobLog(j, "Done")
@@ -333,34 +296,11 @@ func (s *Server) failJob(j *Job, code int, prefix string, out, se []byte, err er
 func (s *Server) runInjectJob(j *Job, spec DatasetSpec, env catalog.Environment) {
 	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, 5*time.Minute)
 	defer cancel()
-	primary, workDir := s.findPrimaryNodeFor(ctx, env), ""
+	primary := s.findPrimaryNodeFor(ctx, env)
 	s.appendJobLog(j, "Primary: "+primary)
-	if !spec.PipeStdin {
-		src := filepath.ToSlash(filepath.Join(s.cfg.TestDBDir, spec.Dir))
-		s.appendJobLog(j, "docker cp "+src+" "+primary+":/var/tmp/")
-		if out, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", "cp", src, primary+":/var/tmp/"); err != nil || code != 0 {
-			s.failJob(j, code, "docker cp", out, se, err)
-			return
-		}
-		workDir = "/var/tmp/" + filepath.Base(spec.Dir)
-	}
-	for _, file := range spec.Files {
-		s.appendJobLog(j, "Executing "+file)
-		sqlIn := "SOURCE " + file + ";\n"
-		if spec.PipeStdin {
-			b, err := os.ReadFile(filepath.Join(s.cfg.TestDBDir, spec.Dir, file))
-			if err != nil {
-				s.finishJob(j, "failed", 1, err.Error(), []string{})
-				return
-			}
-			sqlIn = string(b)
-		}
-		out, se, code, err := s.runMySQLStdin(ctx, primary, "127.0.0.1", 3306, "", sqlIn, workDir, !spec.PipeStdin)
-		s.appendJobLog(j, splitNonEmptyLines(string(out))...)
-		if err != nil || code != 0 {
-			s.failJob(j, code, file, nil, se, err)
-			return
-		}
+	if err := ops.InjectDataset(ctx, s.cfg.Runner, env, primary, s.cfg.TestDBDir, s.cfg.Password, spec, func(l string) { s.appendJobLog(j, l) }); err != nil {
+		s.failJob(j, 1, "inject", nil, nil, fmt.Errorf("%s", s.redact(err.Error())))
+		return
 	}
 	var verified []string
 verifyLoop:
