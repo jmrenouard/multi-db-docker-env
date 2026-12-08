@@ -7,7 +7,7 @@ cd "$BENCH_ROOT"
 [ -f .env ] && { set -a; . ./.env; set +a; }
 export PYTHONDONTWRITEBYTECODE=1
 export PG_SCALE="${PG_SCALE:-2}"
-export PG_PASS="${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}"
+export PG_PASS="${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-rootpass}}"
 export DB_ROOT_PASSWORD="$PG_PASS"
 export PG_LAB_PASSWORD="$PG_PASS"
 export BENCH_IMAGE="${BENCH_IMAGE:-multi-db-pgbench-sysbench:latest}"

@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-383 -- PR-12c-4: Standardize PG Bench/Matrix Runner Passwords & Global Guard (`#1121`)
+- **Meta**: `2026-12-08` | `#1121` | `chore/issue-1121-standardize-pg-bench-passwords` | replaced `pg_poc_ephemeral` with `rootpass` across all 6 PG bench/matrix runner scripts while preserving `PG_LAB_PASSWORD` fallback behavior and added global `pg_poc_ephemeral` regression guard across `docker-compose*.yml`, `scripts/`, and `tests/*.sh` in `tests/test_repo_static.py` (`< 15K`).
+
 ### ACT-382 -- PR-12c-3b: Standardize pgEdge, CockroachDB, YugabyteDB & PG Test Scripts (`#1119`)
 - **Meta**: `2026-12-08` | `#1119` | `chore/issue-1119-standardize-pgedge-crdb-yb-scripts` | bound host ports to `${BIND_ADDR:-127.0.0.1}` across `docker-compose-{pgedge,cockroach,yugabyte}.yml` and `tests/test_pg_birep.sh`, replaced `pg_poc_ephemeral` with `${DB_ROOT_PASSWORD:-rootpass}` across `docker-compose-pgedge.yml`, `scripts/pgedge/setup_pgedge.sh`, and `tests/test_pg*.sh`, and expanded `tests/test_repo_static.py` parity checks (`< 15K`; bench/matrix runners split to `PR-12c-4`).
 
