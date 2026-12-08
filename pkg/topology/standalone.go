@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/pki"
 )
 
 // StandaloneTopology manages standalone profiled database containers with Traefik routing.
@@ -27,6 +28,16 @@ func (s *StandaloneTopology) UpProfile(ctx context.Context, client *docker.Clien
 	p := strings.ToLower(strings.TrimSpace(profile))
 	if p == "" || p == "standalone" {
 		p = "mariadb114"
+	}
+	topo := "mariadb"
+	if strings.HasPrefix(p, "postgres") {
+		topo = "postgres"
+	}
+	eng := pki.NewPKIEngine("ssl")
+	if ok, _ := eng.VerifyTopologyCerts(topo); !ok {
+		if err := eng.GenerateTopologyCerts(topo); err != nil {
+			return err
+		}
 	}
 	return client.ComposeUpProfiles(ctx, s.ComposeFiles(), []string{"traefik", p}, defaultComposeEnv(), true)
 }

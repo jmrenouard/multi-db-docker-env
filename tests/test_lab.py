@@ -3,6 +3,8 @@ import subprocess
 import os
 import sys
 
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 # --- Database Laboratory Features & Parameters Validation ---
 
 class TestDatabaseLab(unittest.TestCase):
@@ -26,6 +28,9 @@ class TestDatabaseLab(unittest.TestCase):
             "--skip-column-names",
             "--batch"
         ]
+        ca = os.path.join(REPO_ROOT, "ssl", "ca-cert.pem")
+        if os.path.isfile(ca):
+            cmd.append(f"--ssl-ca={ca}")
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=5)
             return result
@@ -39,6 +44,12 @@ class TestDatabaseLab(unittest.TestCase):
         env = os.environ.copy()
         env["PGPASSWORD"] = self.db_root_password
         env["PGCONNECT_TIMEOUT"] = "3"
+        ca = os.path.join(REPO_ROOT, "ssl", "postgres", "ca-cert.pem")
+        if os.path.isfile(ca):
+            env["PGSSLMODE"] = "verify-ca"
+            env["PGSSLROOTCERT"] = ca
+        else:
+            env["PGSSLMODE"] = "require"
         port = os.getenv("TRAEFIK_PG_PORT", "5432")
         cmd = [
             "psql",

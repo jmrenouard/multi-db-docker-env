@@ -50,6 +50,7 @@ func TestRegistry_Default(t *testing.T) {
 }
 
 func TestStandaloneTopology_UpProfileAndDown(t *testing.T) {
+	withTempDir(t)
 	ctx := context.Background()
 	mock := &docker.MockCommandRunner{}
 	client := docker.NewClientWithRunner(mock)
@@ -58,11 +59,17 @@ func TestStandaloneTopology_UpProfileAndDown(t *testing.T) {
 	if err := s.Up(ctx, client); err != nil {
 		t.Fatalf("Up: %v", err)
 	}
+	if !filesExist("ssl/ca-cert.pem", "ssl/server-cert.pem") {
+		t.Fatal("expected standalone mariadb TLS certs")
+	}
 	if got := strings.Join(mock.Calls[0], " "); !strings.Contains(got, "--profile traefik --profile mariadb114") {
 		t.Fatalf("expected default mariadb114 profile, got %s", got)
 	}
 	if err := s.UpProfile(ctx, client, "postgres18"); err != nil {
 		t.Fatalf("UpProfile postgres18: %v", err)
+	}
+	if !filesExist("ssl/postgres/ca-cert.pem", "ssl/postgres/server.crt") {
+		t.Fatal("expected standalone postgres TLS certs")
 	}
 	if got := strings.Join(mock.Calls[1], " "); !strings.Contains(got, "--profile traefik --profile postgres18") {
 		t.Fatalf("expected postgres18 profile, got %s", got)
