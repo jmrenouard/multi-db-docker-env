@@ -133,7 +133,7 @@ func main() {
 	case "test":
 		runOrExit(runTestCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:], os.Stdout, os.Stderr, streamCommand))
 	case "bench":
-		runOrExit(runBenchCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:]))
+		runOrExit(runBenchCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:], os.Stdout, os.Stderr))
 	case "images":
 		runOrExit(runImagesCmd(ctx, docker.NewClient(), os.Args[2:], os.Stdout))
 	case "ui":

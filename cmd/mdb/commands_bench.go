@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -94,18 +96,29 @@ func runMySQLSysbench(ctx context.Context, client *docker.Client, ctr, workload,
 	return res, err
 }
 
-func runBenchCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string) error {
+func benchCSVPath() string {
+	if p := strings.TrimSpace(os.Getenv("BENCH_OUT_CSV")); p != "" {
+		return p
+	}
+	if d := strings.TrimSpace(os.Getenv("BENCH_OUT_DIR")); d != "" {
+		return filepath.Join(d, "benchmark_optimized.csv")
+	}
+	return filepath.Join("reports", "benchmark_optimized.csv")
+}
+
+func runBenchCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("bench", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	workload := fs.String("workload", "oltp_read_write", "")
 	threads := fs.Int("threads", 4, "")
 	duration := fs.Duration("duration", 10*time.Second, "")
-	flags, pos := splitFlagsAndArgs(args, nil)
+	jsonF := fs.Bool("json", false, "")
+	flags, pos := splitFlagsAndArgs(args, map[string]bool{"json": true})
 	if err := fs.Parse(flags); err != nil {
 		return err
 	}
 	if len(pos) < 1 {
-		return errors.New("usage: mdb bench <env> [--workload <w>] [--threads <n>] [--duration <d>]")
+		return errors.New("usage: mdb bench <env> [--workload <w>] [--threads <n>] [--duration <d>] [--json]")
 	}
 	name := pos[0]
 	env, ok := cat.Lookup(name)
@@ -119,35 +132,112 @@ func runBenchCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalo
 		env = catalog.Environment{ID: name, Engine: "mariadb", Container: defaultContainer(name)}
 	}
 	plan := planBenchmark(env)
-	fmt.Println(plan.Message)
-	switch plan.Strategy {
-	case "sysbench":
-		ctr, _, _ := resolveEnvContainer(ctx, client, cat, env.ID)
-		res, err := runMySQLSysbench(ctx, client, ctr, *workload, loadPasswordWarn(os.Stderr), *threads, *duration)
+	msgW := stdout
+	if *jsonF {
+		msgW = stderr
+	}
+	fmt.Fprintln(msgW, plan.Message)
+	emit := func(rep *bench.BenchReport) error {
+		rep.Env, rep.Engine, rep.Strategy = env.ID, env.Engine, plan.Strategy
+		if rep.Workload == "" {
+			rep.Workload = *workload
+		}
+		if rep.Threads == 0 {
+			rep.Threads = max(1, *threads)
+		}
+		if rep.DurationSec == 0 {
+			rep.DurationSec = float64(max(1, int(duration.Seconds())))
+		}
+		if rep.ConvergenceStatus == "" {
+			if rep.Errors > 0 && rep.TPS == 0 {
+				rep.ConvergenceStatus = "FAILED"
+			} else {
+				rep.ConvergenceStatus = "OK"
+			}
+		}
+		rep.Timestamp = time.Now().UTC().Format(time.RFC3339)
+		data, err := rep.ToJSON()
 		if err != nil {
 			return err
 		}
-		data, _ := res.ToJSON()
-		fmt.Println(data)
+		fmt.Fprintln(stdout, data)
 		return nil
-	case "mongo-script":
-		if err := streamCommand(ctx, plan.Env, nil, os.Stdout, os.Stderr, "bash", plan.Script, "light", "prepare"); err != nil {
+	}
+	var buf bytes.Buffer
+	outW := stdout
+	if *jsonF {
+		outW = io.MultiWriter(stderr, &buf)
+	}
+	switch plan.Strategy {
+	case "sysbench":
+		ctr, _, _ := resolveEnvContainer(ctx, client, cat, env.ID)
+		res, err := runMySQLSysbench(ctx, client, ctr, *workload, loadPasswordWarn(stderr), *threads, *duration)
+		if err != nil {
 			return err
 		}
-		return streamCommand(ctx, plan.Env, nil, os.Stdout, os.Stderr, "bash", plan.Script, "light", "run")
+		if *jsonF {
+			return emit(&bench.BenchReport{
+				Workload: res.Workload, DurationSec: res.Duration, TPS: res.TPS, QPS: res.Queries.QPS,
+				LatencyMS: res.Latency, TotalEvents: res.Events, Errors: res.Errors, RawOutput: res.Raw,
+			})
+		}
+		data, _ := res.ToJSON()
+		fmt.Fprintln(stdout, data)
+		return nil
+	case "mongo-script":
+		if err := streamCommand(ctx, plan.Env, nil, msgW, stderr, "bash", plan.Script, "light", "prepare"); err != nil {
+			return err
+		}
+		if err := streamCommand(ctx, plan.Env, nil, outW, stderr, "bash", plan.Script, "light", "run"); err != nil {
+			return err
+		}
+		if !*jsonF {
+			return nil
+		}
+		rep, err := bench.ParseMongoBenchOutput(buf.String())
+		if err != nil {
+			return err
+		}
+		return emit(rep)
 	case "pg-optimized-script":
-		return streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "bash", plan.Script, "--topologies", plan.Arg)
+		if err := streamCommand(ctx, nil, nil, outW, stderr, "bash", plan.Script, "--topologies", plan.Arg); err != nil {
+			return err
+		}
+		if !*jsonF {
+			return nil
+		}
+		csvPath := benchCSVPath()
+		csvBytes, err := os.ReadFile(csvPath)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", csvPath, err)
+		}
+		rep, err := bench.ParsePGOptimizedCSV(string(csvBytes), plan.Arg)
+		if err != nil {
+			return err
+		}
+		rep.RawOutput = buf.String()
+		return emit(rep)
 	default:
 		ctr, _, _ := resolveEnvContainer(ctx, client, cat, env.ID)
-		pass := loadPasswordWarn(os.Stderr)
+		pass := loadPasswordWarn(stderr)
 		sec, thr := fmt.Sprintf("%d", max(1, int(duration.Seconds()))), fmt.Sprintf("%d", max(1, *threads))
 		base := []string{"exec", "-e", "PGPASSWORD=" + pass, ctr, "pgbench"}
 		if env.ID == "pgpool" {
 			base = append(base, "-h", "127.0.0.1", "-p", "9999")
 		}
-		if err := streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "docker", append(append([]string{}, base...), "-i", "-s", "1", "-U", "postgres", "postgres")...); err != nil {
+		if err := streamCommand(ctx, nil, nil, msgW, stderr, "docker", append(append([]string{}, base...), "-i", "-s", "1", "-U", "postgres", "postgres")...); err != nil {
 			return err
 		}
-		return streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "docker", append(append([]string{}, base...), "-c", thr, "-T", sec, "-U", "postgres", "postgres")...)
+		if err := streamCommand(ctx, nil, nil, outW, stderr, "docker", append(append([]string{}, base...), "-c", thr, "-T", sec, "-U", "postgres", "postgres")...); err != nil {
+			return err
+		}
+		if !*jsonF {
+			return nil
+		}
+		rep, err := bench.ParsePgbenchOutput(buf.String())
+		if err != nil {
+			return err
+		}
+		return emit(rep)
 	}
 }
