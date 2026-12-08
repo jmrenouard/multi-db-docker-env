@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-378 -- PR-12b-2: Standardize Patroni & PgPool-II Compose Files (`#1111`)
+- **Meta**: `2026-12-08` | `#1111` | `chore/issue-1111-standardize-patroni-pgpool` | standardized `docker-compose-{patroni,pgpool}.yml` (`${BIND_ADDR:-127.0.0.1}`, `restart: unless-stopped`, healthchecks) and unified `REPLI_USER`/`REPLI_PASS` across pgpool compose, `pg_primary.conf`, and `setup_replication.sh` (`< 15K`).
+
 ### ACT-377 -- PR-12b-1: Standardize InnoDB & MongoDB Compose Files (`#1109`)
 - **Meta**: `2026-12-08` | `#1109` | `chore/issue-1109-standardize-innodb-mongo` | bound all host ports to `${BIND_ADDR:-127.0.0.1}` and added node/HAProxy healthchecks across `docker-compose-{innodb,innodb97}-cluster.yml` and `docker-compose-{mongo,mongo8}-rs.yml` (`< 15K`).
 

@@ -1,3 +1,17 @@
+x-etcd-healthcheck: &etcd-healthcheck
+  test: ["CMD", "curl", "-fsS", "--cacert", "/certs/ca.crt", "--cert", "/certs/etcd-client.crt", "--key", "/certs/etcd-client.key", "https://127.0.0.1:2379/health"]
+  interval: 3s
+  timeout: 3s
+  retries: 10
+  start_period: 2s
+
+x-pg-healthcheck: &pg-healthcheck
+  test: ["CMD", "pg_isready", "-U", "postgres"]
+  interval: 3s
+  timeout: 3s
+  retries: 15
+  start_period: 5s
+
 services:
   etcd1:
     image: patroni-rhel8-etcd:latest
@@ -6,6 +20,8 @@ services:
       dockerfile: scripts/patroni/Dockerfile.etcd
     container_name: etcd1
     hostname: etcd1
+    restart: unless-stopped
+    healthcheck: *etcd-healthcheck
     entrypoint: /bin/bash /scripts/patroni/entrypoint_etcd.sh
     environment:
       - ETCD_NAME=etcd1
@@ -14,7 +30,7 @@ services:
       - INT_ETCD_PEER_PORT=2380
       - VERIFY_CLIENT_CERT=true
     ports:
-      - "2379:2379"
+      - "${BIND_ADDR:-127.0.0.1}:2379:2379"
     volumes:
       - ./ssl/patroni:/certs:ro
       - ./scripts:/scripts:ro
@@ -29,6 +45,8 @@ services:
       dockerfile: scripts/patroni/Dockerfile.etcd
     container_name: etcd2
     hostname: etcd2
+    restart: unless-stopped
+    healthcheck: *etcd-healthcheck
     entrypoint: /bin/bash /scripts/patroni/entrypoint_etcd.sh
     environment:
       - ETCD_NAME=etcd2
@@ -50,6 +68,8 @@ services:
       dockerfile: scripts/patroni/Dockerfile.etcd
     container_name: etcd3
     hostname: etcd3
+    restart: unless-stopped
+    healthcheck: *etcd-healthcheck
     entrypoint: /bin/bash /scripts/patroni/entrypoint_etcd.sh
     environment:
       - ETCD_NAME=etcd3
@@ -71,6 +91,8 @@ services:
       dockerfile: scripts/patroni/Dockerfile.postgresql
     container_name: node1
     hostname: node1
+    restart: unless-stopped
+    healthcheck: *pg-healthcheck
     entrypoint: /bin/bash /scripts/patroni/entrypoint_node.sh /usr/local/bin/supervisord -c /etc/supervisord.conf
     environment:
       - PATRONI_NAME=node1
@@ -116,6 +138,8 @@ services:
       dockerfile: scripts/patroni/Dockerfile.postgresql
     container_name: node2
     hostname: node2
+    restart: unless-stopped
+    healthcheck: *pg-healthcheck
     entrypoint: /bin/bash /scripts/patroni/entrypoint_node.sh /usr/local/bin/supervisord -c /etc/supervisord.conf
     environment:
       - PATRONI_NAME=node2
@@ -161,6 +185,8 @@ services:
       dockerfile: scripts/patroni/Dockerfile.postgresql
     container_name: node3
     hostname: node3
+    restart: unless-stopped
+    healthcheck: *pg-healthcheck
     entrypoint: /bin/bash /scripts/patroni/entrypoint_node.sh /usr/local/bin/supervisord -c /etc/supervisord.conf
     environment:
       - PATRONI_NAME=node3
@@ -205,14 +231,20 @@ services:
       context: .
       dockerfile: scripts/patroni/Dockerfile.haproxy
     container_name: haproxy-patroni
+    restart: unless-stopped
     environment:
       - HAPROXY_STATS_AUTH=${HAPROXY_STATS_AUTH:-admin:adminpass}
     networks:
       - patroni_net
     ports:
-      - "5000:5000"
-      - "5001:5001"
-      - "7000:7000"
+      - "${BIND_ADDR:-127.0.0.1}:5000:5000"
+      - "${BIND_ADDR:-127.0.0.1}:5001:5001"
+      - "${BIND_ADDR:-127.0.0.1}:7000:7000"
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /tmp/haproxy.sock && bash -c 'exec 3<>/dev/tcp/127.0.0.1/7000'"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     volumes:
       - ./ssl/patroni:/certs:ro
       - ./conf/haproxy-patroni.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
