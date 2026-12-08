@@ -4,7 +4,7 @@ set -euo pipefail
 
 [ -f .env ] && { set -a; . ./.env; set +a; }
 U="${PG_USER:-postgres}"; D="${PG_DB:-labdb}"
-P="${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}"
+P="${DB_ROOT_PASSWORD:-rootpass}"
 N1="bucardo_node1"; N2="bucardo_node2"; DM="bucardo_daemon"
 mkdir -p reports; REP="reports/test_bucardo_$(date +%Y%m%d_%H%M%S).md"
 PASS=0; FAIL=0; LIMIT=0

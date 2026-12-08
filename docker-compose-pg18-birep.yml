@@ -7,7 +7,7 @@ x-pg18-birep-common: &pg18-birep-common
   restart: unless-stopped
   environment:
     POSTGRES_USER: ${PG_USER:-postgres}
-    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     POSTGRES_DB: ${PG_DB:-labdb}
   command:
     - postgres
@@ -75,7 +75,7 @@ services:
     container_name: pg18_birep_node1
     hostname: pg18_birep_node1
     ports:
-      - "127.0.0.1:15541:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15541:5432"
     volumes:
       - pg18_birep_data1:/var/lib/postgresql
 
@@ -84,7 +84,7 @@ services:
     container_name: pg18_birep_node2
     hostname: pg18_birep_node2
     ports:
-      - "127.0.0.1:15542:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15542:5432"
     volumes:
       - pg18_birep_data2:/var/lib/postgresql
 
@@ -94,8 +94,8 @@ services:
     hostname: haproxy_pg18_birep
     restart: unless-stopped
     ports:
-      - "127.0.0.1:15540:5432"
-      - "127.0.0.1:15549:8404"
+      - "${BIND_ADDR:-127.0.0.1}:15540:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15549:8404"
     volumes:
       - ./conf/haproxy/pg18_birep.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:

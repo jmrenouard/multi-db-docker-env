@@ -10,7 +10,7 @@ x-bucardo-pg: &bucardo-pg
   restart: unless-stopped
   environment:
     POSTGRES_USER: ${PG_USER:-postgres}
-    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     POSTGRES_DB: ${PG_DB:-labdb}
   command:
     - postgres
@@ -63,14 +63,14 @@ services:
     <<: *bucardo-pg
     container_name: bucardo_node1
     hostname: bucardo_node1
-    ports: ["127.0.0.1:15461:5432"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:15461:5432"]
     volumes: ["bucardo_data1:/var/lib/postgresql/data"]
 
   bucardo_node2:
     <<: *bucardo-pg
     container_name: bucardo_node2
     hostname: bucardo_node2
-    ports: ["127.0.0.1:15462:5432"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:15462:5432"]
     volumes: ["bucardo_data2:/var/lib/postgresql/data"]
 
   bucardo_daemon:
@@ -83,7 +83,12 @@ services:
     restart: unless-stopped
     environment:
       PGUSER: ${PG_USER:-postgres}
-      PGPASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+      PGPASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+    healthcheck:
+      test: ["CMD-SHELL", "command -v bucardo >/dev/null && pg_isready -h bucardo_node1 -U $${PGUSER:-postgres} && { [ ! -f /root/.bucardorc ] || { pid=$$(cat /var/run/bucardo/bucardo.mcp.pid 2>/dev/null || true); [ -n \"$$pid\" ] && kill -0 \"$$pid\" 2>/dev/null; }; }"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     depends_on:
       bucardo_node1: {condition: service_healthy}
       bucardo_node2: {condition: service_healthy}

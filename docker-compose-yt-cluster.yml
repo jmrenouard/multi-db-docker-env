@@ -9,7 +9,7 @@ x-yt-common: &yt-common
     - NET_ADMIN
   environment:
     POSTGRES_USER: ${PG_USER:-postgres}
-    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     POSTGRES_DB: ${PG_DB:-labdb}
     YT_PEERS: "yt1 yt2 yt3"
     YT_CLUSTER: "11111111-2222-4333-8444-555555555555"
@@ -63,7 +63,7 @@ services:
     container_name: yt1
     hostname: yt1
     ports:
-      - "127.0.0.1:5491:5432"
+      - "${BIND_ADDR:-127.0.0.1}:5491:5432"
     volumes:
       - yt1_data:/var/lib/postgresql
 
@@ -72,7 +72,7 @@ services:
     container_name: yt2
     hostname: yt2
     ports:
-      - "127.0.0.1:5492:5432"
+      - "${BIND_ADDR:-127.0.0.1}:5492:5432"
     volumes:
       - yt2_data:/var/lib/postgresql
 
@@ -81,7 +81,7 @@ services:
     container_name: yt3
     hostname: yt3
     ports:
-      - "127.0.0.1:5493:5432"
+      - "${BIND_ADDR:-127.0.0.1}:5493:5432"
     volumes:
       - yt3_data:/var/lib/postgresql
 

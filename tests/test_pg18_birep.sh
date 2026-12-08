@@ -4,7 +4,7 @@ set -euo pipefail
 
 [ -f .env ] && { set -a; . ./.env; set +a; }
 U="${PG_USER:-postgres}"; D="${PG_DB:-labdb}"
-P="${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}"
+P="${DB_ROOT_PASSWORD:-rootpass}"
 N1="pg18_birep_node1"; N2="pg18_birep_node2"; HAP="haproxy_pg18_birep"
 mkdir -p reports; REP="reports/test_pg18_birep_$(date +%Y%m%d_%H%M%S).md"
 PASS=0; FAIL=0; LIMIT=0

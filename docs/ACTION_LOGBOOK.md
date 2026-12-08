@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-381 -- PR-12c-3: Standardize PG Stacks Batch 2 (`#1117`)
+- **Meta**: `2026-12-08` | `#1117` | `chore/issue-1117-standardize-pg-stacks-2` | standardized `docker-compose-{pg18-birep,bucardo,citus,yt-cluster}.yml`, `bucardo_daemon` healthcheck+PID guard, setup/test scripts (`lib.sh`, Citus, YT, Bucardo, `pg18-birep`), and `tests/test_repo_static.py` (`< 15K`; `pgedge`/`cockroach`/`yugabyte` split to follow-up).
+
 ### ACT-380 -- PR-12c-2: Standardize PG Stacks Batch 1 (`#1115`)
 - **Meta**: `2026-12-08` | `#1115` | `chore/issue-1115-standardize-pg-stacks-1` | updated `docker-compose-{pg17-baseline,pg-streaming,pg-logical,pg-birep,pg18-streaming,pg18-logical}.yml` to `${BIND_ADDR:-127.0.0.1}:` host port bindings and `${DB_ROOT_PASSWORD:-rootpass}` (`< 15K`).
 
