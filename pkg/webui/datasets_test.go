@@ -119,9 +119,11 @@ func TestDatasetsMultiEnvDiscoveryInjectAndValidation(t *testing.T) {
 		case has(cmd, "ps -a") && failPS.Load():
 			return nil, []byte("down"), 1, os.ErrClosed
 		case has(cmd, "ps -a"):
-			return []byte("postgres-18\tpostgres:18\trunning\tUp 1m\t\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n"), nil, 0, nil
+			return []byte("postgres-18\tpostgres:18\trunning\tUp 1m\t\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\nmariadb_01\tmariadb:11.8\trunning\tUp 1m\t\tcom.docker.compose.project.config_files=/repo/docker-compose-repli.yml\nmariadb_02\tmariadb:11.8\trunning\tUp 1m\t\tcom.docker.compose.project.config_files=/repo/docker-compose-repli.yml\n"), nil, 0, nil
 		case has(in, "pg_is_in_recovery"):
 			return []byte("18.6\tf\t0\temployees,postgres\n"), nil, 0, nil
+		case has(in, "SELECT @@read_only") && has(cmd, "mariadb_01"):
+			return []byte("@@read_only\n1\n"), nil, 0, nil
 		case has(in, "SELECT @@read_only"):
 			return []byte("@@read_only\n0\n"), nil, 0, nil
 		case has(in, "SHOW DATABASES") && has(cmd, "mysql97_node"):
@@ -159,6 +161,12 @@ func TestDatasetsMultiEnvDiscoveryInjectAndValidation(t *testing.T) {
 		if rec.Code != 202 || j.Env != tc.e || pollJob(t, h, j.ID).Status != "succeeded" {
 			t.Fatal(tc.b, rec.Code)
 		}
+	}
+	var rj Job
+	rec := doReq(h, "POST", "/api/datasets/inject", `{"dataset":"sakila","env":"repli"}`)
+	_ = json.Unmarshal(rec.Body.Bytes(), &rj)
+	if done := pollJob(t, h, rj.ID); rec.Code != 202 || done.Status != "succeeded" || len(done.NodesVerified) != 1 || done.NodesVerified[0] != "mariadb_02" {
+		t.Fatal("repli failover inject:", rec.Code, done)
 	}
 	if _, ds := get("postgres18"); len(ds.Jobs) != 1 || ds.Jobs[0].Env != "postgres18" {
 		t.Fatal(ds.Jobs)

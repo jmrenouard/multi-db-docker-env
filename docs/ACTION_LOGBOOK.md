@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-338 -- PR-4b-2b: Wire `pkg/webui/datasets.go` to `pkg/ops` (`#1031`)
+- **Meta**: `2026-12-07` | `#1031` | `refactor/issue-1031-wire-webui-datasets-ops` | wired `pkg/webui/datasets.go` and `server.go` (`DefaultMySQLDatasets`, `DatasetsForFamily`, `LookupDataset`, `DatasetAvailable`, `PickPrimaryContainer`, `InjectDataset`), keeping 1-line shims for `catalog_admin.go`/`engine_exec.go` (deleted in `PR-6a`) to stay `< 15K`.
+
 ### ACT-337 -- PR-4b-2a (`#1029`)
 - **Meta**: `2026-12-07` | `#1029` | `refactor/issue-1029-wire-webui-pkg-ops` | `ops_backup.go` -> `pkg/ops`, `ops_test.go`, `datasets.go` -> `PR-4b-2b`.
 
