@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- chore: standardize Patroni and PgPool-II compose files, healthchecks, and unified REPLI_USER/REPLI_PASS defaults (Closes #1111).
 - chore: standardize InnoDB (8.4/9.7) and MongoDB (7.0/8.0) compose files with localhost bindings and healthchecks (Closes #1109).
 - fix: standardize Galera/Repli compose files, healthchecks, repli volumes, and Galera LB port 3307 (Closes #1105).
 - doc: update Galera HAProxy default host port from 3306 to 3307 in READMEs and EN/FR reference matrices (Closes #1107).

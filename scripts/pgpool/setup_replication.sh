@@ -11,10 +11,8 @@ fi
 
 PRIMARY_HOST="pg_node1"
 PRIMARY_PORT=5432
-REPL_USER="${REPL_USER:-repl_user}"
-REPL_PASS="${REPL_PASS:-repl_pass}"
-REPLI_USER="$REPL_USER"
-REPLI_PASS="$REPL_PASS"
+REPLI_USER="${REPLI_USER:-${REPL_USER:-repli_user}}"
+REPLI_PASS="${REPLI_PASS:-${REPL_PASS:-replipass}}"
 STANDBYS=("pg_node2" "pg_node3")
 
 echo "=========================================================="
@@ -55,8 +53,7 @@ if docker exec "$PRIMARY_HOST" grep -q "$REPLI_USER" /var/lib/postgresql/data/pg
     echo "✅ pg_hba.conf already configured for replication."
 else
     echo ">> Configuring pg_hba.conf for replication access..."
-    docker exec "$PRIMARY_HOST" bash -c "echo 'host replication $REPLI_USER 10.8.0.0/24 md5' >> /var/lib/postgresql/data/pg_hba.conf"
-    docker exec "$PRIMARY_HOST" bash -c "echo 'host all all 10.8.0.0/24 md5' >> /var/lib/postgresql/data/pg_hba.conf"
+    docker exec -e R_USER="$REPLI_USER" "$PRIMARY_HOST" bash -c 'printf "host replication %s 10.8.0.0/24 md5\nhost all all 10.8.0.0/24 md5\n" "$R_USER" >> /var/lib/postgresql/data/pg_hba.conf'
     docker exec "$PRIMARY_HOST" psql -U postgres -c "SELECT pg_reload_conf();"
 fi
 
