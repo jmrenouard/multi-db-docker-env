@@ -22,6 +22,7 @@
 - fix: expose supports_kill on StatusResponse aligned with admin.js, set citus DefaultDB to labdb, and set config.DefaultConfig().TestDBDir to test_db (Closes #985).
 - fix: extend mdb, mdb.cmd, and aggregate_reports.sh staleness checks to embedded assets, VERSION, and go.sum, add Go 1.24 setup to CI, isolate TestResolveVersion in t.TempDir(), and capture proc.returncode before tearDownClass in test_webui_e2e.py (Closes #983).
 - refactor: wire pkg/interactive/steps.go (IsMySQLFamily, verifierType, BuildSteps) to shared pkg/ops (EngineFamily, LookupDataset), emitting mdb inject sirene for PostgreSQL environments alongside MySQL/MariaDB datasets (Closes #1027).
+- refactor: wire pkg/webui/ops_backup.go to pkg/ops (Closes #1029).
 
 2.6.4 2026-11-23
 - doc: add bilingual TDE & Data-at-Rest guides (`documentation/tde_encryption.md`, `tde_encryption_fr.md`), add `TDE` columns in `supported_products*.md`, cross-link `tls_setup.md`/`INDEX*.md`/`pg_multimaster*.md`, and record `APP-032`/`IDEA-015` (Closes #516, #518, #520).

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/ops"
 )
 
 const opsJobTimeout = 10 * time.Minute
@@ -363,23 +364,6 @@ func (s *Server) opsEnvPods(ctx context.Context, env catalog.Environment) []opsL
 	return pods
 }
 
-func (s *Server) opsPickTarget(ctx context.Context, env catalog.Environment) (string, error) {
-	pods := s.opsEnvPods(ctx, env)
-	if len(pods) == 0 {
-		return "", fmt.Errorf("environment %s is not running", env.ID)
-	}
-	want := env.Container
-	if env.ID == "pgpool" {
-		want = "pg_node1"
-	}
-	for _, p := range pods {
-		if p.Name == want || p.Service == want {
-			return p.Name, nil
-		}
-	}
-	return pods[0].Name, nil
-}
-
 func opsUniqueBackupName(envID, ext string) string {
 	ts := time.Now().UTC().Format("20060102_150405")
 	name := fmt.Sprintf("%s_%s.%s", envID, ts, ext)
@@ -390,10 +374,6 @@ func opsUniqueBackupName(envID, ext string) string {
 		name = fmt.Sprintf("%s_%s_%d.%s", envID, ts, i, ext)
 	}
 	return name
-}
-
-func opsNeedMariaFallback(engine string, code int, se []byte) bool {
-	return engine == "mariadb" && (code == 127 || strings.Contains(strings.ToLower(string(se)), "not found"))
 }
 
 func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
@@ -417,7 +397,7 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 		opsErr(w, http.StatusBadRequest, "invalid database name")
 		return
 	}
-	ctr, err := s.opsPickTarget(r.Context(), env)
+	ctr, err := s.opsPickPrimaryTarget(r.Context(), env)
 	if err != nil {
 		opsErr(w, http.StatusConflict, err.Error())
 		return
@@ -434,48 +414,6 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	go s.runOpsBackupJob(job.ID, env, ctr, db, filename)
 	writeJSON(w, http.StatusAccepted, job)
-}
-
-func (s *Server) opsBuildBackupCmd(env catalog.Environment, ctr, db string, fallback bool) ([]string, []byte) {
-	switch env.Engine {
-	case "mysql", "percona", "mariadb":
-		bin := "mysqldump"
-		if env.Engine == "mariadb" && !fallback {
-			bin = "mariadb-dump"
-		}
-		a := []string{"exec", "-e", "MYSQL_PWD=" + s.cfg.Password, ctr, bin, "-uroot", "--single-transaction", "--routines", "--triggers"}
-		if env.Engine != "mariadb" {
-			a = append(a, "--set-gtid-purged=OFF")
-		}
-		if db != "" {
-			return append(a, "--databases", db), nil
-		}
-		return append(a, "--all-databases"), nil
-	case "postgres":
-		if db != "" {
-			return []string{"exec", "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "pg_dump", "-U", "postgres", "-d", db}, nil
-		}
-		return []string{"exec", "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "pg_dumpall", "-U", "postgres"}, nil
-	case "mongodb":
-		a := []string{"exec", ctr, "mongodump", "--tls", "--tlsAllowInvalidCertificates", "--tlsCertificateKeyFile", "/etc/ssl/mongo/mongodb.pem", "--archive"}
-		if db != "" {
-			a = append(a, "--db", db)
-		}
-		return a, nil
-	case "yugabytedb":
-		target := db
-		if target == "" {
-			target = "labdb"
-		}
-		return []string{"exec", ctr, "/home/yugabyte/bin/ysql_dump", "-h", strings.ReplaceAll(ctr, "_", "-"), "-p", "5433", "-U", "yugabyte", "-d", target}, nil
-	case "cockroachdb":
-		sql := "SHOW CREATE ALL TABLES;\n"
-		if db != "" {
-			sql = fmt.Sprintf("USE \"%s\";\nSHOW CREATE ALL TABLES;\n", db)
-		}
-		return []string{"exec", "-i", ctr, "/cockroach/cockroach", "sql", "--insecure", "--host=" + ctr + ":26257", "--format=raw"}, []byte(sql)
-	}
-	return nil, nil
 }
 
 func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db, filename string) {
@@ -503,22 +441,27 @@ func (s *Server) runOpsBackupJob(jobID string, env catalog.Environment, ctr, db,
 		}
 	}()
 	store.log(jobID, fmt.Sprintf("Starting %s backup for %s on %s -> %s", env.Engine, env.ID, ctr, filename))
-	if env.Engine == "cockroachdb" {
-		_, _ = tmp.WriteString("-- CockroachDB SQL schema export (full cluster dump requires BACKUP INTO 'nodelocal://1/...')\n")
-		store.log(jobID, "Note: exporting CockroachDB SQL schema; full dump requires nodelocal BACKUP")
+	runOnce := func(fb bool) ([]byte, int, error) {
+		args, in, note, bErr := ops.BuildBackupCmd(env, ctr, db, s.cfg.Password, fb)
+		if bErr != nil {
+			return nil, 1, bErr
+		}
+		if !fb && note != "" {
+			_, _ = tmp.WriteString(note + "\n")
+			store.log(jobID, "Note: "+strings.TrimPrefix(note, "-- "))
+		}
+		var r io.Reader
+		if len(in) > 0 {
+			r = bytes.NewReader(in)
+		}
+		return opsStreamExec(ctx, r, tmp, "docker", args...)
 	}
-	args, stdinBytes := s.opsBuildBackupCmd(env, ctr, db, false)
-	var stdin io.Reader
-	if len(stdinBytes) > 0 {
-		stdin = bytes.NewReader(stdinBytes)
-	}
-	se, code, err := opsStreamExec(ctx, stdin, tmp, "docker", args...)
-	if (err != nil || code != 0) && opsNeedMariaFallback(env.Engine, code, se) {
+	se, code, err := runOnce(false)
+	if (err != nil || code != 0) && ops.NeedMariaFallback(env.Engine, code, se) {
 		store.log(jobID, "mariadb-dump unavailable; retrying with mysqldump")
 		_, _ = tmp.Seek(0, io.SeekStart)
 		_ = tmp.Truncate(0)
-		args, _ = s.opsBuildBackupCmd(env, ctr, db, true)
-		se, code, err = opsStreamExec(ctx, nil, tmp, "docker", args...)
+		se, code, err = runOnce(true)
 	}
 	if err != nil || code != 0 {
 		msg := s.redact(errMsg(se, err))
@@ -548,35 +491,16 @@ func (st *opsJobStore) hasRunningRestore(env string) bool {
 	})
 }
 
-func (s *Server) opsPickRestoreTarget(ctx context.Context, env catalog.Environment) (string, error) {
+func (s *Server) opsPickPrimaryTarget(ctx context.Context, env catalog.Environment) (string, error) {
 	pods := s.opsEnvPods(ctx, env)
 	if len(pods) == 0 {
 		return "", fmt.Errorf("environment %s is not running", env.ID)
 	}
-	if env.ID == "repli" {
-		for _, p := range pods {
-			if p.Service == "mariadb_01" || strings.Contains(p.Name, "mariadb_01") {
-				return p.Name, nil
-			}
-		}
+	cands := make([]string, len(pods))
+	for i, p := range pods {
+		cands[i] = p.Name
 	}
-	if env.ID == "innodb" || env.ID == "innodb97" {
-		for _, p := range pods {
-			if out, _, code, err := s.runMySQLStdin(ctx, p.Name, "127.0.0.1", 3306, "", "SELECT @@read_only;\n", "", false); err == nil && code == 0 {
-				if ls := splitNonEmptyLines(string(out)); len(ls) > 0 && strings.TrimSpace(ls[len(ls)-1]) == "0" {
-					return p.Name, nil
-				}
-			}
-		}
-	}
-	if env.ID == "patroni" {
-		for _, p := range pods {
-			if out, _, code, err := s.cfg.Runner.Run(ctx, []byte("SELECT pg_is_in_recovery();\n"), "docker", "exec", "-i", "-e", "PGPASSWORD="+s.cfg.Password, p.Name, "psql", "-U", "postgres", "-At"); err == nil && code == 0 && strings.TrimSpace(string(out)) == "f" {
-				return p.Name, nil
-			}
-		}
-	}
-	return s.opsPickTarget(ctx, env)
+	return ops.PickPrimaryContainer(ctx, s.cfg.Runner, env, s.cfg.Password, cands), nil
 }
 
 func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) {
@@ -615,15 +539,15 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 		opsErr(w, http.StatusNotFound, "backup file not found")
 		return
 	}
-	if (env.Engine == "mongodb") != strings.HasSuffix(strings.ToLower(req.Filename), ".archive") {
-		opsErr(w, http.StatusBadRequest, "backup archive format does not match target engine")
+	if _, err := ops.BuildRestoreCmd(env, env.Container, db, s.cfg.Password, req.Filename, false); err != nil {
+		opsErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if s.opsJobs().hasRunningRestore(env.ID) {
 		opsErr(w, http.StatusConflict, "restore already running for "+env.ID)
 		return
 	}
-	ctr, err := s.opsPickRestoreTarget(r.Context(), env)
+	ctr, err := s.opsPickPrimaryTarget(r.Context(), env)
 	if err != nil {
 		opsErr(w, http.StatusConflict, err.Error())
 		return
@@ -639,38 +563,6 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 	}
 	go s.runOpsRestoreJob(job.ID, env, ctr, db, req.Filename, fullPath)
 	writeJSON(w, http.StatusAccepted, job)
-}
-
-func (s *Server) opsBuildRestoreCmd(env catalog.Environment, ctr, db string, fallback bool) []string {
-	switch env.Engine {
-	case "mysql", "percona", "mariadb":
-		bin := "mysql"
-		if env.Engine == "mariadb" && !fallback {
-			bin = "mariadb"
-		}
-		a := []string{"exec", "-i", "-e", "MYSQL_PWD=" + s.cfg.Password, ctr, bin, "-uroot"}
-		if db != "" {
-			return append(a, db)
-		}
-		return a
-	case "postgres":
-		a := []string{"exec", "-i", "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1"}
-		if db != "" {
-			return append(a, "-d", db)
-		}
-		return a
-	case "mongodb":
-		return []string{"exec", "-i", ctr, "mongorestore", "--tls", "--tlsAllowInvalidCertificates", "--tlsCertificateKeyFile", "/etc/ssl/mongo/mongodb.pem", "--archive", "--drop"}
-	case "yugabytedb":
-		target := db
-		if target == "" {
-			target = "labdb"
-		}
-		return []string{"exec", "-i", ctr, "/home/yugabyte/bin/ysqlsh", "-h", strings.ReplaceAll(ctr, "_", "-"), "-p", "5433", "-U", "yugabyte", "-d", target}
-	case "cockroachdb":
-		return []string{"exec", "-i", ctr, "/cockroach/cockroach", "sql", "--insecure", "--host=" + ctr + ":26257"}
-	}
-	return nil
 }
 
 func opsOpenRestoreReader(fullPath string) (io.Reader, func(), error) {
@@ -695,17 +587,21 @@ func (s *Server) runOpsRestoreJob(jobID string, env catalog.Environment, ctr, db
 	defer cancel()
 	store.log(jobID, fmt.Sprintf("Starting %s restore of %s into %s (%s)", env.Engine, filename, env.ID, ctr))
 	runOnce := func(fallback bool) ([]byte, []byte, int, error) {
+		a, err := ops.BuildRestoreCmd(env, ctr, db, s.cfg.Password, filename, fallback)
+		if err != nil {
+			return nil, nil, 1, err
+		}
 		rd, closeFn, err := opsOpenRestoreReader(fullPath)
 		if err != nil {
 			return nil, nil, 1, err
 		}
 		defer closeFn()
 		outBuf := &limitedBuffer{limit: 64 << 10}
-		se, code, err := opsStreamExec(ctx, rd, outBuf, "docker", s.opsBuildRestoreCmd(env, ctr, db, fallback)...)
+		se, code, err := opsStreamExec(ctx, rd, outBuf, "docker", a...)
 		return outBuf.buf.Bytes(), se, code, err
 	}
 	out, se, code, err := runOnce(false)
-	if (err != nil || code != 0) && opsNeedMariaFallback(env.Engine, code, se) {
+	if (err != nil || code != 0) && ops.NeedMariaFallback(env.Engine, code, se) {
 		store.log(jobID, "mariadb client unavailable; retrying with mysql")
 		out, se, code, err = runOnce(true)
 	}
