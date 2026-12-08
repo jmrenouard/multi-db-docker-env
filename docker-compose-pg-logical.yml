@@ -7,7 +7,7 @@ x-pg-logical-common: &pg-logical-common
   restart: unless-stopped
   environment:
     POSTGRES_USER: ${PG_USER:-postgres}
-    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     POSTGRES_DB: ${PG_DB:-labdb}
   command:
     - postgres
@@ -69,7 +69,7 @@ services:
     container_name: pg_logical_pub
     hostname: pg_logical_pub
     ports:
-      - "127.0.0.1:15436:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15436:5432"
     volumes:
       - pg_logical_pub_data:/var/lib/postgresql/data
 
@@ -78,7 +78,7 @@ services:
     container_name: pg_logical_sub
     hostname: pg_logical_sub
     ports:
-      - "127.0.0.1:15437:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15437:5432"
     volumes:
       - pg_logical_sub_data:/var/lib/postgresql/data
     depends_on:
