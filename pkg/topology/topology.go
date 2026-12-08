@@ -277,15 +277,6 @@ func (b *BaseTopology) EnsureCerts(ctx context.Context, client *docker.Client) e
 	if len(b.requiredCerts) == 0 {
 		return nil
 	}
-	if b.name == "patroni" || b.requiredCerts[0] == "patroni" {
-		if filesExist(requiredCertPaths("patroni")...) {
-			return nil
-		}
-		if _, se, code, err := client.RunWithEnv(ctx, []string{"CERT_DIR=certs_patroni"}, "bash", "scripts/patroni/generate_certs.sh"); err != nil || code != 0 {
-			return fmt.Errorf("patroni cert generation failed (%d): %s: %w", code, strings.TrimSpace(string(se)), err)
-		}
-		return nil
-	}
 	pkiTarget := b.name
 	if len(requiredCertPaths(b.requiredCerts[0])) > 0 {
 		pkiTarget = b.requiredCerts[0]

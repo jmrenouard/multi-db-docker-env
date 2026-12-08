@@ -79,7 +79,7 @@ var (
 	mCerts  = []string{"ssl/ca-cert.pem", "ssl/server-cert.pem", "ssl/client-cert.pem"}
 	iCerts  = []string{"ssl/innodb/ca-cert.pem", "ssl/innodb/server-cert.pem"}
 	i97Cert = []string{"ssl/innodb97/ca-cert.pem", "ssl/innodb97/server-cert.pem"}
-	paCerts = []string{"certs_patroni/ca.crt", "certs_patroni/postgresql-server.crt"}
+	paCerts = []string{"ssl/patroni/ca.crt", "ssl/patroni/postgresql-server.crt"}
 	ppCerts = []string{"ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt"}
 	mgCerts = []string{"ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem"}
 	mg8Cert = []string{"ssl/mongo8/ca.pem", "ssl/mongo8/mongodb.pem"}
@@ -156,7 +156,7 @@ var clusterMeta = map[string]struct {
 	"repli":          {"ssl", nd(3306, "mariadb_01:PRIMARY:3411", "mariadb_02:SECONDARY:3412", "mariadb_03:SECONDARY:3413"), haPx("haproxy_repli", 3406, 3306, 3407, 3307, 8405, 8404, "/stats", "repli_master", "repli_slaves", false), false},
 	"innodb":         {"ssl/innodb", nd(3306, "mysql_node1:PRIMARY:4411", "mysql_node2:SECONDARY:4412", "mysql_node3:SECONDARY:4413"), haPx("haproxy_innodb", 6446, 6446, 6447, 6447, 8407, 8407, "/", "mysql_primary", "mysql_secondaries", false), false},
 	"innodb97":       {"ssl/innodb97", nd(3306, "mysql97_node1:PRIMARY:4911", "mysql97_node2:SECONDARY:4912", "mysql97_node3:SECONDARY:4913"), haPx("haproxy_innodb97", 6946, 6946, 6947, 6947, 8410, 8410, "/", "mysql_primary", "mysql_secondaries", false), false},
-	"patroni":        {"certs_patroni", nd(5432, "node1:NODE:0", "node2:NODE:0", "node3:NODE:0"), haPx("haproxy-patroni", 5000, 5000, 5001, 5001, 7000, 7000, "/", "pg_primary", "pg_replicas", true), false},
+	"patroni":        {"ssl/patroni", nd(5432, "node1:NODE:0", "node2:NODE:0", "node3:NODE:0"), haPx("haproxy-patroni", 5000, 5000, 5001, 5001, 7000, 7000, "/", "pg_primary", "pg_replicas", true), false},
 	"pgpool":         {"ssl/pgpool", nd(5432, "pg_node1:PRIMARY:5611", "pg_node2:SECONDARY:5612", "pg_node3:SECONDARY:5613"), haPx("haproxy_pgpool", 5100, 5100, 5101, 5101, 8406, 8404, "/stats", "pgpool_rw", "pgpool_ro", false, ProxySpec{Name: "PgPool-II", Container: "pgpool", Type: "pgpool", RWPort: 9999, InternalRWPort: 9999}), false},
 	"mongo":          {"ssl/mongo", nd(27017, "mongo1:PRIMARY:27411", "mongo2:SECONDARY:27412", "mongo3:SECONDARY:27413"), haPx("haproxy_mongo", 27100, 27100, 0, 0, 8408, 8408, "/", "mongo_primary", "", false), false},
 	"mongo8":         {"ssl/mongo8", nd(27017, "mongo8_n1:PRIMARY:27511", "mongo8_n2:SECONDARY:27512", "mongo8_n3:SECONDARY:27513"), haPx("haproxy_mongo8", 27200, 27200, 0, 0, 8409, 8409, "/", "mongo8_primary", "", false), false},

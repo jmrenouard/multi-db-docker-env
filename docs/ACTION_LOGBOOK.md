@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-370 -- PR-11b-1b: Wire Patroni SSL (`#1095`)
+- **Meta**: `2026-12-07` | `#1095` | `refactor/issue-1095-wire-patroni-ssl` | wired `ssl/patroni/` across topology, catalog, Compose, Makefile (`patroni-gen-certs`, `check-ssl-all`), and `gen_ssl_patroni.sh` (`< 15K`; `.gitignore`/`commands_admin`/mkdocs/docs deferred to PR-11b-2).
+
 ### ACT-369 -- PR-11b-1a: Native Patroni PKI Bundle (`#1093`)
 - **Meta**: `2026-12-07` | `#1093` | `refactor/issue-1093-unify-patroni-pki` | added native Patroni mTLS bundle generation/verification (`ssl/patroni/`) in `pkg/pki/cert.go` + unit tests (`< 15K`; Compose/catalog/topology wiring split to follow-up PR).
 

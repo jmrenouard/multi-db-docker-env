@@ -229,7 +229,7 @@ func TestBaseTopology_AutoCertsMongo8PgPoolAndTimeout(t *testing.T) {
 	if err := NewPgPoolTopology().Up(ctx, client); err != nil || !filesExist("ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt") {
 		t.Fatal(err)
 	}
-	if err := NewPatroniTopology().EnsureCerts(ctx, client); err != nil || !strings.Contains(strings.Join(mock.Calls[len(mock.Calls)-1], " "), "scripts/patroni/generate_certs.sh") {
+	if err := NewPatroniTopology().EnsureCerts(ctx, client); err != nil || !filesExist("ssl/patroni/ca.crt", "ssl/patroni/postgresql-server.crt", "ssl/patroni/haproxy.pem") {
 		t.Fatal(err)
 	}
 	var pBuilt int

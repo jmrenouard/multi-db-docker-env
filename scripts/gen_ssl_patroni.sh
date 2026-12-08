@@ -1,33 +1,31 @@
 #!/bin/bash
 set -euo pipefail
 
-# Generate TLS certificates for Patroni PostgreSQL cluster (Docker-native)
-SSL_DIR="./ssl/patroni"
+# Generate TLS certificates for Patroni PostgreSQL cluster via mdb pki
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SSL_DIR="$ROOT_DIR/ssl/patroni"
 mkdir -p "$SSL_DIR"
 
 echo "=========================================================="
 echo "🔐 Patroni PostgreSQL TLS Certificate Generator"
 echo "=========================================================="
 
-if [ -f ./scripts/patroni/generate_certs.sh ]; then
-    if ! CERT_DIR="certs_patroni" bash ./scripts/patroni/generate_certs.sh; then
-        echo "❌ ERROR: Certificate generation failed in generate_certs.sh" >&2
-        exit 1
-    fi
-else
-    exec bash "$(dirname "$0")/gen_pki.sh" --dir "$SSL_DIR" --cn "Patroni-Cluster" --mode standard "$@"
-fi
+can_run_mdb() {
+    [ -x "$ROOT_DIR/mdb" ] || return 1
+    if command -v go >/dev/null 2>&1; then return 0; fi
+    [ -x "$ROOT_DIR/bin/mdb" ] && [ -z "$(find "$ROOT_DIR/cmd" "$ROOT_DIR/pkg" -name '*.go' -newer "$ROOT_DIR/bin/mdb" 2>/dev/null | head -n 1)" ] && [ ! "$ROOT_DIR/go.mod" -nt "$ROOT_DIR/bin/mdb" ]
+}
 
-if [ -d "certs_patroni" ]; then
-    cp -f certs_patroni/ca.crt "$SSL_DIR/ca-cert.pem"
-    cp -f certs_patroni/postgresql-server.crt "$SSL_DIR/server.crt"
-    cp -f certs_patroni/postgresql-server.key "$SSL_DIR/server.key"
-    chmod 600 "$SSL_DIR/server.key" certs_patroni/postgresql-server.key 2>/dev/null || true
-    chmod 644 "$SSL_DIR/server.crt" "$SSL_DIR/ca-cert.pem" 2>/dev/null || true
+if can_run_mdb; then
+    (cd "$ROOT_DIR" && "$ROOT_DIR/mdb" pki gen patroni "$@")
+elif command -v go >/dev/null 2>&1; then
+    (cd "$ROOT_DIR" && go run ./cmd/mdb pki gen patroni "$@")
+elif [ -f "$ROOT_DIR/scripts/patroni/generate_certs.sh" ]; then
+    CERT_DIR="$SSL_DIR" bash "$ROOT_DIR/scripts/patroni/generate_certs.sh"
 else
-    echo "❌ ERROR: Directory certs_patroni was not created" >&2
+    echo "❌ ERROR: mdb pki and generate_certs.sh unavailable" >&2
     exit 1
 fi
 
-echo "✅ Patroni TLS certificates generated in $SSL_DIR/ and certs_patroni/"
+echo "✅ Patroni TLS certificates generated in $SSL_DIR/"
 echo "=========================================================="
