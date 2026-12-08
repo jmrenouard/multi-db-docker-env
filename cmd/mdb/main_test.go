@@ -389,6 +389,76 @@ func TestStatusInfoAndLogs(t *testing.T) {
 	if err := runStatusCmd(ctx, client, cat, []string{"unknown-env"}, &out); err == nil {
 		t.Fatalf("expected error for unknown env")
 	}
+	// Unified status JSON + human output across standalone & cluster environments.
+	out.Reset()
+	if err := runStatusCmd(ctx, client, cat, []string{"all", "--json"}, &out); err != nil || !strings.Contains(out.String(), `"service": "mysql97"`) {
+		t.Fatalf("status all json err=%v out=%s", err, out.String())
+	}
+	ps := func(names ...string) (s string) {
+		for _, n := range names {
+			s += n + "\t" + n + "\trunning\tUp\n"
+		}
+		return s
+	}
+	stPS := map[string]string{
+		"galera":         ps("galera_01", "galera_02", "galera_03", "haproxy_galera"),
+		"pgpool":         ps("pg_node1", "pg_node2", "pg_node3", "pgpool", "haproxy_pgpool"),
+		"pg17-baseline":  ps("pg17_standalone", "pg17_sync_primary", "pg17_sync_standby"),
+		"pg18-streaming": ps("pg18_standalone", "pg18_stream_primary", "pg18_stream_standby"),
+		"bucardo":        ps("bucardo_node1", "bucardo_daemon"),
+		"pg-streaming":   ps("pg_stream_primary", "pg_stream_standby"),
+		"repli":          ps("mariadb_01"),
+	}
+	stClient := docker.NewClientWithRunner(&docker.MockCommandRunner{Custom: func(_ context.Context, _ string, args ...string) ([]byte, []byte, int, error) {
+		l := strings.Join(args, " ")
+		switch {
+		case strings.Contains(l, "ps --orphans=false"):
+			for k, v := range stPS {
+				if strings.Contains(l, k+".yml") {
+					return []byte(v), nil, 0, nil
+				}
+			}
+			return []byte("traefik\ttraefik\trunning\tUp\npostgres-17\tpostgres17\trunning\tUp\n"), nil, 0, nil
+		case strings.Contains(l, "wsrep_%"):
+			return []byte("wsrep_cluster_size\t3\nwsrep_ready\tON\nwsrep_cluster_status\tPrimary\n"), nil, 0, nil
+		case strings.Contains(l, "SHOW POOL_NODES"):
+			return []byte("0|pg_node1|5432|up\n1|pg_node2|5432|up\n2|pg_node3|5432|up\n"), nil, 0, nil
+		case strings.Contains(l, "pg_stat_replication") && strings.Contains(l, "pg18_stream"):
+			return []byte("2\n"), nil, 0, nil
+		case strings.Contains(l, "pg_stat_replication") || strings.Contains(l, "SELECT 1"):
+			return []byte("1\n"), nil, 0, nil
+		case strings.Contains(l, "bucardo_delta"):
+			return []byte("2\n"), nil, 0, nil
+		case strings.Contains(l, "REPLICA STATUS"):
+			return []byte("Slave_IO_Running: No\nSlave_SQL_Running: Yes\n"), nil, 0, nil
+		}
+		return nil, nil, 0, nil
+	}})
+	for _, tc := range []struct {
+		env, st     string
+		act, exp, c int
+	}{
+		{"postgres17", "healthy", 1, 1, 2}, {"mysql84", "stopped", 0, 1, 1},
+		{"galera", "healthy", 3, 3, 4}, {"pgpool", "healthy", 3, 3, 5},
+		{"pg17-baseline", "healthy", 3, 3, 3}, {"pg18-streaming", "healthy", 3, 3, 3},
+		{"bucardo", "degraded", 1, 2, 2}, {"pg-streaming", "degraded", 1, 2, 2}, {"repli", "unhealthy", 1, 3, 1},
+	} {
+		out.Reset()
+		if err := runStatusCmd(ctx, stClient, cat, []string{tc.env, "--json"}, &out); err != nil {
+			t.Fatalf("%s err=%v", tc.env, err)
+		}
+		var es EnvironmentStatus
+		if err := json.Unmarshal(out.Bytes(), &es); err != nil || es.Status != tc.st || es.NodesActive != tc.act || es.NodesExpected != tc.exp || len(es.Containers) != tc.c {
+			t.Fatalf("%s: got %+v err=%v", tc.env, es, err)
+		}
+		if tc.st == "healthy" && es.Details["verifier"] == nil {
+			t.Fatalf("%s missing verifier details", tc.env)
+		}
+	}
+	out.Reset()
+	if err := runStatusCmd(ctx, stClient, cat, []string{"galera"}, &out); err != nil || !strings.Contains(out.String(), "Environment: galera (cluster, mariadb)") || !strings.Contains(out.String(), "haproxy_galera") || strings.Contains(out.String(), `"nodes_active"`) {
+		t.Fatalf("galera human status err=%v out=%s", err, out.String())
+	}
 	for _, tc := range []struct {
 		args []string
 		want string

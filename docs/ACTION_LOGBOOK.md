@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-339 -- PR-5a: Unified `mdb status <env>` (`#1033`)
+- **Meta**: `2026-12-07` | `#1033` | `feat/issue-1033-unified-status-json` | `EnvironmentStatus` (`--json` + table) in `cmd/mdb/commands_inspect.go` + tests in `main_test.go` (`< 15K`).
+
 ### ACT-338 -- PR-4b-2b: Wire `pkg/webui/datasets.go` to `pkg/ops` (`#1031`)
 - **Meta**: `2026-12-07` | `#1031` | `refactor/issue-1031-wire-webui-datasets-ops` | wired `pkg/webui/datasets.go` and `server.go` (`DefaultMySQLDatasets`, `DatasetsForFamily`, `LookupDataset`, `DatasetAvailable`, `PickPrimaryContainer`, `InjectDataset`), keeping 1-line shims for `catalog_admin.go`/`engine_exec.go` (deleted in `PR-6a`) to stay `< 15K`.
 
