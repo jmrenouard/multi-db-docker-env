@@ -619,6 +619,47 @@ func TestAdminCommands(t *testing.T) {
 	if err := run(ctx); err != nil || !strings.Contains(s, filepath.ToSlash(filepath.Join(customDB, "employees"))+" mariadb_01:/var/tmp/") {
 		t.Fatal(err, s)
 	}
+	s = ""
+	_ = os.MkdirAll(filepath.Join(customDB, "sirene"), 0755)
+	_ = os.WriteFile(filepath.Join(customDB, "sirene", "load_sirene.sql"), []byte("SELECT 1;"), 0644)
+	mock.Custom = func(_ context.Context, _ string, _ ...string) ([]byte, []byte, int, error) {
+		return []byte("postgres-17\n"), nil, 0, nil
+	}
+	if err := runInjectCmd(ctx, client, cat, []string{"sirene", "postgres17"}); err != nil || !strings.Contains(s, "load_sirene.sql") {
+		t.Fatalf("pg sirene inject: err=%v s=%s", err, s)
+	}
+	s = ""
+	for _, f := range []string{"sakila-mv-schema.sql", "sakila-mv-data.sql"} {
+		_ = os.MkdirAll(filepath.Join(customDB, "sakila"), 0755)
+		_ = os.WriteFile(filepath.Join(customDB, "sakila", f), []byte("SELECT 1;"), 0644)
+	}
+	mock.Custom = func(_ context.Context, _ string, _ ...string) ([]byte, []byte, int, error) {
+		return []byte("mysql-9.7\n"), nil, 0, nil
+	}
+	if err := runInjectCmd(ctx, client, cat, []string{"employees", "mysql97"}); err != nil || !strings.Contains(s, "/var/tmp/sakila") {
+		t.Fatalf("mysql97 sakila sub: err=%v s=%s", err, s)
+	}
+	s = ""
+	_ = os.WriteFile("docker-compose-repli.yml", []byte("services: {}\n"), 0644)
+	mock.Custom = func(_ context.Context, _ string, a ...string) ([]byte, []byte, int, error) {
+		if strings.Contains(strings.Join(a, " "), "{{.Name}}") {
+			return []byte("mariadb_01\tmariadb_01\trunning\tUp 1m\t\n"), nil, 0, nil
+		}
+		return []byte("mariadb_01\nmariadb_02\n"), nil, 0, nil
+	}
+	streamCommand = func(_ context.Context, _ []string, _ io.Reader, out, _ io.Writer, n string, a ...string) error {
+		j := strings.Join(a, " ")
+		s += n + " " + j + "\n"
+		if strings.Contains(j, " mariadb_02 ") && out != nil {
+			_, _ = io.WriteString(out, "0\n")
+		} else if out != nil {
+			_, _ = io.WriteString(out, "1\n")
+		}
+		return nil
+	}
+	if err := runInjectCmd(ctx, client, cat, []string{"employees"}); err != nil || !strings.Contains(s, "mariadb_02:/var/tmp/") {
+		t.Fatalf("repli auto-detect+failover: err=%v s=%s", err, s)
+	}
 }
 
 func TestBenchRouting(t *testing.T) {

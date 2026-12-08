@@ -1,31 +1,90 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/ops"
 )
 
 var injectMaxAttempts, injectPollInterval = 30, 2 * time.Second
 
+type mdbCmdRunner struct{}
+
+func (mdbCmdRunner) Run(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
+	var outBuf, errBuf bytes.Buffer
+	var in io.Reader
+	if len(stdin) > 0 {
+		in = bytes.NewReader(stdin)
+	}
+	err := streamCommand(ctx, nil, in, &outBuf, &errBuf, name, args...)
+	code := 0
+	if err != nil {
+		code = 1
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			code = ee.ExitCode()
+		}
+	}
+	return outBuf.Bytes(), errBuf.Bytes(), code, err
+}
+
+func resolveAdminPrimary(ctx context.Context, client *docker.Client, cat *catalog.Catalog, env catalog.Environment, hasEnv bool, target, pass string) string {
+	if !hasEnv || len(env.Nodes) == 0 {
+		ctr, _, _ := resolveEnvContainer(ctx, client, cat, target)
+		return ctr
+	}
+	var cands []string
+	for _, n := range env.Nodes {
+		if n.Container != "" {
+			cands = append(cands, client.ResolveContainer(ctx, n.Container))
+		}
+	}
+	if ctr := ops.PickPrimaryContainer(ctx, mdbCmdRunner{}, env, pass, cands); ctr != "" {
+		return ctr
+	}
+	ctr, _, _ := resolveEnvContainer(ctx, client, cat, target)
+	return ctr
+}
+
+func lookupInjectEnv(cat *catalog.Catalog, target string) (catalog.Environment, bool) {
+	if env, ok := cat.Lookup(target); ok {
+		return env, true
+	}
+	for _, env := range cat.Filter("", "", true, false) {
+		if strings.EqualFold(env.Container, target) {
+			return env, true
+		}
+		for _, n := range env.Nodes {
+			if strings.EqualFold(n.Container, target) || strings.EqualFold(n.ID, target) {
+				return env, true
+			}
+		}
+	}
+	return catalog.Environment{}, false
+}
+
 func runInjectCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string) error {
 	if len(args) < 1 {
-		return errors.New("usage: mdb inject <employees|sakila> [service]")
+		return errors.New("usage: mdb inject <dataset> [service]")
 	}
-	dbName := strings.ToLower(args[0])
-	if dbName != "employees" && dbName != "sakila" {
-		return fmt.Errorf("unsupported dataset %q (expected employees or sakila)", dbName)
+	dbName := strings.ToLower(strings.TrimSpace(args[0]))
+	if _, ok := ops.LookupDataset("", dbName); !ok {
+		return fmt.Errorf("unsupported dataset %q", dbName)
 	}
 	target := ""
+	var primary docker.ContainerStatus
 	if len(args) > 1 {
 		target = args[1]
 	} else {
@@ -33,29 +92,58 @@ func runInjectCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 		if err != nil && len(items) == 0 {
 			return err
 		}
-		primary, ok := pickPrimaryContainer(items)
+		var ok bool
+		primary, ok = pickPrimaryContainer(items)
 		if !ok {
 			return errors.New("no running database service detected for injection")
 		}
-		target = primary.Service
+		_, target = inferEngineAndID(cat, primary)
+		if target == "" {
+			target = primary.Service
+		}
 	}
-	env, ok := cat.Lookup(target)
-	if ok && env.Status == catalog.StatusEOL {
+	env, ok := lookupInjectEnv(cat, target)
+	if !ok && primary.Service != "" {
+		env, ok = lookupInjectEnv(cat, primary.Service)
+	}
+	if !ok {
+		return fmt.Errorf("unknown environment or container %q", target)
+	}
+	if env.Status == catalog.StatusEOL {
 		return checkEOLError(env)
 	}
-	if ok && env.Engine != "mysql" && env.Engine != "mariadb" && env.Engine != "percona" {
-		fmt.Printf("Skipping data injection for %s (%s): MySQL/MariaDB datasets only.\n", env.ID, env.Engine)
+	fam := ops.EngineFamily(env.Engine)
+	if fam != "mysql" && fam != "postgres" {
+		fmt.Printf("Skipping data injection for %s (%s): MySQL/PostgreSQL datasets only.\n", env.ID, env.Engine)
 		return nil
 	}
-	ctr, _, _ := resolveEnvContainer(ctx, client, cat, target)
+	spec, okDS := ops.LookupDataset(fam, dbName)
+	if fam == "postgres" && !okDS {
+		fmt.Printf("Skipping data injection for %s (%s): %q is a MySQL dataset (use pg_employees or sirene).\n", env.ID, env.Engine, dbName)
+		return nil
+	}
+	if !okDS {
+		return fmt.Errorf("unsupported dataset %q for %s", dbName, target)
+	}
+	if strings.EqualFold(env.ID, "mysql97") && dbName == "employees" {
+		fmt.Println("Note: substituting 'sakila' for mysql97 (nested source compatibility).")
+		spec, _ = ops.LookupDataset("mysql", "sakila")
+	}
+	pass := loadPasswordWarn(os.Stderr)
+	ctr := resolveAdminPrimary(ctx, client, cat, env, true, target, pass)
 	if running, err := client.IsRunning(ctx, ctr); err != nil || !running {
 		return fmt.Errorf("container %s is not running", ctr)
 	}
-	pass := loadPasswordWarn(os.Stderr)
+	readyCmd := "mariadb -uroot -e 'SELECT 1' >/dev/null 2>&1 || mysql -uroot -e 'SELECT 1' >/dev/null 2>&1"
+	readyEnv := []string{"MYSQL_PWD=" + pass}
+	if fam == "postgres" {
+		readyCmd = "pg_isready -U postgres >/dev/null 2>&1 || psql -U postgres -c 'SELECT 1' >/dev/null 2>&1"
+		readyEnv = []string{"PGPASSWORD=" + pass}
+	}
 	ready := false
 	var lastErr error
 	for i := 0; i < injectMaxAttempts; i++ {
-		if _, lastErr = client.Exec(ctx, ctr, []string{"MYSQL_PWD=" + pass}, "sh", "-c", "mariadb -uroot -e 'SELECT 1' >/dev/null 2>&1 || mysql -uroot -e 'SELECT 1' >/dev/null 2>&1"); lastErr == nil {
+		if _, lastErr = client.Exec(ctx, ctr, readyEnv, "sh", "-c", readyCmd); lastErr == nil {
 			ready = true
 			break
 		}
@@ -71,27 +159,15 @@ func runInjectCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 		return fmt.Errorf("container %s not ready for SQL injection after %d attempts: %w", ctr, injectMaxAttempts, lastErr)
 	}
 	dbDir := testDBDir()
-	if _, err := os.Stat(filepath.Join(dbDir, "employees", "employees.sql")); err != nil {
+	if !ops.DatasetAvailable(dbDir, spec) {
 		if dbDir != "test_db" {
-			if _, dErr := os.Stat(filepath.Join(dbDir, dbName)); dErr != nil {
-				return fmt.Errorf("dataset directory %q not found in TEST_DB_DIR=%q: %w", dbName, dbDir, dErr)
-			}
-		} else if err := streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "git", "submodule", "update", "--init", "--recursive", dbDir); err != nil {
+			return fmt.Errorf("dataset %q not found in TEST_DB_DIR=%q", spec.ID, dbDir)
+		}
+		if err := streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "git", "submodule", "update", "--init", "--recursive", dbDir); err != nil {
 			return err
 		}
 	}
-	if strings.EqualFold(target, "mysql97") && dbName == "employees" {
-		fmt.Println("Note: substituting 'sakila' for mysql97 (nested source compatibility).")
-		dbName = "sakila"
-	}
-	if err := streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "docker", "cp", filepath.ToSlash(filepath.Join(dbDir, dbName)), ctr+":/var/tmp/"); err != nil {
-		return err
-	}
-	sqlCmd := "cd /var/tmp/employees && if command -v mariadb >/dev/null 2>&1; then mariadb -uroot < employees.sql; else mysql -uroot < employees.sql; fi"
-	if dbName == "sakila" {
-		sqlCmd = "cd /var/tmp/sakila && if command -v mariadb >/dev/null 2>&1; then mariadb -uroot < sakila-mv-schema.sql && mariadb -uroot < sakila-mv-data.sql; else mysql -uroot < sakila-mv-schema.sql && mysql -uroot < sakila-mv-data.sql; fi"
-	}
-	return streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "docker", "exec", "-i", "-e", "MYSQL_PWD="+pass, ctr, "sh", "-c", sqlCmd)
+	return ops.InjectDataset(ctx, mdbCmdRunner{}, env, ctr, dbDir, pass, spec, func(l string) { fmt.Println(l) })
 }
 
 func testDBDir() string {

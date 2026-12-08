@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-334 -- PR-4b-1a: Wire `cmd/mdb` Inject to `pkg/ops` (`#1023`)
+- **Meta**: `2026-12-07` | `#1023` | `refactor/issue-1023-wire-mdb-interactive-ops` | wired `runInjectCmd` (`cmd/mdb/commands_admin.go`) to `pkg/ops` (`PickPrimaryContainer`, `EngineFamily`, `LookupDataset`, `DatasetAvailable`, `InjectDataset`) supporting MySQL and PostgreSQL datasets, updated `test_python_audit_fixes.py` for `/var/tmp/` check across `pkg/ops/datasets.go`, queued `runBackupCmd`/`runRestoreCmd` and `pkg/interactive/steps.go` for `PR-4b-1b` (`< 15K`); verified Go, Python, and WSL suites.
+
 ### ACT-333 -- PR-4a-3: Add Shared `pkg/ops` Dataset Helpers (`datasets.go`, `datasets_test.go`) (`#1021`)
 - **Meta**: `2026-12-07` | `#1021` | `feat/issue-1021-pkg-ops-datasets` | added `pkg/ops/datasets.go` and `pkg/ops/datasets_test.go` (`DatasetSpec`, `DefaultMySQLDatasets`, `DatasetsForFamily`, `LookupDataset`, `DatasetAvailable`, `InjectDataset` covering MySQL/MariaDB fallback, `PipeStdin`, `pg_employees`, `sirene`, and path/schema validation); verified Go and Python suites (`< 15,000` bytes).
 
