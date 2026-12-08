@@ -1279,6 +1279,13 @@
 - **Applied Change / Fix**: Set `repli` `Container: "mariadb_01"`, removed the `commands_admin.go` override, set `ExpectedNodes = 3`, and updated `verifyRepli` to probe `mariadb_01` + `mariadb_02`/`mariadb_03`.
 - **Result & Non-Regression Test**: `go test -count=1 ./...` (`repli_primary_probes_both_replicas`), `python -m unittest discover -s tests -v`, and WSL `make test-go` pass.
 
+### RCA-173 -- `VerifyTopologyCerts` Stat-Only Private Key & Combined PEM Check (`#1157`)
+- **Date / Linked Action**: `2026-12-08` (`ACT-401` / `#1157`)
+- **Observed Symptom**: `PKIEngine.VerifyTopologyCerts` returned `true` even when leaf `.key` files or `spec.combined` bundles (`mongodb.pem`, `haproxy.pem`) contained corrupted data or mismatched RSA keypairs.
+- **Root Cause Analysis**: `VerifyTopologyCerts` only checked `os.Stat` non-zero size for key files and combined bundles instead of parsing PEM private key blocks and verifying public-key equality against the signed certificate.
+- **Applied Change / Fix**: Added `parsePrivateKeyPEM` + `verifyKeyMatchesCert` in `pkg/pki/cert.go`, validated every leaf key and `spec.combined` certificate/key pair against CA + `Equal(crypto.PublicKey)`, and added mismatched-key and corrupted/mismatched combined PEM tests in `pkg/pki/cert_test.go`. Related WSL follow-up (`#1157`): updated `tests/test_webui_e2e.py:_find_mdb_bin` to prefer `("mdb", "mdb.exe")` when `sys.platform != "win32"`.
+- **Result & Non-Regression Test**: `go test -count=1 ./pkg/pki/...` (`TestPKIEngine_VerifyRejectsCorruptedOrMismatchedKey`) and `python -m unittest discover -s tests -v` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

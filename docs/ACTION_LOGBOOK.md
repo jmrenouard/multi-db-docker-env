@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-401 -- Fix PKI Key Verification & Non-Windows `_find_mdb_bin` (`#1157`)
+- **Meta**: `2026-12-08` | `#1157` | `fix/issue-1157-pki-key-verify-and-cli-help` | added PEM private key + combined bundle public-key validation in `pkg/pki/cert.go` (`VerifyTopologyCerts`) with mismatch/corrupted-bundle tests in `pkg/pki/cert_test.go`, preferred `mdb` over `mdb.exe` on non-Windows in `tests/test_webui_e2e.py`, and logged `RCA-173` (`< 15K`; `cmd/mdb` `--help` split to `#1158`).
+
 ### ACT-400 -- PR-14b (R5): `Makefile` Delegation, `PG_STACKS` Parity & Phase 20 Completion (`#1155`)
 - **Meta**: `2026-12-08` | `#1155` | `refactor/issue-1155-makefile-delegation-r5` | delegated `Makefile` `test-%` (`PG_STACKS`), `down-%` (`MARIA_TOPOS`), `setup-repli`, `inject-employee-%`/`inject-sakila-%` (non-CI), `gen-ssl*`, and `clean-data` targets to `./mdb`, included `$(PG_STACKS)` in `test-all-topologies`, switched `cockroach-status` to `--certs-dir=/cockroach/certs`, expanded `check-ssl-all` across `ssl` + `ssl/*`, and marked Phase 20 `✅ Complete` (`< 15K`).
 

@@ -357,3 +357,48 @@ func TestPKIEngine_DistributedPGDualAuth(t *testing.T) {
 		t.Fatalf("want EKU err: %v %v", ok, err)
 	}
 }
+
+func TestPKIEngine_VerifyRejectsCorruptedOrMismatchedKey(t *testing.T) {
+	d := t.TempDir()
+	e := NewPKIEngine(d)
+	if err := e.GenerateTopologyCerts("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(d, "postgres", "server.key")
+	if err := os.WriteFile(keyPath, []byte("CORRUPTED_KEY_DATA\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("postgres"); ok || err == nil {
+		t.Fatalf("expected verify failure for corrupted private key, got ok=%v err=%v", ok, err)
+	}
+	other, err := e.GenerateCA(CertSpec{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSecure(keyPath, other.KeyPEM, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("postgres"); ok || err == nil {
+		t.Fatalf("expected verify failure for mismatched RSA key, got ok=%v err=%v", ok, err)
+	}
+	if err := e.GenerateTopologyCerts("mongo"); err != nil {
+		t.Fatal(err)
+	}
+	srvPEM, err := os.ReadFile(filepath.Join(d, "mongo", "server.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	combPath := filepath.Join(d, "mongo", "mongodb.pem")
+	if err := writeSecure(combPath, append(append([]byte{}, srvPEM...), []byte("\nCORRUPTED\n")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("mongo"); ok || err == nil {
+		t.Fatalf("expected verify failure for corrupted combined PEM, got ok=%v err=%v", ok, err)
+	}
+	if err := writeSecure(combPath, append(append([]byte{}, srvPEM...), other.KeyPEM...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("mongo"); ok || err == nil {
+		t.Fatalf("expected verify failure for mismatched combined PEM key, got ok=%v err=%v", ok, err)
+	}
+}

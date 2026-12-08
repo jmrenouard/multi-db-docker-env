@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- fix: verify PKI private keys and combined PEM bundles in VerifyTopologyCerts and prefer native mdb binary on non-Windows in test_webui_e2e.py (Closes #1157).
 - refactor: delegate Makefile test, down, setup-repli, inject, SSL, and clean-data targets to ./mdb, include PG_STACKS in test-all-topologies, and fix cockroach-status --certs-dir (Closes #1155).
 - feat: add tests/test_pg17_baseline.sh and extend tests/test_security_ssl.sh across all 21 TLS directories (Closes #1153).
 - feat: enforce PGSSLMODE=verify-ca and PGSSLROOTCERT across YugabyteDB Go callers (client_cmd, dbclient, ops/backup) (Closes #1151).
