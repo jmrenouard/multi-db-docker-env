@@ -357,3 +357,73 @@ func TestPKIEngine_DistributedPGDualAuth(t *testing.T) {
 		t.Fatalf("want EKU err: %v %v", ok, err)
 	}
 }
+
+func TestPKIEngine_VerifyRejectsCorruptedOrMismatchedKey(t *testing.T) {
+	d := t.TempDir()
+	e := NewPKIEngine(d)
+	if err := e.GenerateTopologyCerts("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(d, "postgres", "server.key")
+	origKeyPEM, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kb, _ := pem.Decode(origKeyPEM)
+	k1, err := x509.ParsePKCS1PrivateKey(kb.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k8, err := x509.MarshalPKCS8PrivateKey(k1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSecure(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: k8}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("postgres"); !ok || err != nil {
+		t.Fatalf("expected PKCS#8 private key to verify, got ok=%v err=%v", ok, err)
+	}
+	if err := os.WriteFile(keyPath, []byte("CORRUPTED_KEY_DATA\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("postgres"); ok || err == nil || !strings.Contains(err.Error(), "invalid private key") {
+		t.Fatalf("expected invalid private key error, got ok=%v err=%v", ok, err)
+	}
+	other, err := e.GenerateCA(CertSpec{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSecure(keyPath, other.KeyPEM, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("postgres"); ok || err == nil || !strings.Contains(err.Error(), "does not match certificate") {
+		t.Fatalf("expected mismatched key error, got ok=%v err=%v", ok, err)
+	}
+	if err := e.GenerateTopologyCerts("mongo"); err != nil {
+		t.Fatal(err)
+	}
+	srvPEM, err := os.ReadFile(filepath.Join(d, "mongo", "server.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	combPath := filepath.Join(d, "mongo", "mongodb.pem")
+	if err := writeSecure(combPath, other.KeyPEM, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("mongo"); ok || err == nil || !strings.Contains(err.Error(), "missing CERTIFICATE") {
+		t.Fatalf("expected missing CERTIFICATE error, got ok=%v err=%v", ok, err)
+	}
+	if err := writeSecure(combPath, append(append([]byte{}, srvPEM...), []byte("\nCORRUPTED\n")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("mongo"); ok || err == nil || !strings.Contains(err.Error(), "invalid private key") {
+		t.Fatalf("expected invalid private key error for combined PEM, got ok=%v err=%v", ok, err)
+	}
+	if err := writeSecure(combPath, append(append([]byte{}, srvPEM...), other.KeyPEM...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyTopologyCerts("mongo"); ok || err == nil || !strings.Contains(err.Error(), "does not match certificate") {
+		t.Fatalf("expected mismatched key error for combined PEM, got ok=%v err=%v", ok, err)
+	}
+}

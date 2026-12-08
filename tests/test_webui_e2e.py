@@ -8,6 +8,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import unittest
 import urllib.error
@@ -21,7 +22,8 @@ ENV_FILE = ROOT / ".env"
 
 def _find_mdb_bin() -> Path | None:
     """Locate compiled mdb binary in bin/ if present."""
-    for name in ("mdb.exe", "mdb"):
+    names = ("mdb.exe", "mdb") if sys.platform == "win32" else ("mdb", "mdb.exe")
+    for name in names:
         p = ROOT / "bin" / name
         if p.is_file():
             return p

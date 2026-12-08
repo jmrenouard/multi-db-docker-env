@@ -2,6 +2,7 @@ package pki
 
 import (
 	"context"
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -149,6 +150,47 @@ func (p *PKIEngine) SaveCombinedPEM(dir, name string, certPEM, keyPEM []byte, pe
 		perm = 0600
 	}
 	return writeSecure(filepath.Join(dir, name), append(append([]byte{}, certPEM...), keyPEM...), perm)
+}
+
+func parsePrivateKeyPEM(keyPEM []byte) (crypto.PublicKey, error) {
+	for rest := keyPEM; len(rest) > 0; {
+		var blk *pem.Block
+		blk, rest = pem.Decode(rest)
+		if blk == nil {
+			break
+		}
+		if !strings.Contains(blk.Type, "PRIVATE KEY") {
+			continue
+		}
+		var parsed any
+		if k, e1 := x509.ParsePKCS1PrivateKey(blk.Bytes); e1 == nil {
+			parsed = k
+		} else if k, e2 := x509.ParsePKCS8PrivateKey(blk.Bytes); e2 == nil {
+			parsed = k
+		} else if k, e3 := x509.ParseECPrivateKey(blk.Bytes); e3 == nil {
+			parsed = k
+		} else {
+			return nil, fmt.Errorf("parse %s: pkcs1=%v pkcs8=%v ec=%v", blk.Type, e1, e2, e3)
+		}
+		signer, ok := parsed.(crypto.Signer)
+		if !ok {
+			return nil, fmt.Errorf("%T does not implement crypto.Signer", parsed)
+		}
+		return signer.Public(), nil
+	}
+	return nil, errors.New("missing private key PEM block")
+}
+
+func verifyKeyMatchesCert(cert *x509.Certificate, keyPEM []byte, label string) error {
+	pub, err := parsePrivateKeyPEM(keyPEM)
+	if err != nil {
+		return fmt.Errorf("%s invalid private key: %w", label, err)
+	}
+	eq, ok := cert.PublicKey.(interface{ Equal(crypto.PublicKey) bool })
+	if !ok || !eq.Equal(pub) {
+		return fmt.Errorf("%s private key does not match certificate", label)
+	}
+	return nil
 }
 
 func (p *PKIEngine) verifyCertBytes(caPEM, certPEM []byte) (*x509.Certificate, error) {
@@ -415,6 +457,13 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		keyBytes, err := os.ReadFile(filepath.Join(dir, keyName(c)))
+		if err != nil {
+			return false, err
+		}
+		if err := verifyKeyMatchesCert(cert, keyBytes, keyName(c)); err != nil {
+			return false, err
+		}
 		exp, isCli := wantCN[c]
 		if isPatroni && isCli && cert.Subject.CommonName != exp {
 			return false, fmt.Errorf("%s CN %q != %q", c, cert.Subject.CommonName, exp)
@@ -448,6 +497,34 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 					return false, fmt.Errorf("%s missing required IP SAN 127.0.0.1", c)
 				}
 			}
+		}
+	}
+	if spec.combined != "" {
+		comb, err := os.ReadFile(filepath.Join(dir, spec.combined))
+		if err != nil {
+			return false, err
+		}
+		var certPEM []byte
+		for rest := comb; len(rest) > 0; {
+			var blk *pem.Block
+			blk, rest = pem.Decode(rest)
+			if blk == nil {
+				break
+			}
+			if blk.Type == "CERTIFICATE" {
+				certPEM = pem.EncodeToMemory(blk)
+				break
+			}
+		}
+		if len(certPEM) == 0 {
+			return false, fmt.Errorf("%s missing CERTIFICATE PEM block", spec.combined)
+		}
+		cCert, err := p.verifyCertBytes(ca, certPEM)
+		if err != nil {
+			return false, fmt.Errorf("%s certificate: %w", spec.combined, err)
+		}
+		if err := verifyKeyMatchesCert(cCert, comb, spec.combined); err != nil {
+			return false, err
 		}
 	}
 	return true, nil
