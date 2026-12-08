@@ -23,12 +23,14 @@ rec() {
 }
 
 echo "=== YugabyteDB Functional & Empirical Limits Suite ==="
+[ -f ssl/yugabyte/ca.crt ] || { echo "[FAIL] Missing ssl/yugabyte/ca.crt"; exit 1; }
+YB_SSL="sslmode=verify-ca sslrootcert=ssl/yugabyte/ca.crt"
 RF=$(docker exec yb_node1 /home/yugabyte/bin/yb-admin -master_addresses yb-node1:7100,yb-node2:7100,yb-node3:7100 get_universe_config 2>/dev/null | grep -oE '"numReplicas":[0-9]+' | head -n 1 | cut -d: -f2 || echo "0")
 
-PY_OUT=$(python3 - "$H1" "$P1" "$H2" "$P2" "$H3" "$P3" "$UI" "$DB" "$RF" <<'PY'
+PY_OUT=$(python3 - "$H1" "$P1" "$H2" "$P2" "$H3" "$P3" "$UI" "$DB" "$RF" "$YB_SSL" <<'PY'
 import sys, time, random, urllib.request as ur, concurrent.futures as cf, psycopg as pg
-h1, p1, h2, p2, h3, p3, ui, db, rf = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), sys.argv[5], int(sys.argv[6]), sys.argv[7], sys.argv[8], sys.argv[9]
-cx = lambda h, p, ac=True, tm=5: pg.connect(f"host={h} port={p} dbname={db} user=yugabyte sslmode=disable", connect_timeout=tm, autocommit=ac)
+h1, p1, h2, p2, h3, p3, ui, db, rf, yb_ssl = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), sys.argv[5], int(sys.argv[6]), sys.argv[7], sys.argv[8], sys.argv[9], sys.argv[10]
+cx = lambda h, p, ac=True, tm=5: pg.connect(f"host={h} port={p} dbname={db} user=yugabyte {yb_ssl}", connect_timeout=tm, autocommit=ac)
 res = lambda ok, nm, dt: print(f"{'PASS' if ok else 'FAIL'}|{nm}|{dt}")
 
 with cx(h1, p1) as c:
@@ -123,7 +125,7 @@ PY
 )
 while IFS='|' read -r st nm dt; do [ -n "$st" ] && rec "$st" "$nm" "$dt"; done <<< "$PY_OUT"
 
-run_py() { python3 -c "import sys,time,signal,psycopg as pg; d=lambda h,p: f'host={h} port={p} dbname=$DB user=yugabyte sslmode=disable'; $1"; }
+run_py() { python3 -c "import sys,time,signal,psycopg as pg; d=lambda h,p: f'host={h} port={p} dbname=$DB user=yugabyte $YB_SSL'; $1"; }
 
 docker stop yb_node2 >/dev/null
 Q1_OK=$(run_py "
@@ -148,7 +150,7 @@ finally: signal.alarm(0)")
 
 docker start yb_node2 yb_node3 >/dev/null
 for _ in $(seq 1 60); do
-    SRV=$(timeout 4 docker exec yb_node2 /home/yugabyte/bin/ysqlsh -h yb-node2 -p 5433 -U yugabyte -d "$DB" -tAc "SELECT count(*) FROM yb_servers();" 2>/dev/null || echo "0")
+    SRV=$(timeout 4 docker exec -e PGSSLMODE=verify-ca -e PGSSLROOTCERT=/home/yugabyte/certs/ca.crt yb_node2 /home/yugabyte/bin/ysqlsh -h yb-node2 -p 5433 -U yugabyte -d "$DB" -tAc "SELECT count(*) FROM yb_servers();" 2>/dev/null || echo "0")
     [ "${SRV:-0}" = "3" ] && break; sleep 2
 done
 sleep 5
