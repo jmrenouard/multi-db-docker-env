@@ -1,14 +1,11 @@
 package webui
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -102,16 +99,6 @@ type SolutionAdminResp struct {
 	Users        []SolutionUser    `json:"users"`
 	Replication  map[string]string `json:"replication"`
 	Error        string            `json:"error"`
-}
-
-// SolutionDataset describes one test_db dataset compatible with a solution.
-type SolutionDataset struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Schema      string `json:"schema"`
-	Description string `json:"description"`
-	Available   bool   `json:"available"`
-	Installed   bool   `json:"installed"`
 }
 
 func engineFamily(engine string) string {
@@ -707,81 +694,4 @@ func (s *Server) execSolutionSwitchover(ctx context.Context, env catalog.Environ
 		}
 		return true, ctr, strings.TrimSpace(s.redact(string(out))), nil
 	}
-}
-
-func (s *Server) listSolutionDatasets(ctx context.Context, env catalog.Environment, ctrs []catContainer) (bool, []SolutionDataset) {
-	fam := engineFamily(env.Engine)
-	if fam != "mysql" && fam != "postgres" {
-		return false, []SolutionDataset{}
-	}
-	installed := map[string]bool{}
-	for _, c := range ctrs {
-		if c.State == "running" && c.Kind == "node" {
-			for _, d := range s.probeSolutionNode(ctx, env, c).Databases {
-				installed[d] = true
-			}
-			break
-		}
-	}
-	out := []SolutionDataset{}
-	for _, sp := range catalogDatasets() {
-		if sp.Family == fam {
-			out = append(out, SolutionDataset{ID: sp.ID, Name: sp.Name, Schema: sp.Schema, Description: sp.Description, Available: s.datasetAvailable(sp), Installed: installed[sp.Schema]})
-		}
-	}
-	return true, out
-}
-
-func (s *Server) injectSolutionDataset(ctx context.Context, env catalog.Environment, ctr string, sp DatasetSpec, logf func(string)) error {
-	if sp.PipeStdin {
-		b, err := os.ReadFile(filepath.Join(s.cfg.TestDBDir, sp.Dir, sp.Files[0]))
-		if err != nil {
-			return err
-		}
-		logf(fmt.Sprintf("Piping %s into %s...", sp.Files[0], ctr))
-		if _, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", string(b), false, false, ""); err != nil || code != 0 {
-			return fmt.Errorf("%s failed: %s", sp.Files[0], s.redact(errMsg(se, err)))
-		}
-		return nil
-	}
-	src := filepath.ToSlash(filepath.Join(s.cfg.TestDBDir, sp.Dir))
-	logf(fmt.Sprintf("Copying %s into %s:/var/tmp/", src, ctr))
-	if _, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", "cp", src, ctr+":/var/tmp/"); err != nil || code != 0 {
-		return errors.New("docker cp failed: " + s.redact(errMsg(se, err)))
-	}
-	workDir := "/var/tmp/" + filepath.Base(sp.Dir)
-	if sp.Family == "mysql" {
-		for _, f := range sp.Files {
-			logf(fmt.Sprintf("Executing %s on %s...", f, ctr))
-			if _, se, code, err := s.execEngine(ctx, env.Engine, ctr, "", "SOURCE "+f+";", false, sp.Commands, workDir); err != nil || code != 0 {
-				return fmt.Errorf("%s failed: %s", f, s.redact(errMsg(se, err)))
-			}
-		}
-		return nil
-	}
-	if sp.ID == "sirene" {
-		_, _, _, _ = s.execEngine(ctx, "postgres", ctr, "", "CREATE DATABASE sirene;", false, false, "")
-		logf("Executing load_sirene.sql on " + ctr)
-		args := []string{"exec", "-i", "-w", workDir, "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "psql", "-U", "postgres", "-d", "sirene", "-v", "ON_ERROR_STOP=1", "-f", "load_sirene.sql"}
-		if _, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", args...); err != nil || code != 0 {
-			return errors.New("load_sirene.sql failed: " + s.redact(errMsg(se, err)))
-		}
-		return nil
-	}
-	logf("Creating PostgreSQL employees schema on " + ctr)
-	args := []string{"exec", "-i", "-w", workDir, "-e", "PGPASSWORD=" + s.cfg.Password, ctr, "psql", "-U", "postgres", "-f", "employees.sql"}
-	if _, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", args...); err != nil || code != 0 {
-		return errors.New("employees.sql failed: " + s.redact(errMsg(se, err)))
-	}
-	for _, dump := range sp.Dumps {
-		b, err := os.ReadFile(filepath.Join(s.cfg.TestDBDir, "employees", dump))
-		if err != nil {
-			return err
-		}
-		logf("Loading " + dump)
-		if _, se, code, err := s.execEngine(ctx, "postgres", ctr, "employees", string(bytes.ReplaceAll(b, []byte("`"), nil)), false, false, ""); err != nil || code != 0 {
-			return fmt.Errorf("%s failed: %s", dump, s.redact(errMsg(se, err)))
-		}
-	}
-	return nil
 }

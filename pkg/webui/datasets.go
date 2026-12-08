@@ -54,19 +54,6 @@ type Job struct {
 	Error         string   `json:"error"`
 }
 
-func catalogDatasets() []DatasetSpec { return ops.DatasetsForFamily("") }
-
-func findCatalogDataset(family, id string) (DatasetSpec, bool) {
-	if family != "mysql" && family != "postgres" {
-		return DatasetSpec{}, false
-	}
-	return ops.LookupDataset(family, id)
-}
-
-func (s *Server) datasetAvailable(sp DatasetSpec) bool {
-	return ops.DatasetAvailable(s.cfg.TestDBDir, sp)
-}
-
 func (s *Server) pickDatasetTarget(ctx context.Context, env catalog.Environment, ctrs []catContainer, reqCtr string) string {
 	if req := strings.TrimSpace(reqCtr); req != "" {
 		if c, ok := findEnvContainer(ctrs, req); ok && c.State == "running" && c.Kind == "node" {
