@@ -259,7 +259,7 @@ func (s *Server) handleOpsAccess(w http.ResponseWriter, r *http.Request) {
 	if reqEnv != "" {
 		env, _, ok := s.resolveActiveEnv(reqEnv)
 		if !ok {
-			opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
+			writeJSONError(w, http.StatusBadRequest, "unknown or EOL environment")
 			return
 		}
 		selected = opsBuildEnvAccess(env, live)
@@ -571,12 +571,12 @@ func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	trimmed := strings.TrimPrefix(r.URL.Path, "/api/ops/proxies/")
 	if !strings.HasSuffix(trimmed, "/raw") {
-		opsErr(w, http.StatusNotFound, "not found")
+		writeJSONError(w, http.StatusNotFound, "not found")
 		return
 	}
 	ctr := strings.TrimSuffix(trimmed, "/raw")
 	if !opsValidCtrRe.MatchString(ctr) {
-		opsErr(w, http.StatusBadRequest, "invalid container name")
+		writeJSONError(w, http.StatusBadRequest, "invalid container name")
 		return
 	}
 	var target catContainer
@@ -588,7 +588,7 @@ func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if pType == "" {
-		opsErr(w, http.StatusNotFound, "running proxy container not found")
+		writeJSONError(w, http.StatusNotFound, "running proxy container not found")
 		return
 	}
 	switch pType {
@@ -596,7 +596,7 @@ func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
 		_, hp, ip, uri, isTLS := opsResolveHAProxyMeta(target)
 		raw, _, err := s.opsFetchHAProxy(r.Context(), ctr, hp, ip, uri, isTLS, false)
 		if err != nil {
-			opsErr(w, http.StatusBadGateway, s.redact(err.Error()))
+			writeJSONError(w, http.StatusBadGateway, s.redact(err.Error()))
 			return
 		}
 		raw = sanitizeHAProxyHTML(raw)
@@ -606,14 +606,14 @@ func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
 	case "traefik":
 		_, tr, _, _, _, errMsg := s.opsInspectTraefik(r.Context(), target)
 		if errMsg != "" {
-			opsErr(w, http.StatusBadGateway, errMsg)
+			writeJSONError(w, http.StatusBadGateway, errMsg)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"container": ctr, "traefik": tr})
 	case "pgpool":
 		pg, _, errMsg := s.opsInspectPgPool(r.Context(), ctr)
 		if errMsg != "" {
-			opsErr(w, http.StatusBadGateway, errMsg)
+			writeJSONError(w, http.StatusBadGateway, errMsg)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"container": ctr, "pgpool": pg})

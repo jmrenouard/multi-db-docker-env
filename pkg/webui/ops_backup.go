@@ -62,10 +62,6 @@ type OpsJob struct {
 	Error      string   `json:"error"`
 }
 
-func opsErr(w http.ResponseWriter, code int, msg string) {
-	writeJSON(w, code, map[string]string{"error": msg})
-}
-
 func (s *Server) registerOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ops/backups", s.guardAPI(s.handleOpsBackups))
 	mux.HandleFunc("/api/ops/backups/create", s.guardAPI(s.handleOpsBackupCreate))
@@ -164,7 +160,7 @@ func (s *Server) handleOpsBackups(w http.ResponseWriter, r *http.Request) {
 	entries, err := os.ReadDir(opsBackupDir)
 	files := []OpsBackupFile{}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		opsErr(w, http.StatusInternalServerError, "failed to read backup directory")
+		writeJSONError(w, http.StatusInternalServerError, "failed to read backup directory")
 		return
 	}
 	for _, e := range entries {
@@ -201,7 +197,7 @@ func (s *Server) handleOpsBackupDeletePost(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if !req.Confirm {
-		opsErr(w, http.StatusBadRequest, "delete requires confirm:true")
+		writeJSONError(w, http.StatusBadRequest, "delete requires confirm:true")
 		return
 	}
 	s.deleteOpsBackupFile(w, req.Filename)
@@ -212,7 +208,7 @@ func (s *Server) handleOpsBackupByName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.Contains(strings.ToLower(r.URL.RawPath), "%2f") || strings.Contains(strings.ToLower(r.URL.RawPath), "%5c") {
-		opsErr(w, http.StatusBadRequest, "invalid backup filename")
+		writeJSONError(w, http.StatusBadRequest, "invalid backup filename")
 		return
 	}
 	s.deleteOpsBackupFile(w, strings.TrimPrefix(r.URL.Path, "/api/ops/backups/"))
@@ -221,11 +217,11 @@ func (s *Server) handleOpsBackupByName(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteOpsBackupFile(w http.ResponseWriter, name string) {
 	full, err := opsValidateFilename(name)
 	if err != nil {
-		opsErr(w, http.StatusBadRequest, err.Error())
+		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if fi, err := os.Lstat(full); err != nil || !fi.Mode().IsRegular() {
-		opsErr(w, http.StatusNotFound, "backup file not found")
+		writeJSONError(w, http.StatusNotFound, "backup file not found")
 		return
 	}
 	for i := 0; i < 5; i++ {
@@ -241,7 +237,7 @@ func (s *Server) deleteOpsBackupFile(w http.ResponseWriter, name string) {
 			time.Sleep(80 * time.Millisecond)
 		}
 	}
-	opsErr(w, http.StatusInternalServerError, "failed to delete backup")
+	writeJSONError(w, http.StatusInternalServerError, "failed to delete backup")
 }
 
 func (s *Server) handleOpsJobs(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +253,7 @@ func (s *Server) handleOpsJobByID(w http.ResponseWriter, r *http.Request) {
 	}
 	e, ok := s.jobStore().get("ops", strings.TrimPrefix(r.URL.Path, "/api/ops/jobs/"))
 	if !ok {
-		opsErr(w, http.StatusNotFound, "job not found")
+		writeJSONError(w, http.StatusNotFound, "job not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, opsJobToDTO(e))
@@ -328,17 +324,17 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	env, _, ok := s.resolveActiveEnv(req.Env)
 	if strings.TrimSpace(req.Env) == "" || !ok {
-		opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
+		writeJSONError(w, http.StatusBadRequest, "unknown or EOL environment")
 		return
 	}
 	db := strings.TrimSpace(req.Database)
 	if db != "" && !opsValidDBRe.MatchString(db) {
-		opsErr(w, http.StatusBadRequest, "invalid database name")
+		writeJSONError(w, http.StatusBadRequest, "invalid database name")
 		return
 	}
 	ctr, err := s.opsPickPrimaryTarget(r.Context(), env)
 	if err != nil {
-		opsErr(w, http.StatusConflict, err.Error())
+		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
 	ext := "sql"
@@ -348,7 +344,7 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 	filename := opsUniqueBackupName(env.ID, ext)
 	job, err := opsCreateJob(s.jobStore(), "backup", env.ID, env.Engine, db, filename, ctr)
 	if err != nil {
-		opsErr(w, http.StatusConflict, err.Error())
+		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
 	go s.runOpsBackupJob(job.ID, env, ctr, db, filename)
@@ -450,49 +446,49 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !req.Confirm {
-		opsErr(w, http.StatusBadRequest, "restore requires confirm:true")
+		writeJSONError(w, http.StatusBadRequest, "restore requires confirm:true")
 		return
 	}
 	env, _, ok := s.resolveActiveEnv(req.Env)
 	if strings.TrimSpace(req.Env) == "" || !ok {
-		opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
+		writeJSONError(w, http.StatusBadRequest, "unknown or EOL environment")
 		return
 	}
 	db := strings.TrimSpace(req.Database)
 	if db != "" && !opsValidDBRe.MatchString(db) {
-		opsErr(w, http.StatusBadRequest, "invalid database name")
+		writeJSONError(w, http.StatusBadRequest, "invalid database name")
 		return
 	}
 	fullPath, err := opsValidateFilename(req.Filename)
 	if err != nil {
-		opsErr(w, http.StatusBadRequest, err.Error())
+		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if fi, err := os.Lstat(fullPath); err != nil || !fi.Mode().IsRegular() {
-		opsErr(w, http.StatusNotFound, "backup file not found")
+		writeJSONError(w, http.StatusNotFound, "backup file not found")
 		return
 	}
 	if _, err := ops.BuildRestoreCmd(env, env.Container, db, s.cfg.Password, req.Filename, false); err != nil {
-		opsErr(w, http.StatusBadRequest, err.Error())
+		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	store := s.jobStore()
 	if store.any("ops", func(e *jobEntry) bool { return e.Kind == "restore" && e.Env == env.ID && e.Status == "running" }) {
-		opsErr(w, http.StatusConflict, "restore already running for "+env.ID)
+		writeJSONError(w, http.StatusConflict, "restore already running for "+env.ID)
 		return
 	}
 	ctr, err := s.opsPickPrimaryTarget(r.Context(), env)
 	if err != nil {
-		opsErr(w, http.StatusConflict, err.Error())
+		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
 	job, err := opsCreateJob(store, "restore", env.ID, env.Engine, db, req.Filename, ctr)
 	if err != nil {
 		if errors.Is(err, errOpsRestoreBusy) {
-			opsErr(w, http.StatusConflict, err.Error())
+			writeJSONError(w, http.StatusConflict, err.Error())
 			return
 		}
-		opsErr(w, http.StatusInternalServerError, err.Error())
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	go s.runOpsRestoreJob(job.ID, env, ctr, db, req.Filename, fullPath)
