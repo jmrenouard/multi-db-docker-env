@@ -242,7 +242,7 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 	}
 	e, ok := s.jobStore().get("job", strings.TrimPrefix(r.URL.Path, "/api/jobs/"))
 	if !ok {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "job not found"})
+		writeJSONError(w, http.StatusNotFound, "job not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, jobToDTO(e))

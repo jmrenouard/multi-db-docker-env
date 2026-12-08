@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-353 -- PR-6c-4c: Delete `opsErr` & Migrate `datasets.go:handleJobByID` Error (`#1061`)
+- **Meta**: `2026-12-07` | `#1061` | `refactor/issue-1061-delete-opserr` | deleted `opsErr` (`ops_backup.go`) and migrated `ops_backup.go`, `ops_access_proxy.go`, and `datasets.go:handleJobByID` error responses onto `writeJSONError`; deferred `query.go`/`status.go` inline error maps to stay `< 13.5K` (`< 15K`).
+
 ### ACT-352 -- PR-6c-4b: Delete `writeCatErr` & Unify Remaining JSON Decoders (`#1059`)
 - **Meta**: `2026-12-07` | `#1059` | `refactor/issue-1059-delete-writecaterr` | deleted `writeCatErr` (`catalog_admin.go`), migrated all `catalog_admin.go` and `datasets.go` error calls to `writeJSONError`, and consolidated `datasets.go` and `query.go` body decoding onto `decodeJSONBody`; `opsErr` queued for `PR-6c-4c` (`< 15K`).
 
