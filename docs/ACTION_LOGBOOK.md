@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-355 -- PR-7b: Delete `tests/test_python_runners.py` (`#1065`)
+- **Meta**: `2026-12-07` | `#1065` | `chore/issue-1065-remove-test-python-runners` | deleted `tests/test_python_runners.py` (isolated legacy-file deletion under `APP-031`), preserved `test_makefile_usability_fixes_and_delegation` in `tests/test_repo_static.py`, and removed the `test_python_runners.py` reference in `tests/README.md`.
+
 ### ACT-354 -- PR-7a: Remove Active `mysql_docker.py` & `interactive_runner.py` References (`#1063`)
 - **Meta**: `2026-12-07` | `#1063` | `chore/issue-1063-remove-python-runner-refs` | removed `mysql_docker` / `interactive_runner` imports and test blocks from `tests/test_python_audit_fixes.py` and `tests/test_secure_password.sh`, and cleaned active references in EN/FR utility script reference docs and `adr-001-unified-mdb-cli.md` ahead of file removal (`< 15K`).
 
