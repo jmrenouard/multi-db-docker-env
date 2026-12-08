@@ -13,6 +13,7 @@ bind-address=0.0.0.0
 # --- Advanced Replication & Networking ---
 # Enforce GTID consistency
 gtid_strict_mode=1
+log_slave_updates=ON
 # Trusted networks for PROXY protocol
 proxy_protocol_networks=10.5.0.0/24,10.6.0.0/24
 # Binary log expiration period (2 days)

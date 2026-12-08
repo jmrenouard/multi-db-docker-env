@@ -237,6 +237,9 @@ func TestStatusMultiEnvQueryParamAndValidation(t *testing.T) {
 	if c := get("/api/status?env=yugabyte", &sr); c != 200 || !sr.SupportsKill {
 		t.Fatalf("yugabyte supports_kill must be true: %d %+v", c, sr)
 	}
+	if c := get("/api/status?env=mongo", &sr); c != 200 || !sr.SupportsKill {
+		t.Fatalf("mongo supports_kill: %d", c)
+	}
 	if c := get("/api/status?env=unknown", nil); c != 400 {
 		t.Fatalf("unknown: want 400 got %d", c)
 	}
