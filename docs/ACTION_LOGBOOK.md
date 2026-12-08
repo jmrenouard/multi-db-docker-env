@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-352 -- PR-6c-4b: Delete `writeCatErr` & Unify Remaining JSON Decoders (`#1059`)
+- **Meta**: `2026-12-07` | `#1059` | `refactor/issue-1059-delete-writecaterr` | deleted `writeCatErr` (`catalog_admin.go`), migrated all `catalog_admin.go` and `datasets.go` error calls to `writeJSONError`, and consolidated `datasets.go` and `query.go` body decoding onto `decodeJSONBody`; `opsErr` queued for `PR-6c-4c` (`< 15K`).
+
 ### ACT-351 -- PR-6c-4a: Unify JSON Body Decoders & `writeAdminErr` onto `server.go` Helpers (`#1057`)
 - **Meta**: `2026-12-07` | `#1057` | `refactor/issue-1057-unify-json-helpers` | added `writeJSONError` and `decodeJSONBody` in `server.go`, migrated `decodeAdminJSON`, `decodeCatJSON`, `opsDecode`, and `writeAdminErr` (`admin_gr.go`, `admin_server.go`, `catalog_admin.go`, `ops_backup.go`), and added unit tests in `core_test.go`; queued `writeCatErr` (`PR-6c-4b`) and `opsErr` (`PR-6c-4c`) to stay `< 15K` (`< 13.5K`).
 

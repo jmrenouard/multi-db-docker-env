@@ -113,10 +113,6 @@ func catJobToDTO(e jobEntry) CatalogJob {
 	return CatalogJob{ID: e.ID, Env: e.Env, Action: e.Action, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, Logs: e.Logs, Error: e.Error}
 }
 
-func writeCatErr(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
-}
-
 func findEnvContainer(ctrs []catContainer, name string) (catContainer, bool) {
 	for _, c := range ctrs {
 		if c.Name == name {
@@ -129,7 +125,7 @@ func findEnvContainer(ctrs []catContainer, name string) (catContainer, bool) {
 func (s *Server) envContainers(w http.ResponseWriter, ctx context.Context, env catalog.Environment) ([]catContainer, bool) {
 	all, err := s.listDockerContainers(ctx)
 	if err != nil {
-		writeCatErr(w, http.StatusBadGateway, err.Error())
+		writeJSONError(w, http.StatusBadGateway, err.Error())
 		return nil, false
 	}
 	return matchEnvContainers(env, all), true
@@ -225,18 +221,18 @@ func (s *Server) handleCatalogLifecycle(w http.ResponseWriter, r *http.Request) 
 	}
 	env, ok := catalog.DefaultCatalog().Lookup(req.Env)
 	if !ok || env.Status != catalog.StatusActive {
-		writeCatErr(w, http.StatusBadRequest, "unknown or EOL environment")
+		writeJSONError(w, http.StatusBadRequest, "unknown or EOL environment")
 		return
 	}
 	act := strings.ToLower(strings.TrimSpace(req.Action))
 	switch act {
 	case "up", "stop", "restart", "down", "delete", "test":
 	default:
-		writeCatErr(w, http.StatusBadRequest, "invalid lifecycle action")
+		writeJSONError(w, http.StatusBadRequest, "invalid lifecycle action")
 		return
 	}
 	if (act == "down" || act == "delete") && !req.Confirm {
-		writeCatErr(w, http.StatusBadRequest, "confirmation required for "+act)
+		writeJSONError(w, http.StatusBadRequest, "confirmation required for "+act)
 		return
 	}
 	st := s.jobStore()
@@ -249,7 +245,7 @@ func (s *Server) handleCatalogLifecycle(w http.ResponseWriter, r *http.Request) 
 		cur.Env, cur.Action, cur.Logs = env.ID, act, []string{fmt.Sprintf("Starting %s for %s...", act, env.ID)}
 	})
 	if err != nil {
-		writeCatErr(w, http.StatusConflict, err.Error())
+		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
 	go s.runLifecycleJob(st, e.ID, env, act)
@@ -327,18 +323,18 @@ func (s *Server) handleCatalogJobByID(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, catJobToDTO(e))
 		return
 	}
-	writeCatErr(w, http.StatusNotFound, "job not found")
+	writeJSONError(w, http.StatusNotFound, "job not found")
 }
 
 func (s *Server) handleSolutionDispatch(w http.ResponseWriter, r *http.Request) {
 	envID, sub, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/solution/"), "/")
 	if !ok || envID == "" || sub == "" {
-		writeCatErr(w, http.StatusNotFound, "invalid solution route")
+		writeJSONError(w, http.StatusNotFound, "invalid solution route")
 		return
 	}
 	env, found := catalog.DefaultCatalog().Lookup(envID)
 	if !found || env.Status != catalog.StatusActive {
-		writeCatErr(w, http.StatusNotFound, "unknown or EOL environment")
+		writeJSONError(w, http.StatusNotFound, "unknown or EOL environment")
 		return
 	}
 	handlers := map[string]func(http.ResponseWriter, *http.Request, catalog.Environment){
@@ -351,7 +347,7 @@ func (s *Server) handleSolutionDispatch(w http.ResponseWriter, r *http.Request) 
 		h(w, r, env)
 		return
 	}
-	writeCatErr(w, http.StatusNotFound, "unknown solution endpoint")
+	writeJSONError(w, http.StatusNotFound, "unknown solution endpoint")
 }
 
 func (s *Server) handleSolutionStatus(w http.ResponseWriter, r *http.Request, env catalog.Environment) {
@@ -402,7 +398,7 @@ func (s *Server) handleSolutionLogs(w http.ResponseWriter, r *http.Request, env 
 	if raw := strings.TrimSpace(r.URL.Query().Get("tail")); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil {
-			writeCatErr(w, http.StatusBadRequest, "invalid tail parameter")
+			writeJSONError(w, http.StatusBadRequest, "invalid tail parameter")
 			return
 		}
 		tail = min(max(n, 1), 300)
@@ -417,19 +413,19 @@ func (s *Server) handleSolutionLogs(w http.ResponseWriter, r *http.Request, env 
 	if reqCtr := strings.TrimSpace(r.URL.Query().Get("container")); reqCtr != "" {
 		c, ok := findEnvContainer(ctrs, reqCtr)
 		if !ok {
-			writeCatErr(w, http.StatusBadRequest, "container does not belong to "+env.ID)
+			writeJSONError(w, http.StatusBadRequest, "container does not belong to "+env.ID)
 			return
 		}
 		target = c
 	} else if len(ctrs) > 0 {
 		target = ctrs[0]
 	} else {
-		writeCatErr(w, http.StatusNotFound, "no containers found for "+env.ID)
+		writeJSONError(w, http.StatusNotFound, "no containers found for "+env.ID)
 		return
 	}
 	out, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", "logs", "--tail", strconv.Itoa(tail), target.Name)
 	if err != nil || code != 0 {
-		writeCatErr(w, http.StatusBadGateway, s.redact(errMsg(se, err)))
+		writeJSONError(w, http.StatusBadGateway, s.redact(errMsg(se, err)))
 		return
 	}
 	lines := []string{}
@@ -456,11 +452,11 @@ func (s *Server) handleSolutionNodeAction(w http.ResponseWriter, r *http.Request
 	}
 	act := strings.ToLower(strings.TrimSpace(req.Action))
 	if act != "start" && act != "stop" && act != "restart" {
-		writeCatErr(w, http.StatusBadRequest, "action must be start, stop, or restart")
+		writeJSONError(w, http.StatusBadRequest, "action must be start, stop, or restart")
 		return
 	}
 	if (act == "stop" || act == "restart") && !req.Confirm {
-		writeCatErr(w, http.StatusBadRequest, "confirmation required for "+act)
+		writeJSONError(w, http.StatusBadRequest, "confirmation required for "+act)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -471,7 +467,7 @@ func (s *Server) handleSolutionNodeAction(w http.ResponseWriter, r *http.Request
 	}
 	ctr, ok := findEnvContainer(ctrs, req.Container)
 	if !ok {
-		writeCatErr(w, http.StatusBadRequest, "container does not belong to "+env.ID)
+		writeJSONError(w, http.StatusBadRequest, "container does not belong to "+env.ID)
 		return
 	}
 	out, se, code, err := s.cfg.Runner.Run(ctx, nil, "docker", act, ctr.Name)
@@ -498,7 +494,7 @@ func (s *Server) handleSolutionSwitchover(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !req.Confirm {
-		writeCatErr(w, http.StatusBadRequest, "confirmation required for switchover")
+		writeJSONError(w, http.StatusBadRequest, "confirmation required for switchover")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -510,7 +506,7 @@ func (s *Server) handleSolutionSwitchover(w http.ResponseWriter, r *http.Request
 	target := strings.TrimSpace(req.Target)
 	if target != "" {
 		if c, ok := findEnvContainer(ctrs, target); !ok || c.State != "running" || c.Kind != "node" {
-			writeCatErr(w, http.StatusBadRequest, "target is not a running node of "+env.ID)
+			writeJSONError(w, http.StatusBadRequest, "target is not a running node of "+env.ID)
 			return
 		}
 	}

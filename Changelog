@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- refactor: delete writeCatErr and migrate catalog_admin, datasets, and query JSON decoding onto shared writeJSONError and decodeJSONBody (Closes #1059).
 - refactor: add shared writeJSONError and decodeJSONBody in pkg/webui/server.go and migrate decodeAdminJSON, decodeCatJSON, opsDecode, and writeAdminErr (Closes #1057).
 - refactor: delete opsJobStore wrapper in ops_backup.go and route backup/restore jobs through s.jobStore() (Closes #1055).
 - refactor: delete catJobStore wrapper in catalog_admin.go and call s.jobStore() directly (Closes #1051).
