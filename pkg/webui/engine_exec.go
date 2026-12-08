@@ -212,7 +212,7 @@ func matchEnvContainers(env catalog.Environment, all []catContainer) []catContai
 					break
 				}
 			}
-			if !matched && c.ConfigFiles == "" && env.Container != "" && c.Name == env.Container {
+			if !matched && c.ConfigFiles == "" && ((env.Container != "" && c.Name == env.Container) || envMatchesNodeOrProxy(env, c.Name, c.Service)) {
 				matched = true
 			}
 		}

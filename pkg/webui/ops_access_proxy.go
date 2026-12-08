@@ -120,13 +120,13 @@ func opsParsePublishedPorts(ports string) map[int]int {
 	return res
 }
 
-func opsFindLive(live []opsLiveCtr, name string) (opsLiveCtr, bool) {
+func opsFindLive(live []catContainer, name string) (catContainer, bool) {
 	for _, c := range live {
 		if c.Name == name || c.Service == name || strings.HasSuffix(c.Name, "-"+name+"-1") {
 			return c, true
 		}
 	}
-	return opsLiveCtr{}, false
+	return catContainer{}, false
 }
 
 func opsClientStrings(env catalog.Environment, hostPort, intPort int, ctr, execCtr string, isPod, tls bool, ca string) (string, string, string) {
@@ -145,7 +145,7 @@ func opsClientStrings(env catalog.Environment, hostPort, intPort int, ctr, execC
 	return res.HostCLICmd, res.DSNURI, res.DockerExecCmd
 }
 
-func opsBuildEnvAccess(env catalog.Environment, live []opsLiveCtr) OpsEnvAccess {
+func opsBuildEnvAccess(env catalog.Environment, live []catContainer) OpsEnvAccess {
 	ca := catalog.ResolveCACert(env)
 	dbTLS := env.TLSDir != "" || len(env.RequiredCerts) > 0
 	nodes := env.Nodes
@@ -377,7 +377,7 @@ func opsAllProxyContainers() map[string]string {
 	return out
 }
 
-func opsClassifyProxy(c opsLiveCtr) string {
+func opsClassifyProxy(c catContainer) string {
 	known := opsAllProxyContainers()
 	if pType, ok := known[c.Name]; ok {
 		return pType
@@ -391,7 +391,7 @@ func opsClassifyProxy(c opsLiveCtr) string {
 	return ""
 }
 
-func opsResolveHAProxyMeta(c opsLiveCtr) (envID string, hostPort, intPort int, uri string, isTLS bool) {
+func opsResolveHAProxyMeta(c catContainer) (envID string, hostPort, intPort int, uri string, isTLS bool) {
 	ports := opsParsePublishedPorts(c.Ports)
 	for _, env := range opsCatalogEnvs() {
 		for _, px := range env.Proxies {
@@ -447,7 +447,7 @@ func opsParseHAProxyCSV(raw string) ([]OpsProxyStat, []OpsProxyStat) {
 	return fe, be
 }
 
-func (s *Server) opsInspectTraefik(ctx context.Context, c opsLiveCtr) (int, *OpsTraefikInfo, []OpsProxyStat, []OpsProxyStat, string, string) {
+func (s *Server) opsInspectTraefik(ctx context.Context, c catContainer) (int, *OpsTraefikInfo, []OpsProxyStat, []OpsProxyStat, string, string) {
 	dashPort := opsParsePublishedPorts(c.Ports)[8080]
 	if dashPort == 0 {
 		dashPort = 8088
@@ -579,7 +579,7 @@ func (s *Server) handleOpsProxyRaw(w http.ResponseWriter, r *http.Request) {
 		opsErr(w, http.StatusBadRequest, "invalid container name")
 		return
 	}
-	var target opsLiveCtr
+	var target catContainer
 	pType := ""
 	for _, c := range s.opsLiveContainers(r.Context()) {
 		if c.Name == ctr {

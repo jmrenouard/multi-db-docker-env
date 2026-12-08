@@ -347,6 +347,12 @@ func TestOpsTopologySpecsAndPortParser(t *testing.T) {
 	if !envMatchesNodeOrProxy(e97, "mysql97_node2", "") || envMatchesNodeOrProxy(e84, "mysql97_node2", "") {
 		t.Fatalf("innodb97 container matching failed")
 	}
+	if pods := NewServer(Config{Env: "innodb", Runner: opsPSRunner("gr_healthcheck_innodb\thc\tUp\t\tgr_healthcheck_innodb\tdocker-compose-innodb-cluster.yml\nhaproxy_innodb\thaproxy\tUp\t\thaproxy_innodb\tdocker-compose-innodb-cluster.yml\nmysql_node1\tmysql:8.4\tUp\t\tmysql_node1\tdocker-compose-innodb-cluster.yml")}).opsEnvPods(context.Background(), e84); len(pods) != 1 || pods[0].Name != "mysql_node1" {
+		t.Fatalf("opsEnvPods must exclude proxy/sidecar: %+v", pods)
+	}
+	if m := matchEnvContainers(catalog.Environment{Category: catalog.CategoryCluster, Nodes: []catalog.NodeSpec{{ID: "c1", Container: "c1"}}, Proxies: []catalog.ProxySpec{{Container: "px1"}}}, []catContainer{{Name: "c1", Kind: "node"}, {Name: "px1", Kind: "proxy"}, {Name: "other", Kind: "node"}}); len(m) != 2 || m[0].Name != "c1" || m[1].Name != "px1" {
+		t.Fatalf("custom matchEnvContainers: %+v", m)
+	}
 	envs := opsCatalogEnvs()
 	wantEnvs := catalog.DefaultCatalog().Filter("", "", true, false)
 	if len(envs) != 32 || len(envs) != len(wantEnvs) {

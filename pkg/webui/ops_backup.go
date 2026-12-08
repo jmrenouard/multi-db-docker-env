@@ -65,10 +65,6 @@ type OpsJob struct {
 
 type opsJobStore struct{ store *jobStore }
 
-type opsLiveCtr struct {
-	Name, Image, Status, Ports, Service, ConfigFiles string
-}
-
 func opsErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
@@ -305,49 +301,24 @@ func defaultOpsStreamExec(ctx context.Context, stdin io.Reader, stdout io.Writer
 	return errBuf.buf.Bytes(), code, err
 }
 
-func (s *Server) opsLiveContainers(ctx context.Context) []opsLiveCtr {
+func (s *Server) opsLiveContainers(ctx context.Context) []catContainer {
 	out, _, code, err := s.cfg.Runner.Run(ctx, nil, "docker", "ps", "--format",
 		"{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}\t{{.Label \"com.docker.compose.service\"}}\t{{.Label \"com.docker.compose.project.config_files\"}}")
 	if err != nil || code != 0 {
 		return nil
 	}
-	var res []opsLiveCtr
+	var res []catContainer
 	for _, line := range splitNonEmptyLines(string(out)) {
 		p := append(strings.Split(line, "\t"), "", "", "", "", "", "")
-		res = append(res, opsLiveCtr{p[0], p[1], p[2], p[3], p[4], p[5]})
+		res = append(res, catContainer{Name: p[0], Image: p[1], State: "running", Status: p[2], Ports: p[3], Service: p[4], ConfigFiles: p[5], Kind: classifyContainerKind(p[4], p[0])})
 	}
 	return res
 }
 
-func opsIsNonDB(name, svc string) bool {
-	s := strings.ToLower(name + " " + svc)
-	return strings.Contains(s, "haproxy") || strings.Contains(s, "traefik") ||
-		strings.EqualFold(name, "pgpool") || strings.EqualFold(svc, "pgpool") ||
-		strings.HasPrefix(strings.ToLower(name), "etcd") || strings.Contains(s, "bucardo_daemon")
-}
-
-func opsMatchEnvLive(env catalog.Environment, live []opsLiveCtr) []opsLiveCtr {
-	var matched []opsLiveCtr
-	for _, c := range live {
-		if env.Category == catalog.CategoryStandalone {
-			if c.Name == env.Container || c.Service == env.ID {
-				matched = append(matched, c)
-			}
-			continue
-		}
-		byCompose := len(env.ComposeFiles) > 0 && strings.Contains(strings.ToLower(c.ConfigFiles), strings.ToLower(env.ComposeFiles[0]))
-		byExtra := envMatchesNodeOrProxy(env, c.Name, c.Service)
-		if byCompose || c.Name == env.Container || c.Service == env.Container || byExtra {
-			matched = append(matched, c)
-		}
-	}
-	return matched
-}
-
-func (s *Server) opsEnvPods(ctx context.Context, env catalog.Environment) []opsLiveCtr {
-	var pods []opsLiveCtr
-	for _, c := range opsMatchEnvLive(env, s.opsLiveContainers(ctx)) {
-		if !opsIsNonDB(c.Name, c.Service) {
+func (s *Server) opsEnvPods(ctx context.Context, env catalog.Environment) []catContainer {
+	var pods []catContainer
+	for _, c := range matchEnvContainers(env, s.opsLiveContainers(ctx)) {
+		if c.Kind == "node" {
 			pods = append(pods, c)
 		}
 	}
