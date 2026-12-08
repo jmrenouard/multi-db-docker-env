@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- fix: add shared CockroachDB mTLS client container launchers in bench_pg_lib and test_pg_extended_lib (Closes #1161).
 - fix: print stdout usage and exit 0 on --help/-h across mdb subcommands (Closes #1158).
 - fix: verify PKI private keys and combined PEM bundles in VerifyTopologyCerts and prefer native mdb binary on non-Windows in test_webui_e2e.py (Closes #1157).
 - refactor: delegate Makefile test, down, setup-repli, inject, SSL, and clean-data targets to ./mdb, include PG_STACKS in test-all-topologies, and fix cockroach-status --certs-dir (Closes #1155).

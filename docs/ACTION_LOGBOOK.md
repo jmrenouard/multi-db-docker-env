@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-403 -- Add Shared CockroachDB mTLS Client Container Launchers (`#1161`)
+- **Meta**: `2026-12-08` | `#1161` | `fix/issue-1161-crdb-bench-mtls` | added `launch_client_container` / `launch_bench_client` (`bench_pg_lib.py`, re-exported via `bench_pg_opt_common.py` + `bench_pg_optimized_lib.py`) and `launch_ext_client` (`test_pg_extended_lib.py`), added unit tests (`tests/test_pg_libs.py`), and logged `RCA-175` (`< 15K`; runner wiring follows in `#1162`).
+
 ### ACT-402 -- Fix CLI `--help` / `-h` Exit Codes (`#1158`)
 - **Meta**: `2026-12-08` | `#1158` | `fix/issue-1158-cli-help-exit-zero` | `parseFlagHelp`, `runReportCmd`, `flag.ErrHelp` -> `nil`/`stdout` in `cmd/mdb/*.go`, `TestCLIHelpFlagsReturnNil`, `RCA-174`.
 

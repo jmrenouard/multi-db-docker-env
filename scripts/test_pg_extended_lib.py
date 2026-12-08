@@ -5,6 +5,9 @@ import re
 import subprocess as sp
 import threading
 import time
+from pathlib import Path
+
+from bench_pg_lib import launch_client_container
 
 SS_RE = re.compile(r"ERROR:\s+([0-9A-Z]{5}):")
 
@@ -14,6 +17,15 @@ def sh(cmd: list[str], chk: bool = True, to: int = 120) -> sp.CompletedProcess:
     if chk and p.returncode != 0:
         raise RuntimeError(f"rc={p.returncode} cmd={cmd} err={p.stderr.strip()}")
     return p
+
+
+def launch_ext_client(net: str, root_dir: Path, kind: str, sh_fn=None) -> None:
+    """Start ext_client with CockroachDB mTLS certs when running raft_crdb."""
+    launch_client_container(
+        "ext_client", net, "postgres:17", root_dir,
+        crdb=(kind == "raft_crdb"), extra_args=("--entrypoint", "sleep"),
+        cmd_args=("infinity",), sh_fn=sh_fn or sh,
+    )
 
 
 def _dexec(n: dict, args: list[str], interactive: bool = False) -> list[str]:

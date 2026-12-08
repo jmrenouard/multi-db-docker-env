@@ -1293,6 +1293,13 @@
 - **Applied Change / Fix**: Added `parseFlagHelp`, `runReportCmd`, and `TestCLIHelpFlagsReturnNil` (`stdout` + `nil`).
 - **Result & Non-Regression Test**: `go test -count=1 ./...` and Python `unittest` pass.
 
+### RCA-175 -- Missing CockroachDB mTLS Client Launcher Support (`#1161`)
+- **Date / Linked Action**: `2026-12-08` (`ACT-403` / `#1161`)
+- **Observed Symptom**: `bench_pg_lib` and `test_pg_extended_lib` lacked a helper to mount `ssl/cockroach` mTLS client certs and `PGSSLMODE=verify-ca` env vars for transient client containers after `#1141`.
+- **Root Cause Analysis**: Runners invoked bare `docker run` without `/tmp/crdb-certs` `0600` key setup or `PGSSLROOTCERT`/`PGSSLCERT`/`PGSSLKEY`.
+- **Applied Change / Fix**: Added `launch_client_container`, `launch_bench_client`, and `launch_ext_client` with unit tests in `tests/test_pg_libs.py` (runner wiring follows in `#1162`).
+- **Result & Non-Regression Test**: `go test -count=1 ./...` and `python -m unittest discover -s tests -v` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

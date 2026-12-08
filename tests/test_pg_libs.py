@@ -663,6 +663,36 @@ class TestBenchResourceHygiene(unittest.TestCase):
                     offenders.append(f"{path.name}:{lineno}: {stripped}")
         self.assertEqual(offenders, [], "Ungoverned .open() calls found:\n" + "\n".join(offenders))
 
+    def test_crdb_mtls_client_launchers(self):
+        self.assertIs(bopt.launch_bench_client, b1.launch_bench_client)
+        self.assertIs(boc.launch_bench_client, b1.launch_bench_client)
+        calls = []
+        rec = lambda cmd, chk=True: calls.append((cmd, chk))
+
+        b1.launch_bench_client("net1", "img1", Path("/repo"), "cockroach-rc", sh_fn=rec)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[0], (["docker", "rm", "-f", "bench_client"], False))
+        run_s = " ".join(calls[1][0])
+        for tok in ("--cap-add NET_ADMIN", "/tmp/ssl-src:ro", "PGSSLMODE=verify-ca", "PGSSLCERT=/tmp/crdb-certs/client.root.crt", "PGSSLKEY=/tmp/crdb-certs/client.root.key"):
+            self.assertIn(tok, run_s)
+        self.assertIn("chown -R postgres:postgres /tmp/crdb-certs", calls[2][0][-1])
+
+        calls.clear()
+        b1.launch_bench_client("net1", "img1", Path("/repo"), "pg17-standalone", sh_fn=rec)
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("PGSSLMODE", " ".join(calls[1][0]))
+
+        calls.clear()
+        ext.launch_ext_client("net2", Path("/repo"), "raft_crdb", sh_fn=rec)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("--entrypoint sleep postgres:17 infinity", " ".join(calls[1][0]))
+        self.assertIn("PGSSLMODE=verify-ca", " ".join(calls[1][0]))
+        self.assertNotIn("chown", calls[2][0][-1])
+
+        calls.clear()
+        ext.launch_ext_client("net2", Path("/repo"), "single", sh_fn=rec)
+        self.assertEqual(len(calls), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
