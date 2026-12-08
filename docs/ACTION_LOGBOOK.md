@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-391 -- PR-13b-2c: Enable TLS on `pgedge` Spock 5 (`#1137`)
+- **Meta**: `2026-12-08` | `#1137` | `feat/issue-1137-pgedge-tls` | enabled server TLS (`ssl=on`, `user: "0:0"` + `0600` key copy + `runuser -u postgres` drop) in `docker-compose-pgedge.yml`, `verify-ca` Spock node/subscription DSNs in `scripts/pgedge/setup_pgedge.sh`, and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
+
 ### ACT-390 -- PR-13b-2b: Enable TLS on `pg18-logical`, `pg18-birep` & `bucardo` (`#1135`)
 - **Meta**: `2026-12-08` | `#1135` | `feat/issue-1135-pg18-logical-birep-bucardo-tls` | enabled server TLS (`ssl=on`, `0600` key copy) across `docker-compose-{pg18-logical,pg18-birep,bucardo}.yml`, `verify-ca` on `bucardo_daemon` (`PGSSLMODE`/`PGSSLROOTCERT`), and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
 
