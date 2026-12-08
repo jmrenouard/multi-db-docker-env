@@ -63,6 +63,8 @@ const sampleDockerPS = "" +
 	"node2\tpatroni:17\texited\tExited (0)\t\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=node2,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
 	"etcd1\tetcd:3.5\trunning\tUp 8m\t2379/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=etcd1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
 	"pg_node1\tpostgres:17\trunning\tUp 4m\t5611->5432/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=pg_node1,com.docker.compose.project.config_files=/repo/docker-compose-pgpool.yml\n" +
+	"pg_node2\tpostgres:17\trunning\tUp 4m\t\tcom.docker.compose.service=pg_node2,com.docker.compose.project.config_files=docker-compose-pgpool.yml\n" +
+	"pg_node3\tpostgres:17\trunning\tUp 4m\t\tcom.docker.compose.service=pg_node3,com.docker.compose.project.config_files=docker-compose-pgpool.yml\n" +
 	"pgpool\tpgpool:4.4\trunning\tUp 4m\t9999->9999/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=pgpool,com.docker.compose.project.config_files=/repo/docker-compose-pgpool.yml\n" +
 	"mongo1\tmongo:7.0\trunning\tUp 6m\t27411->27017/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=mongo1,com.docker.compose.project.config_files=/repo/docker-compose-mongo-rs.yml\n" +
 	"crdb_node1\tcockroach:25.4\trunning\tUp 6m\t15481->26257/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=crdb_node1,com.docker.compose.project.config_files=/repo/docker-compose-cockroach.yml\n" +
@@ -146,8 +148,20 @@ func newMultiEngineMock(t *testing.T) *catMockRunner {
 			if strings.Contains(in, "SHOW pool_nodes") {
 				return []byte("node_id\thostname\tstatus\n0\tpg_node1\tup\n1\tpg_node2\tup\n"), nil, 0, nil
 			}
+			if strings.Contains(in, "pg_promote") {
+				return []byte("t\n"), nil, 0, nil
+			}
+			if strings.Contains(in, "primary_conninfo") && !strings.Contains(in, "ALTER SYSTEM") {
+				return []byte("user=repli_user password=pgpoolpass host=pg_node1 port=5432\n"), nil, 0, nil
+			}
 			if strings.Contains(in, "pg_is_in_recovery") {
-				return []byte("17.4\tf\t2\tpostgres,labdb\n"), nil, 0, nil
+				if strings.Contains(in, "server_version") {
+					return []byte("17.4\tf\t2\tpostgres,labdb\n"), nil, 0, nil
+				}
+				if strings.Contains(joined, "pg_node2") || strings.Contains(joined, "pg_node3") {
+					return []byte("t\n"), nil, 0, nil
+				}
+				return []byte("f\n"), nil, 0, nil
 			}
 			return []byte("ok\n1\n"), nil, 0, nil
 		}
@@ -365,6 +379,7 @@ func TestSolutionLogsNodeAndSwitchover(t *testing.T) {
 		{"mongo", "", true},
 		{"innodb", "", true},
 		{"repli", "mariadb_02", true},
+		{"pgpool", "pg_node2", true},
 		{"mysql84", "", false},
 	} {
 		rec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/switchover", map[string]any{"target": tc.target, "confirm": true})
@@ -389,11 +404,22 @@ func TestSolutionLogsNodeAndSwitchover(t *testing.T) {
 			t.Fatalf("missing %q", w)
 		}
 	}
+	for _, w := range []string{"pg_promote(true, 15)", "ON_ERROR_STOP on", "ALTER SYSTEM SET primary_conninfo", "stop pg_node1", "start pg_node1", "restart pgpool", "standby.signal"} {
+		if !strings.Contains(calls.String(), w) {
+			t.Fatalf("missing %q", w)
+		}
+	}
 	if rec := doCatReq(h, http.MethodPost, "/api/solution/repli/switchover", map[string]any{"target": "bogus", "confirm": true}); rec.Code != 400 {
 		t.Fatalf("repli bogus: %d", rec.Code)
 	}
 	if rec := doCatReq(h, http.MethodPost, "/api/solution/repli/switchover", map[string]any{"target": "mariadb_01", "confirm": true}); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"ok":false`) {
 		t.Fatalf("repli primary: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, tc := range [][2]string{{"bogus", "400"}, {"pgpool", "400"}, {"pg_node1", "target is already primary"}} {
+		rec := doCatReq(h, http.MethodPost, "/api/solution/pgpool/switchover", map[string]any{"target": tc[0], "confirm": true})
+		if (tc[1] == "400" && rec.Code != 400) || (tc[1] != "400" && (rec.Code != 200 || !strings.Contains(rec.Body.String(), tc[1]))) {
+			t.Fatalf("pgpool %v: %d %s", tc, rec.Code, rec.Body.String())
+		}
 	}
 	orig := r.fn
 	lsuOff := true
@@ -412,6 +438,20 @@ func TestSolutionLogsNodeAndSwitchover(t *testing.T) {
 		if out := rec.Body.String(); rec.Code != 200 || !strings.Contains(out, `"ok":false`) || strings.Contains(out, "replipass") || strings.Contains(out, "supersecret-pw") {
 			t.Fatalf("repli fail(%v): %d %s", mode, rec.Code, out)
 		}
+	}
+	rbStart := false
+	r.fn = func(ctx context.Context, in []byte, n string, a ...string) ([]byte, []byte, int, error) {
+		if n == "docker" && strings.Join(a, " ") == "start pg_node1" {
+			rbStart = true
+		}
+		if strings.Contains(string(in), "pg_promote(") {
+			return nil, []byte("err pgpoolpass supersecret-pw"), 1, errors.New("exit 1")
+		}
+		return orig(ctx, in, n, a...)
+	}
+	rec := doCatReq(h, http.MethodPost, "/api/solution/pgpool/switchover", map[string]any{"target": "pg_node2", "confirm": true})
+	if out := rec.Body.String(); rec.Code != 200 || !strings.Contains(out, `"ok":false`) || strings.Contains(out, "pgpoolpass") || strings.Contains(out, "supersecret-pw") || !rbStart {
+		t.Fatalf("pgpool fail/rollback: rb=%v %d %s", rbStart, rec.Code, out)
 	}
 }
 

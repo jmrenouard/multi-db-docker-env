@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-362 -- PR-8a-5 (`#1079`)
+- **Meta**: `2026-12-07` | `#1079` | `feat/issue-1079-pgpool-switchover` | `pgpool` switchover (`pg_promote`, slot sync, `standby.signal` rejoin, `docker restart pgpool`, `< 15K`).
+
 ### ACT-361 -- PR-8a-4 (`#1077`)
 - **Meta**: `2026-12-07` | `#1077` | `feat/issue-1077-mongo-killop-repli-pgpool-switchover` | `mongodb` `killOp` + `repli` switchover (`log_slave_updates=ON`; `pgpool` deferred to PR-8a-5, `< 15K`).
 

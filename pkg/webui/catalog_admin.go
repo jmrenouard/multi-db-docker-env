@@ -497,7 +497,7 @@ func (s *Server) handleSolutionSwitchover(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, "confirmation required for switchover")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	ctrs, ok := s.envContainers(w, ctx, env)
 	if !ok {

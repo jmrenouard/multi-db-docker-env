@@ -121,7 +121,7 @@ func engineSupportsKill(engine string) bool {
 func envSupportsGRAdmin(id string) bool { return id == "innodb" || id == "innodb97" }
 
 func envSupportsSwitchover(id string) bool {
-	return id == "innodb" || id == "innodb97" || id == "patroni" || id == "mongo" || id == "mongo8" || id == "repli"
+	return id == "innodb" || id == "innodb97" || id == "patroni" || id == "mongo" || id == "mongo8" || id == "repli" || id == "pgpool"
 }
 
 func isDockerLabelKey(k string) bool {
@@ -668,6 +668,8 @@ func (s *Server) execSolutionSwitchover(ctx context.Context, env catalog.Environ
 		return true, ctr, strings.TrimSpace(s.redact(string(out))), nil
 	case "repli":
 		return s.switchoverRepli(ctx, env, running, target)
+	case "pgpool":
+		return s.switchoverPgPool(ctx, ctrs, running, target)
 	default:
 		ctr := target
 		if ctr == "" {
@@ -756,4 +758,153 @@ func (s *Server) switchoverRepli(ctx context.Context, env catalog.Environment, r
 		}
 	}
 	return true, ctr, fmt.Sprintf("promoted %s (%d sibling(s) repointed)", ctr, len(running)-1), nil
+}
+
+func pgConnField(conn, key string) string {
+	if m := regexp.MustCompile(`(?:^|\s)` + key + `=(?:'([^']*)'|(\S+))`).FindStringSubmatch(conn); len(m) == 3 {
+		if m[1] != "" {
+			return m[1]
+		}
+		return m[2]
+	}
+	return ""
+}
+
+func pgSlotName(node string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' {
+			return r
+		}
+		return '_'
+	}, strings.ToLower(node)) + "_slot"
+}
+
+func (s *Server) switchoverPgPool(ctx context.Context, ctrs, running []catContainer, target string) (bool, string, string, error) {
+	pgpoolCtr := ""
+	for _, c := range ctrs {
+		if c.State == "running" && (strings.EqualFold(c.Service, "pgpool") || strings.EqualFold(c.Name, "pgpool")) {
+			pgpoolCtr = c.Name
+			break
+		}
+	}
+	if pgpoolCtr == "" || len(running) < 2 {
+		return true, target, "", errors.New("pgpool needs running pgpool and >=2 pg nodes")
+	}
+	var oldPrimary, firstStb, tHost string
+	standbys := make(map[string]bool, len(running))
+	for _, c := range running {
+		out, se, code, err := s.execEngine(ctx, "postgres", c.Name, "", "SELECT pg_is_in_recovery();", false, false, "")
+		if err != nil || code != 0 {
+			return true, target, "", errors.New(s.redact(execErr(out, se, err)))
+		}
+		ls := splitNonEmptyLines(string(out))
+		if len(ls) > 0 {
+			switch strings.TrimSpace(ls[len(ls)-1]) {
+			case "f":
+				oldPrimary = c.Name
+			case "t":
+				if firstStb == "" {
+					firstStb = c.Name
+				}
+				standbys[c.Name] = true
+			}
+		}
+	}
+	if oldPrimary == "" {
+		return true, target, "", errors.New("no primary node found")
+	}
+	if target == "" {
+		target = firstStb
+	}
+	if target == "" {
+		return true, "", "", errors.New("no eligible standby found")
+	}
+	if target == oldPrimary {
+		return true, target, "", errors.New("target is already primary")
+	}
+	if !standbys[target] {
+		return true, target, "", errors.New("target is not a standby")
+	}
+	tHost = target
+	for _, c := range running {
+		if c.Name == target && c.Service != "" {
+			tHost = c.Service
+		}
+	}
+	cOut, se, code, err := s.execEngine(ctx, "postgres", target, "", "SELECT setting FROM pg_settings WHERE name='primary_conninfo';", false, false, "")
+	if err != nil || code != 0 {
+		return true, target, "", errors.New(s.redact(execErr(cOut, se, err)))
+	}
+	connSetting := strings.TrimSpace(string(cOut))
+	envOr := func(v string, keys ...string) string {
+		for _, k := range keys[:len(keys)-1] {
+			if v == "" {
+				v = os.Getenv(k)
+			}
+		}
+		if v == "" {
+			return keys[len(keys)-1]
+		}
+		return v
+	}
+	rUser, rPass := envOr(pgConnField(connSetting, "user"), "REPL_USER", "REPLI_USER", "repl_user"), envOr(pgConnField(connSetting, "password"), "REPL_PASS", "REPLI_PASS", "repl_pass")
+	chk := func(out, se []byte, code int, err error) error {
+		if err == nil && code == 0 {
+			return nil
+		}
+		return errors.New(strings.ReplaceAll(s.redact(execErr(out, se, err)), rPass, "***"))
+	}
+	if err := chk(s.execEngine(ctx, "postgres", oldPrimary, "", "CHECKPOINT;", false, false, "")); err != nil {
+		return true, target, "", err
+	}
+	if err := chk(s.cfg.Runner.Run(ctx, nil, "docker", "stop", oldPrimary)); err != nil {
+		return true, target, "", err
+	}
+	pOut, pSe, pCode, pErr := s.execEngine(ctx, "postgres", target, "", "SELECT pg_promote(true, 15);", false, false, "")
+	pLines := splitNonEmptyLines(string(pOut))
+	if err := chk(pOut, pSe, pCode, pErr); err != nil || len(pLines) == 0 || strings.TrimSpace(pLines[len(pLines)-1]) != "t" {
+		rbCtx, rbCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		_, _, _, _ = s.cfg.Runner.Run(rbCtx, nil, "docker", "start", oldPrimary)
+		rbCancel()
+		if err != nil {
+			return true, target, "", err
+		}
+		return true, target, "", errors.New("pg_promote did not return t")
+	}
+	var slotSQL strings.Builder
+	slotSQL.WriteString("\\set ON_ERROR_STOP on\n")
+	for _, c := range running {
+		if c.Name != target {
+			sl := pgSlotName(c.Name)
+			fmt.Fprintf(&slotSQL, "SELECT pg_create_physical_replication_slot('%s') WHERE NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name='%s');\n", sl, sl)
+		}
+	}
+	if err := chk(s.execEngine(ctx, "postgres", target, "", slotSQL.String(), false, false, "")); err != nil {
+		return true, target, "", err
+	}
+	clean := strings.NewReplacer("\r", "", "\n", "")
+	qLibPQ := func(v string) string {
+		return "'" + strings.ReplaceAll(strings.ReplaceAll(clean.Replace(v), `\`, `\\`), `'`, `\'`) + "'"
+	}
+	escConn := strings.ReplaceAll(fmt.Sprintf("host=%s port=5432 user=%s password=%s", clean.Replace(tHost), qLibPQ(rUser), qLibPQ(rPass)), "'", "''")
+	for _, c := range running {
+		if standbys[c.Name] && c.Name != target {
+			sql := fmt.Sprintf("\\set ON_ERROR_STOP on\nALTER SYSTEM SET primary_conninfo = '%s';\nALTER SYSTEM SET primary_slot_name = '%s';\nSELECT pg_reload_conf();", escConn, pgSlotName(c.Name))
+			if err := chk(s.execEngine(ctx, "postgres", c.Name, "", sql, false, false, "")); err != nil {
+				return true, target, "", err
+			}
+		}
+	}
+	sh := fmt.Sprintf("set -e\nD=/var/lib/postgresql/data\ntouch \"$D/standby.signal\"\ngrep -vE '^(primary_conninfo|primary_slot_name)' \"$D/postgresql.auto.conf\" > /tmp/a.conf 2>/dev/null || true\ncat <<'__MDB__' >> /tmp/a.conf\nprimary_conninfo = '%s'\nprimary_slot_name = '%s'\n__MDB__\nmv /tmp/a.conf \"$D/postgresql.auto.conf\"\nchown postgres:postgres \"$D/standby.signal\" \"$D/postgresql.auto.conf\"\n",
+		escConn, pgSlotName(oldPrimary))
+	if err := chk(s.cfg.Runner.Run(ctx, []byte(sh), "docker", "run", "--rm", "-i", "--volumes-from", oldPrimary, "postgres:17", "sh")); err != nil {
+		return true, target, "", err
+	}
+	if err := chk(s.cfg.Runner.Run(ctx, nil, "docker", "start", oldPrimary)); err != nil {
+		return true, target, "", err
+	}
+	if err := chk(s.cfg.Runner.Run(ctx, nil, "docker", "restart", pgpoolCtr)); err != nil {
+		return true, target, "", err
+	}
+	return true, target, fmt.Sprintf("promoted %s and restarted %s", target, pgpoolCtr), nil
 }

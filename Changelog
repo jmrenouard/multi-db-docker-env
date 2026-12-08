@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- feat: add PostgreSQL pgpool switchover via pg_promote and standby rejoin (Closes #1079).
 - feat: add MongoDB killOp and repli switchover with log_slave_updates=ON (Closes #1077).
 - feat: add PG/CockroachDB variable tuning and YugabyteDB read-only pg_settings to /api/admin/variables (Closes #1075).
 - feat: add PostgreSQL, CockroachDB, YugabyteDB, and MongoDB user create/grant/drop support to /api/admin/users with expanded system-role and privilege guards (Closes #1073).
