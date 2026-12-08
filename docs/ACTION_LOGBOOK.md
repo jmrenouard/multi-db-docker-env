@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-379 -- PR-12c-1: Standardize Standalone Compose (`#1113`)
+- **Meta**: `2026-12-08` | `#1113` | `chore/issue-1113-standardize-standalone-compose` | bound Traefik host ports to `${BIND_ADDR:-127.0.0.1}`, unified `${DB_ROOT_PASSWORD:-rootpass}`, added `restart: unless-stopped` + `--ping=true` healthcheck on `traefik` and YAML-anchored healthchecks across all 11 standalone DBs in `docker-compose.yml` (`< 15K`).
+
 ### ACT-378 -- PR-12b-2: Standardize Patroni & PgPool-II Compose Files (`#1111`)
 - **Meta**: `2026-12-08` | `#1111` | `chore/issue-1111-standardize-patroni-pgpool` | standardized `docker-compose-{patroni,pgpool}.yml` (`${BIND_ADDR:-127.0.0.1}`, `restart: unless-stopped`, healthchecks) and unified `REPLI_USER`/`REPLI_PASS` across pgpool compose, `pg_primary.conf`, and `setup_replication.sh` (`< 15K`).
 
