@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-397 -- PR-13c-3b: Enable `yugabyte` Catalog TLS & Record `APP-022`/`APP-028` Invalidation (`#1149`)
+- **Meta**: `2026-12-08` | `#1149` | `feat/issue-1149-yugabyte-catalog-rca` | configured `TLSDir: "ssl/yugabyte"` and `RequiredCerts` (`ca.crt`, `node.yb-node{1..3}.crt`) in `pkg/catalog/catalog.go` (21/21 TLS dirs), updated `pkg/catalog/catalog_test.go`, and recorded TLS benchmark baseline invalidation in `docs/RCA_REGISTER.md` (`APP-022`/`APP-028`) (`< 15K`; Go callers follow in `PR-13c-3c`).
+
 ### ACT-396 -- PR-13c-3a: Enable TLS on `yugabyte` Stack & Scripts (`#1147`)
 - **Meta**: `2026-12-08` | `#1147` | `feat/issue-1147-yugabyte-tls` | enabled YSQL client-to-server TLS (`--tserver_flags` `certs_dir` + `use_client_to_server_encryption=true,certs_for_client_dir`, `0600` per-node cert copy) in `docker-compose-yugabyte.yml` and unconditional `verify-ca` in `scripts/yugabyte/setup_yugabyte.sh` + `tests/test_yugabyte.sh` (`< 15K`; catalog/RCA and Go callers follow in `PR-13c-3b`/`3c`).
 
