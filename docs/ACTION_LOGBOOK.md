@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-377 -- PR-12b-1: Standardize InnoDB & MongoDB Compose Files (`#1109`)
+- **Meta**: `2026-12-08` | `#1109` | `chore/issue-1109-standardize-innodb-mongo` | bound all host ports to `${BIND_ADDR:-127.0.0.1}` and added node/HAProxy healthchecks across `docker-compose-{innodb,innodb97}-cluster.yml` and `docker-compose-{mongo,mongo8}-rs.yml` (`< 15K`).
+
 ### ACT-376 -- PR-12a-docs: Update Galera HAProxy Port to `3307` in Docs (`#1107`)
 - **Meta**: `2026-12-08` | `#1107` | `docs/issue-1107-galera-port-3307-docs` | updated Galera LB default host port `3306` -> `3307` in `README.md`, `README_fr.md`, and EN/FR reference matrices (`< 15K`).
 
