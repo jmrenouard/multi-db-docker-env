@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-358 -- PR-8a-1: Multi-Engine Write Admin (`schemas`) (`#1071`)
+- **Meta**: `2026-12-07` | `#1071` | `feat/issue-1071-multi-engine-write-admin` | added PostgreSQL, CockroachDB, YugabyteDB, and MongoDB create/drop write support in `pkg/webui/admin_server.go` (`POST /api/admin/schemas`) with `reSQLIdent`/`reMongoDB` and expanded `systemSchemas` guards plus unit tests in `admin_test.go`; `users` (`PR-8a-2`) and `variables` (`PR-8a-3`) deferred to keep PR `< 10K`.
+
 ### ACT-357 -- PR-7d: Delete `interactive_runner.py` (`#1069`)
 - **Meta**: `2026-12-07` | `#1069` | `chore/issue-1069-remove-interactive-runner` | deleted deprecated `interactive_runner.py` (isolated legacy-file deletion under `APP-031`), completing removal of legacy Python runner scripts.
 
