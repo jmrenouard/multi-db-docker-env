@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -65,14 +64,6 @@ type OpsJob struct {
 
 func opsErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
-}
-
-func opsDecode(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(dst); err != nil {
-		opsErr(w, http.StatusBadRequest, "invalid JSON request")
-		return false
-	}
-	return true
 }
 
 func (s *Server) registerOpsRoutes(mux *http.ServeMux) {
@@ -206,7 +197,7 @@ func (s *Server) handleOpsBackupDeletePost(w http.ResponseWriter, r *http.Reques
 		Filename string `json:"filename"`
 		Confirm  bool   `json:"confirm"`
 	}
-	if !opsDecode(w, r, &req) {
+	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
 	if !req.Confirm {
@@ -332,7 +323,7 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 		Env      string `json:"env"`
 		Database string `json:"database"`
 	}
-	if !opsDecode(w, r, &req) {
+	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
 	env, _, ok := s.resolveActiveEnv(req.Env)
@@ -455,7 +446,7 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 		Database string `json:"database"`
 		Confirm  bool   `json:"confirm"`
 	}
-	if !opsDecode(w, r, &req) {
+	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
 	if !req.Confirm {

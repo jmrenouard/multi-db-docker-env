@@ -290,7 +290,7 @@ func (s *Server) guardAPI(next http.HandlerFunc) http.HandlerFunc {
 		if o := r.Header.Get("Origin"); o != "" {
 			u, err := url.Parse(o)
 			if err != nil || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1") {
-				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden origin"})
+				writeJSONError(w, http.StatusForbidden, "forbidden origin")
 				return
 			}
 		}
@@ -300,7 +300,7 @@ func (s *Server) guardAPI(next http.HandlerFunc) http.HandlerFunc {
 
 func allowMethod(w http.ResponseWriter, r *http.Request, m string) bool {
 	if r.Method != m {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return false
 	}
 	return true
@@ -310,6 +310,26 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
+}
+
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
+	if r.Body == nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid JSON request")
+		return false
+	}
+	if limit <= 0 {
+		limit = 64 << 10
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid JSON request")
+		return false
+	}
+	return true
 }
 
 func (s *Server) redact(text string) string {

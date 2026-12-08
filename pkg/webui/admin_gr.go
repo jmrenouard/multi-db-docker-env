@@ -2,10 +2,8 @@ package webui
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -88,21 +86,9 @@ func (s *Server) forEnv(env catalog.Environment) *Server {
 	return &Server{cfg: cfg, env: env, statsPort: statsPort, routes: routes, datasets: s.datasets, dsMap: s.dsMap, jobs: s.jobStore()}
 }
 
-func writeAdminErr(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
-}
-
-func badReq(w http.ResponseWriter, msg string) { writeAdminErr(w, http.StatusBadRequest, msg) }
+func badReq(w http.ResponseWriter, msg string) { writeJSONError(w, http.StatusBadRequest, msg) }
 func serverErr(w http.ResponseWriter, msg string) {
-	writeAdminErr(w, http.StatusInternalServerError, msg)
-}
-
-func decodeAdminJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(dst) != nil {
-		badReq(w, "invalid JSON body")
-		return false
-	}
-	return true
+	writeJSONError(w, http.StatusInternalServerError, msg)
 }
 
 func colAt(row []string, idx int) string {
@@ -543,7 +529,7 @@ func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req grActionReq
-	if !decodeAdminJSON(w, r, &req) {
+	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
 	rawEnv := req.Env
