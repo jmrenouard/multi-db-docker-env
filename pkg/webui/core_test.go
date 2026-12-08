@@ -142,3 +142,36 @@ func TestNewServerAndDetectEnvMultiCatalog(t *testing.T) {
 		t.Fatalf("custom profile /api/query want 200 got %d: %s", qRec.Code, qRec.Body.String())
 	}
 }
+
+func TestWriteJSONErrorAndDecodeJSONBody(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeJSONError(rec, http.StatusConflict, "busy")
+	if rec.Code != 409 || !strings.Contains(rec.Body.String(), `"ok":false`) || !strings.Contains(rec.Body.String(), `"error":"busy"`) {
+		t.Fatalf("writeJSONError: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, tc := range []struct {
+		name  string
+		body  string
+		nilB  bool
+		limit int64
+		want  bool
+	}{
+		{"nil", "", true, 64, false},
+		{"eof", "", false, 64, false},
+		{"bad", "{", false, 64, false},
+		{"oversize", `{"a":"` + strings.Repeat("x", 40) + `"}`, false, 16, false},
+		{"ok_extra", `{"a":"ok","extra":1}`, false, 64, true},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+		if tc.nilB {
+			r.Body = nil
+		}
+		w := httptest.NewRecorder()
+		var dst struct {
+			A string `json:"a"`
+		}
+		if got := decodeJSONBody(w, r, tc.limit, &dst); got != tc.want || (!tc.want && w.Code != 400) || (tc.want && dst.A != "ok") {
+			t.Fatalf("%s: got=%v code=%d a=%q", tc.name, got, w.Code, dst.A)
+		}
+	}
+}

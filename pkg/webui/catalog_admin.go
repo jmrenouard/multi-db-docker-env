@@ -3,7 +3,6 @@ package webui
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -118,15 +117,6 @@ func writeCatErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
 }
 
-func decodeCatJSON(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		writeCatErr(w, http.StatusBadRequest, "invalid JSON request")
-		return false
-	}
-	return true
-}
-
 func findEnvContainer(ctrs []catContainer, name string) (catContainer, bool) {
 	for _, c := range ctrs {
 		if c.Name == name {
@@ -230,7 +220,7 @@ func (s *Server) handleCatalogLifecycle(w http.ResponseWriter, r *http.Request) 
 		Action  string `json:"action"`
 		Confirm bool   `json:"confirm"`
 	}
-	if !decodeCatJSON(w, r, 4<<10, &req) {
+	if !decodeJSONBody(w, r, 4<<10, &req) {
 		return
 	}
 	env, ok := catalog.DefaultCatalog().Lookup(req.Env)
@@ -461,7 +451,7 @@ func (s *Server) handleSolutionNodeAction(w http.ResponseWriter, r *http.Request
 		Action    string `json:"action"`
 		Confirm   bool   `json:"confirm"`
 	}
-	if !decodeCatJSON(w, r, 4<<10, &req) {
+	if !decodeJSONBody(w, r, 4<<10, &req) {
 		return
 	}
 	act := strings.ToLower(strings.TrimSpace(req.Action))
@@ -500,7 +490,7 @@ func (s *Server) handleSolutionSwitchover(w http.ResponseWriter, r *http.Request
 		Target  string `json:"target"`
 		Confirm bool   `json:"confirm"`
 	}
-	if !decodeCatJSON(w, r, 4<<10, &req) {
+	if !decodeJSONBody(w, r, 4<<10, &req) {
 		return
 	}
 	if !envSupportsSwitchover(env.ID) {

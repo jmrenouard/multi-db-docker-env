@@ -35,7 +35,7 @@ func dispatchGetPost(getFn, postFn http.HandlerFunc) http.HandlerFunc {
 		} else if r.Method == http.MethodPost {
 			postFn(w, r)
 		} else {
-			writeAdminErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 	}
 }
@@ -166,7 +166,7 @@ func (s *Server) adminCatalogTarget(w http.ResponseWriter, ctx context.Context, 
 		if strings.TrimSpace(reqTarget) != "" {
 			badReq(w, "invalid target node "+reqTarget)
 		} else {
-			writeAdminErr(w, 409, "no running node for "+env.ID)
+			writeJSONError(w, 409, "no running node for "+env.ID)
 		}
 		return "", false
 	}
@@ -224,7 +224,7 @@ func (s *Server) handleAdminKill(w http.ResponseWriter, r *http.Request) {
 		ThreadID          int64 `json:"thread_id"`
 		PID               int64 `json:"pid"`
 	}
-	if !decodeAdminJSON(w, r, &req) {
+	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
 	env, isInnoDB, ok := s.resolveActiveEnv(reqEnv(req.Env, r))
@@ -416,7 +416,7 @@ func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request
 		Charset string `json:"charset"`
 		Confirm bool   `json:"confirm"`
 	}
-	if !decodeAdminJSON(w, r, &req) {
+	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
 	env, isInnoDB, ok := s.resolveMySQLPostEnv(w, r, req.Env)
@@ -428,7 +428,7 @@ func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if isSystemSchema(req.Name) {
-		writeAdminErr(w, http.StatusForbidden, "system schema cannot be modified or dropped")
+		writeJSONError(w, http.StatusForbidden, "system schema cannot be modified or dropped")
 		return
 	}
 	if req.Action != "create" && req.Action != "drop" {
@@ -507,7 +507,7 @@ func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) 
 		Schema   string `json:"schema"`
 		Confirm  bool   `json:"confirm"`
 	}
-	if !decodeAdminJSON(w, r, &req) {
+	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
 	env, isInnoDB, ok := s.resolveMySQLPostEnv(w, r, req.Env)
@@ -522,7 +522,7 @@ func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if isProtectedUser(req.User) {
-		writeAdminErr(w, http.StatusForbidden, "system account is protected")
+		writeJSONError(w, http.StatusForbidden, "system account is protected")
 		return
 	}
 	var sql string
@@ -544,7 +544,7 @@ func (s *Server) handleAdminUsersMutate(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 			if isSystemSchema(schema) && req.Role != "readonly" {
-				writeAdminErr(w, http.StatusForbidden, "only readonly role allowed on system schemas")
+				writeJSONError(w, http.StatusForbidden, "only readonly role allowed on system schemas")
 				return
 			}
 			scope = fmt.Sprintf("`%s`.*", schema)
@@ -633,7 +633,7 @@ func tunableVarsFor(isInnoDB bool) []TunableVarSpec {
 
 func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Env, Target, Name, Value string }
-	if !decodeAdminJSON(w, r, &req) {
+	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
 	env, isInnoDB, ok := s.resolveActiveEnv(reqEnv(req.Env, r))

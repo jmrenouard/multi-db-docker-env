@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-351 -- PR-6c-4a: Unify JSON Body Decoders & `writeAdminErr` onto `server.go` Helpers (`#1057`)
+- **Meta**: `2026-12-07` | `#1057` | `refactor/issue-1057-unify-json-helpers` | added `writeJSONError` and `decodeJSONBody` in `server.go`, migrated `decodeAdminJSON`, `decodeCatJSON`, `opsDecode`, and `writeAdminErr` (`admin_gr.go`, `admin_server.go`, `catalog_admin.go`, `ops_backup.go`), and added unit tests in `core_test.go`; queued `writeCatErr` (`PR-6c-4b`) and `opsErr` (`PR-6c-4c`) to stay `< 15K` (`< 13.5K`).
+
 ### ACT-350 -- PR-6c-3: Delete `opsJobStore` Wrapper (`#1055`)
 - **Meta**: `2026-12-07` | `#1055` | `refactor/issue-1055-delete-opsjobstore` | deleted `opsJobStore` (`ops_backup.go`) and updated `ops_test.go` to call `s.jobStore()` directly (`< 15K`).
 
