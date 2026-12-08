@@ -33,7 +33,7 @@
 | **Phase 17** | Documentation Audit Remediation, ASD-STE100 Parity, Diataxis Indexing & Hygiene Gate (`v2.6.3`) | Fix links/anchors/rules, remove dead audit logs, achieve 0 STE errors across 21 EN/FR docs, Diataxis `INDEX*`, add `test_docs_hygiene.py` & CI step, release `v2.6.3` | Complete | `python -W error::ResourceWarning -m unittest discover -s tests -v`, `release_notes.py --tag v2.6.3 --check` |
 | **Phase 18** | Transparent Data Encryption (TDE) Documentation Parity & `v2.6.4` Release | EN/FR `tde_encryption*.md` guides, `TDE` product matrices, TLS layer note, `INDEX*` & `pg_multimaster*` links, `APP-032`/`IDEA-015`, release `v2.6.4` | Complete | `ste_check.py --no-vocab`, `python -W error::ResourceWarning -m unittest discover -s tests -v`, `release_notes.py --tag v2.6.4 --check` |
 | **Phase 19** | Diataxis Documentation Portal, Versioned MkDocs Material & IONOS CI/CD | MkDocs Material config/hooks, `v2.3.0+` builder, 4-quadrant Diataxis docs (`docs/index.md` + 01..04), 2 unittest suites (`95` tests), `docs-ci`/`docs-publish` workflows, `RCA-143` | Complete | `unittest discover`, `diataxis_check.py --strict --check-ste`, `mkdocs build --strict`, `docs-ci.yml` |
-| **Phase 20** | Architecture Unification & `v2.7.0` Release | Wrapper staleness & CI Go baseline, `pkg/catalog` SSOT, `pkg/ops`, Web UI multi-engine admin, HAProxy + TLS across all stacks | 🔄 In Progress | `go test ./...`, `python -m unittest discover -s tests -v`, `make test-config` |
+| **Phase 20** | Architecture Unification & `v2.7.0` Release | Wrapper staleness & CI Go baseline, `pkg/catalog` SSOT, `pkg/ops`, Web UI multi-engine admin, HAProxy + TLS across all stacks | ✅ Complete | `go test ./...`, `python -m unittest discover -s tests -v`, `make test-config` |
 
 ---
 
@@ -86,6 +86,9 @@
 | *None* | — | — | — | All current actions are completed and archived below. |
 
 ## 2. Completed Actions (`COMPLETED`)
+
+### ACT-400 -- PR-14b (R5): `Makefile` Delegation, `PG_STACKS` Parity & Phase 20 Completion (`#1155`)
+- **Meta**: `2026-12-08` | `#1155` | `refactor/issue-1155-makefile-delegation-r5` | delegated `Makefile` `test-%` (`PG_STACKS`), `down-%` (`MARIA_TOPOS`), `setup-repli`, `inject-employee-%`/`inject-sakila-%` (non-CI), `gen-ssl*`, and `clean-data` targets to `./mdb`, included `$(PG_STACKS)` in `test-all-topologies`, switched `cockroach-status` to `--certs-dir=/cockroach/certs`, expanded `check-ssl-all` across `ssl` + `ssl/*`, and marked Phase 20 `✅ Complete` (`< 15K`).
 
 ### ACT-399 -- PR-14a (R5): PG 17 Baseline Suite & Multi-Topology SSL Audit (`#1153`)
 - **Meta**: `2026-12-08` | `#1153` | `feat/issue-1153-r5-makefile-tests-ssl` | added `tests/test_pg17_baseline.sh` (sync replication, `verify-ca` TLS, `25006`, HAProxy) and updated `cmd/mdb/main_test.go`, plus extended `tests/test_security_ssl.sh` using isolated `mdb pki gen all --dir` + `mdb pki verify all` across all 21 TLS dirs (`< 15K`; `Makefile` delegation follows in `PR-14b`).
