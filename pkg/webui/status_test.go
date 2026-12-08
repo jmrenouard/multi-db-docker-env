@@ -360,7 +360,7 @@ func TestHAProxyStatsEnvRouting(t *testing.T) {
 	}{
 		{"/haproxy-stats?env=galera", "Galera Stats", 200},
 		{"/haproxy-stats?env=patroni", "Patroni TLS", 200},
-		{"/haproxy-stats?env=citus", "", 404},
+		{"/haproxy-stats?env=mysql84", "", 404},
 		{"/haproxy-stats?env=postgres17", "", 404},
 		{"/haproxy-stats?env=badenv", "", 400},
 		{"/haproxy-stats?env=mysql80", "", 400},

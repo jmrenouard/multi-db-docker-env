@@ -208,4 +208,13 @@ func TestCatalog_MetadataAndHelpers(t *testing.T) {
 			t.Fatalf("%s proxy: %+v", id, px)
 		}
 	}
+	for _, id := range strings.Fields("pg17-baseline pg-streaming pg-logical pg18-streaming pg18-logical bucardo citus yt-cluster") {
+		e, _ := c.Lookup(id)
+		px, ok := PrimaryProxy(e)
+		raw, err := os.ReadFile("../../conf/haproxy/" + strings.ReplaceAll(id, "-", "_") + ".cfg")
+		hasBE := func(b string) bool { return strings.Contains(string(raw), "listen "+b) || strings.Contains(string(raw), "backend "+b) }
+		if !ok || err != nil || px.RWPort <= 0 || px.StatsPort <= 0 || px.RWBackend == "" || px.StatsURI != "/stats" || !hasBE(px.RWBackend) || (px.ROBackend != "" && !hasBE(px.ROBackend)) {
+			t.Fatalf("%s: %+v %v", id, px, err)
+		}
+	}
 }

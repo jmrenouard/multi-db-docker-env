@@ -91,6 +91,17 @@ services:
       pg18_logical_pub:
         condition: service_healthy
 
+  haproxy_pg18_logical:
+    image: haproxy:lts-alpine
+    container_name: haproxy_pg18_logical
+    restart: unless-stopped
+    mem_limit: ${HAPROXY_MEM_LIMIT:-64m}
+    ports: ["${BIND_ADDR:-127.0.0.1}:15533:5432", "${BIND_ADDR:-127.0.0.1}:15538:8404"]
+    volumes: ["./conf/haproxy/pg18_logical.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    depends_on: {pg18_logical_pub: {condition: service_healthy}, pg18_logical_sub: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8404/stats >/dev/null || exit 1"], interval: 5s, timeout: 3s, retries: 10}
+    networks: [pg18_logical_net]
+
 volumes:
   pg18_logical_pub_data:
   pg18_logical_sub_data:

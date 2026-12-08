@@ -90,6 +90,17 @@ services:
     volumes:
       - citus_worker2_data:/var/lib/postgresql/data
 
+  haproxy_citus:
+    image: haproxy:lts-alpine
+    container_name: haproxy_citus
+    restart: unless-stopped
+    mem_limit: ${HAPROXY_MEM_LIMIT:-64m}
+    ports: ["${BIND_ADDR:-127.0.0.1}:15495:5432", "${BIND_ADDR:-127.0.0.1}:15499:8404"]
+    volumes: ["./conf/haproxy/citus.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    depends_on: {citus_coord: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8404/stats >/dev/null || exit 1"], interval: 5s, timeout: 3s, retries: 10}
+    networks: [citus_net]
+
 volumes:
   citus_coord_data:
   citus_worker1_data:

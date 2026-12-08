@@ -165,14 +165,14 @@ var clusterMeta = map[string]struct {
 	"pg-logical":     {n: nd(5432, "pg_logical_pub:PUBLISHER:15436", "pg_logical_sub:SUBSCRIBER:15437"), p: pgPx("haproxy_pg_logical", 15426, 5432, 15439, "pg_logical_nodes")},
 	"pg-birep":       {n: nd(5432, "pg_birep_node1:NODE:15441", "pg_birep_node2:NODE:15442"), p: pgPx("haproxy_pg_birep", 15440, 5432, 15449, "pg_birep_nodes")},
 	"pg18-streaming": {n: nd(5432, "pg18_standalone:STANDALONE:15531", "pg18_stream_primary:PRIMARY:15534", "pg18_stream_standby:SECONDARY:15535"), p: haPx("haproxy_pg18_streaming", 15530, 5432, 15532, 5433, 15539, 8404, "/stats", "pg18_stream_rw", "pg18_stream_ro", false)},
-	"pg18-logical":   {n: nd(5432, "pg18_logical_pub:PUBLISHER:15536", "pg18_logical_sub:SUBSCRIBER:15537")},
+	"pg18-logical":   {n: nd(5432, "pg18_logical_pub:PUBLISHER:15536", "pg18_logical_sub:SUBSCRIBER:15537"), p: pgPx("haproxy_pg18_logical", 15533, 5432, 15538, "pg18_logical_nodes")},
 	"pg18-birep":     {n: nd(5432, "pg18_birep_node1:NODE:15541", "pg18_birep_node2:NODE:15542"), p: pgPx("haproxy_pg18_birep", 15540, 5432, 15549, "pg18_birep_nodes")},
 	"pgedge":         {n: nd(5432, "pgedge_node1:NODE:15451", "pgedge_node2:NODE:15452", "pgedge_node3:NODE:15453"), p: pgPx("haproxy_pgedge", 15450, 5432, 15459, "pgedge_nodes")},
-	"bucardo":        {n: nd(5432, "bucardo_node1:NODE:15461", "bucardo_node2:NODE:15462"), b: true},
-	"citus":          {n: nd(5432, "citus_coord:COORDINATOR:15490", "citus_worker1:WORKER:15491", "citus_worker2:WORKER:15492")},
+	"bucardo":        {n: nd(5432, "bucardo_node1:NODE:15461", "bucardo_node2:NODE:15462"), p: pgPx("haproxy_bucardo", 15460, 5432, 15469, "bucardo_nodes"), b: true},
+	"citus":          {n: nd(5432, "citus_coord:COORDINATOR:15490", "citus_worker1:WORKER:15491", "citus_worker2:WORKER:15492"), p: pgPx("haproxy_citus", 15495, 5432, 15499, "citus_coord")},
 	"cockroach":      {n: nd(26257, "crdb_node1:NODE:15481", "crdb_node2:NODE:15482", "crdb_node3:NODE:15483"), p: pgPx("haproxy_cockroach", 15480, 26257, 15489, "cockroach_nodes")},
 	"yugabyte":       {n: nd(5433, "yb_node1:NODE:15471", "yb_node2:NODE:15472", "yb_node3:NODE:15473"), p: pgPx("haproxy_yugabyte", 15470, 5433, 15479, "yugabyte_nodes")},
-	"yt-cluster":     {n: nd(5432, "yt1:NODE:5491", "yt2:NODE:5492", "yt3:NODE:5493")},
+	"yt-cluster":     {n: nd(5432, "yt1:NODE:5491", "yt2:NODE:5492", "yt3:NODE:5493"), p: pgPx("haproxy_yt_cluster", 5490, 5432, 5499, "yt_cluster_nodes")},
 }
 
 func eEnv(id, eng, ver, eol, repl, desc string) Environment {

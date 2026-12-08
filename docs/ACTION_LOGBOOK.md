@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-366 -- PR-10b: HAProxy PG Stacks 2 (`#1087`)
+- **Meta**: `2026-12-07` | `#1087` | `feat/issue-1087-haproxy-pg-stacks-2` | added `conf/haproxy/{pg18_logical,bucardo,citus,yt_cluster}.cfg`, Compose `haproxy_*`, catalog `Proxies`, `e2eImages`, parity checks (`< 15K`).
+
 ### ACT-365 -- PR-10a: HAProxy for Direct PG Stacks 1 (`#1085`)
 - **Meta**: `2026-12-07` | `#1085` | `feat/issue-1085-haproxy-pg-stacks-1` | added `conf/haproxy/{pg17_baseline,pg_streaming,pg_logical,pg18_streaming}.cfg`, Compose `haproxy_*` services, Go catalog `Proxies`, `e2eImages`, and `test_repo_static.py` checks (`< 15K`).
 
