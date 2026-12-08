@@ -130,7 +130,7 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 | Standalone (11 envs) | `traefik-db-proxy` | `3306` / `5432` | — | `8088` (`/api/overview`) | Container internal |
 | `innodb` (MySQL 8.4) | `haproxy_innodb` | `6446` | `6447` | `8407` (`/`) | `4411`–`4413` |
 | `innodb97` (MySQL 9.7) | `haproxy_innodb97` | `6946` | `6947` | `8410` (`/`) | `4911`–`4913` |
-| `galera` (MariaDB) | `haproxy_galera` | `3306` | — | `8404` (`/stats`) | `3511`–`3513` |
+| `galera` (MariaDB) | `haproxy_galera` | `3307` | — | `8404` (`/stats`) | `3511`–`3513` |
 | `repli` (MariaDB) | `haproxy_repli` | `3406` | `3407` | `8405` (`/stats`) | `3411`–`3413` |
 | `patroni` (PG 17) | `haproxy-patroni` | `5000` | `5001` | `7000` (`/` HTTPS) | Container internal |
 | `pgpool` (PG 17) | `pgpool`, `haproxy_pgpool` | `9999`, `5100` | `5101` | `8406` (`/stats`) | `5611`–`5613` |

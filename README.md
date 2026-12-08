@@ -151,7 +151,7 @@ All 32 active topologies (11 standalone and 21 HA clusters, plus 5 EOL = 37 tota
 | Family | Scope | Topologies (`./mdb up <env>`) | Routing & TLS |
 | :--- | :--- | :--- | :--- |
 | **1. Standalone** | 11 profiles | `mysql97`, `mysql84`, `mariadb123`, `mariadb118`, `mariadb114`, `mariadb1011`, `percona84`, `postgres18`, `postgres17`, `postgres16`, `postgres15` | `traefik:v3` (`:3306`, `:5432`, `:8088`) |
-| **2. MariaDB HA** | 2 clusters | `galera` (`10.6.0.0/24`), `repli` (`10.5.0.0/24`) | `haproxy_galera :3306`, `haproxy_repli :3406`, TLS |
+| **2. MariaDB HA** | 2 clusters | `galera` (`10.6.0.0/24`), `repli` (`10.5.0.0/24`) | `haproxy_galera :3307`, `haproxy_repli :3406`, TLS |
 | **3. MySQL InnoDB** | 2 clusters | `innodb` (`8.4`, `10.9.0.0/24`), `innodb97` (`9.7`, `10.12.0.0/24`) | HAProxy `:6446`/`:6946`, sidecar `:9200`, TLS |
 | **4. PG HA & Pool** | 2 clusters | `patroni` (PG 17 + etcd mTLS), `pgpool` (`10.8.0.0/24`) | HAProxy `:5000`/`:5100`, PgPool `:9999`, mTLS |
 | **5. PG Replication** | 7 stacks | `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep` | Host ports `:15431`–`:15549` |
