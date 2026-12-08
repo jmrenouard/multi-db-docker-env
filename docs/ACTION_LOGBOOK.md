@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-336 -- PR-4b-1c: Wire `pkg/interactive` to `pkg/ops` (`#1027`)
+- **Meta**: `2026-12-07` | `#1027` | `refactor/issue-1027-wire-interactive-ops` | wired `pkg/interactive/steps.go` (`IsMySQLFamily`, `verifierType`, `BuildSteps`) to `pkg/ops` (`EngineFamily`, `LookupDataset`), emitting `mdb inject sirene` for PostgreSQL environments alongside MySQL datasets, and updated `steps_test.go` + `wizard_test.go`; verified Go and Python suites (`< 15,000` bytes).
+
 ### ACT-335 -- PR-4b-1b: Wire `cmd/mdb` Backup & Restore to `pkg/ops` (`#1025`)
 - **Meta**: `2026-12-07` | `#1025` | `refactor/issue-1025-wire-mdb-backup-restore-ops` | wired `runBackupCmd` & `runRestoreCmd` (`cmd/mdb/commands_admin.go`, `cmd/mdb/main.go`) to `pkg/ops` (`PickPrimaryContainer`, `BuildBackupCmd`, `BuildRestoreCmd`, `NeedMariaFallback`) with `.gz` compression/decompression and CockroachDB SQL schema warning, added tests in `cmd/mdb/main_test.go`; verified Go and Python suites (`< 15,000` bytes).
 

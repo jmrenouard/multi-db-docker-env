@@ -16,6 +16,7 @@ import (
 	"github.com/jmrenouard/multi-db-docker-env/pkg/config"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/dbclient"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
+	"github.com/jmrenouard/multi-db-docker-env/pkg/ops"
 )
 
 // StepExecutor runs an mdb CLI subcommand and returns stdout, stderr, and error.
@@ -132,26 +133,17 @@ func ParseArgs(args []string) (Options, error) {
 
 // IsMySQLFamily reports whether an engine uses MySQL-compatible sample datasets.
 func IsMySQLFamily(engine string) bool {
-	switch strings.ToLower(strings.TrimSpace(engine)) {
-	case "mysql", "mariadb", "percona":
-		return true
-	default:
-		return false
-	}
+	return ops.EngineFamily(engine) == "mysql"
 }
 
 func verifierType(env catalog.Environment) string {
 	if env.Category == catalog.CategoryCluster {
 		return env.ID
 	}
-	switch strings.ToLower(env.Engine) {
-	case "percona":
-		return "mysql"
-	case "postgresql":
-		return "postgres"
-	default:
-		return strings.ToLower(env.Engine)
+	if fam := ops.EngineFamily(env.Engine); fam == "mysql" || fam == "postgres" {
+		return fam
 	}
+	return strings.ToLower(env.Engine)
 }
 
 // VerifyEnvironment runs real dbclient.NewVerifier connectivity checks for env.
@@ -210,16 +202,24 @@ func BuildSteps(env catalog.Environment, lang string, verify VerifierRunner) []S
 			Command:     "mdb status " + env.ID, Args: []string{"status", env.ID},
 		},
 	}
-	if IsMySQLFamily(env.Engine) {
-		ds := "employees"
+	ds := ""
+	switch ops.EngineFamily(env.Engine) {
+	case "mysql":
+		ds = "employees"
 		if env.ID == "mysql97" {
 			ds = "sakila"
 		}
-		steps = append(steps, Step{
-			ID: "inject", Name: pick("Inject Sample Data", "Injecter les données"),
-			Description: pick("Loads "+ds+" sample dataset.", "Charge le jeu de données "+ds+"."),
-			Command:     fmt.Sprintf("mdb inject %s %s", ds, env.ID), Args: []string{"inject", ds, env.ID},
-		})
+	case "postgres":
+		ds = "sirene"
+	}
+	if ds != "" {
+		if sp, ok := ops.LookupDataset(env.Engine, ds); ok {
+			steps = append(steps, Step{
+				ID: "inject", Name: pick("Inject Sample Data", "Injecter les données"),
+				Description: pick("Loads "+sp.ID+" sample dataset.", "Charge le jeu de données "+sp.ID+"."),
+				Command:     fmt.Sprintf("mdb inject %s %s", sp.ID, env.ID), Args: []string{"inject", sp.ID, env.ID},
+			})
+		}
 	}
 	steps = append(steps, Step{
 		ID: "verify", Name: pick("Verify Connectivity", "Vérifier la connectivité"),
