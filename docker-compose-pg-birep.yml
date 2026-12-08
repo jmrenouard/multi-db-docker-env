@@ -9,6 +9,11 @@ x-pg-birep-common: &pg-birep-common
     POSTGRES_USER: ${PG_USER:-postgres}
     POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     POSTGRES_DB: ${PG_DB:-labdb}
+  entrypoint:
+    - sh
+    - -c
+    - mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key && exec docker-entrypoint.sh "$$@"
+    - _
   command:
     - postgres
     - -c
@@ -57,6 +62,14 @@ x-pg-birep-common: &pg-birep-common
     - jit=${PG_JIT:-off}
     - -c
     - log_error_verbosity=verbose
+    - -c
+    - ssl=on
+    - -c
+    - ssl_cert_file=/var/lib/postgresql/ssl/server.crt
+    - -c
+    - ssl_key_file=/var/lib/postgresql/ssl/server.key
+    - -c
+    - ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
   healthcheck:
     test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
     interval: 3s
@@ -74,6 +87,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:15441:5432"
     volumes:
       - pg_birep_data1:/var/lib/postgresql/data
+      - ./ssl/pg-birep:/tmp/ssl-src:ro
 
   pg_birep_node2:
     <<: *pg-birep-common
@@ -83,6 +97,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:15442:5432"
     volumes:
       - pg_birep_data2:/var/lib/postgresql/data
+      - ./ssl/pg-birep:/tmp/ssl-src:ro
 
   haproxy_pg_birep:
     image: haproxy:lts-alpine

@@ -31,8 +31,12 @@ fi
 echo "[OK] Publication ${PUB_NAME} ready on $PUB"
 
 ESC_PASS="$(esc_conn_val "$PG_PASS")"
+SSL_CONN=""
+if docker exec "$SUB" test -f /var/lib/postgresql/ssl/ca-cert.pem >/dev/null 2>&1; then
+    SSL_CONN=" sslmode=verify-ca sslrootcert=/var/lib/postgresql/ssl/ca-cert.pem"
+fi
 if [ "$(run_sql "$SUB" "SELECT count(*) FROM pg_subscription WHERE subname='${SUB_NAME}';")" = "0" ]; then
-    run_sql "$SUB" "CREATE SUBSCRIPTION ${SUB_NAME} CONNECTION 'host=${PUB} port=5432 dbname=${PG_DB} user=${PG_USER} password=${ESC_PASS}' PUBLICATION ${PUB_NAME} WITH (copy_data = true);" >/dev/null
+    run_sql "$SUB" "CREATE SUBSCRIPTION ${SUB_NAME} CONNECTION 'host=${PUB} port=5432 dbname=${PG_DB} user=${PG_USER} password=${ESC_PASS}${SSL_CONN}' PUBLICATION ${PUB_NAME} WITH (copy_data = true);" >/dev/null
 fi
 
 i=0
