@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- feat: add tests/test_pg17_baseline.sh and extend tests/test_security_ssl.sh across all 21 TLS directories (Closes #1153).
 - feat: enforce PGSSLMODE=verify-ca and PGSSLROOTCERT across YugabyteDB Go callers (client_cmd, dbclient, ops/backup) (Closes #1151).
 - feat: enable catalog TLSDir/RequiredCerts on yugabyte (21/21 TLS dirs) and document APP-022/APP-028 TLS baseline invalidation (Closes #1149).
 - feat: enable YSQL client TLS, 0600 cert setup, and verify-ca bootstrap/tests on yugabyte compose and scripts (Closes #1147).

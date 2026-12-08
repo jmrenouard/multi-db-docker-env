@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-399 -- PR-14a (R5): PG 17 Baseline Suite & Multi-Topology SSL Audit (`#1153`)
+- **Meta**: `2026-12-08` | `#1153` | `feat/issue-1153-r5-makefile-tests-ssl` | added `tests/test_pg17_baseline.sh` (sync replication, `verify-ca` TLS, `25006`, HAProxy) and updated `cmd/mdb/main_test.go`, plus extended `tests/test_security_ssl.sh` using isolated `mdb pki gen all --dir` + `mdb pki verify all` across all 21 TLS dirs (`< 15K`; `Makefile` delegation follows in `PR-14b`).
+
 ### ACT-398 -- PR-13c-3c: Update `yugabyte` Go Callers to `verify-ca` TLS (`#1151`)
 - **Meta**: `2026-12-08` | `#1151` | `feat/issue-1151-yugabyte-go-callers` | propagated `PGSSLMODE=verify-ca` / `PGSSLROOTCERT=/home/yugabyte/certs/ca.crt` (plus `sslmode=require` fallback in `client_cmd`) across `pkg/catalog/client_cmd.go`, `pkg/dbclient/postgres.go`, `pkg/ops/backup.go`, and unit tests (`< 15K`).
 

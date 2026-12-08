@@ -1,59 +1,104 @@
 #!/bin/bash
 set -euo pipefail
 
-# MariaDB SSL Security Audit
+# Multi-Topology SSL/TLS Security Audit
 echo "=========================================================="
-echo "🛡️  MariaDB SSL Security Audit"
+echo "🛡️  Multi-Topology SSL/TLS Security Audit"
 echo "=========================================================="
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-SSL_DIR="$REPO_ROOT/ssl"
-if [ ! -d "$SSL_DIR" ]; then
-    echo "⚠️ SSL directory not found. Generating certificates..."
-    if ! bash "$REPO_ROOT/scripts/gen_ssl.sh"; then
-        echo "❌ Certificate generation failed!" >&2
-        exit 1
+run_mdb() {
+    if [ -x "$REPO_ROOT/mdb" ] && { [ -x "$REPO_ROOT/bin/mdb" ] || command -v go >/dev/null 2>&1; }; then
+        "$REPO_ROOT/mdb" "$@"
+    elif command -v go >/dev/null 2>&1; then
+        (cd "$REPO_ROOT" && go run ./cmd/mdb "$@")
+    else
+        return 127
+    fi
+}
+
+AUDIT_DIR="${SSL_AUDIT_DIR:-}"
+TMP_SSL=""
+cleanup() { [ -n "$TMP_SSL" ] && rm -rf "$TMP_SSL"; }
+trap cleanup EXIT
+
+echo "0. Generating PKI certificates for audit..."
+if [ -z "$AUDIT_DIR" ]; then
+    TMP_SSL="$(mktemp -d)"
+    if run_mdb pki gen all --dir "$TMP_SSL"; then
+        AUDIT_DIR="$TMP_SSL"
+        echo "✅ PKI certificates generated via mdb pki gen all"
+    else
+        rc=$?
+        [ "$rc" -eq 127 ] || exit "$rc"
+        AUDIT_DIR="$REPO_ROOT/ssl"
+        if [ ! -d "$AUDIT_DIR" ]; then
+            echo "⚠️ mdb/go unavailable. Falling back to scripts/gen_ssl.sh..."
+            bash "$REPO_ROOT/scripts/gen_ssl.sh"
+        fi
     fi
 fi
 
-echo "1. Checking certificate chaining..."
-if openssl verify -CAfile "$SSL_DIR/ca-cert.pem" "$SSL_DIR/server-cert.pem" > /dev/null 2>&1; then
-    echo "✅ Server certificate signed by CA"
-else
-    echo "❌ Server certificate NOT signed by CA"
-    exit 1
-fi
+DIRS_CHECKED=0
+CERTS_CHECKED=0
+KEYS_CHECKED=0
 
-if openssl verify -CAfile "$SSL_DIR/ca-cert.pem" "$SSL_DIR/client-cert.pem" > /dev/null 2>&1; then
-    echo "✅ Client certificate signed by CA"
-else
-    echo "❌ Client certificate NOT signed by CA"
-    exit 1
-fi
+for d in "$AUDIT_DIR" "$AUDIT_DIR"/*; do
+    [ -d "$d" ] || continue
+    CA=""
+    for c in "$d/ca.crt" "$d/ca-cert.pem" "$d/ca.pem"; do
+        [ -f "$c" ] && { CA="$c"; break; }
+    done
+    [ -n "$CA" ] || continue
+    DIRS_CHECKED=$((DIRS_CHECKED + 1))
 
-echo -e "\n2. Checking expiry dates..."
-for f in "$SSL_DIR"/*.pem; do
-    if [[ "$f" == *"-cert.pem" ]]; then
-        EXPIRY=$(openssl x509 -enddate -noout -in "$f" | cut -d= -f2)
-        echo "✅ $f expires on: $EXPIRY"
-    fi
+    for cert in "$d"/*.crt "$d"/*-cert.pem; do
+        [ -f "$cert" ] || continue
+        base="$(basename "$cert")"
+        case "$base" in ca.crt|ca-cert.pem|ca.pem) continue ;; esac
+
+        if ! openssl verify -CAfile "$CA" "$cert" >/dev/null 2>&1; then
+            echo "❌ Certificate chain failed: $cert (CA: $CA)" >&2
+            exit 1
+        fi
+        EXPIRY=$(openssl x509 -enddate -noout -in "$cert" | cut -d= -f2)
+        if ! openssl x509 -checkend 0 -noout -in "$cert" >/dev/null 2>&1; then
+            echo "❌ Certificate expired: $cert ($EXPIRY)" >&2
+            exit 1
+        fi
+        CERTS_CHECKED=$((CERTS_CHECKED + 1))
+
+        case "$base" in
+            *-cert.pem) key="$d/${base%-cert.pem}-key.pem" ;;
+            *) key="$d/${base%.crt}.key" ;;
+        esac
+        if [ -f "$key" ]; then
+            CERT_PUB=$(openssl x509 -noout -pubkey -in "$cert" | openssl md5)
+            KEY_PUB=$(openssl pkey -pubout -in "$key" 2>/dev/null | openssl md5)
+            if [ "$CERT_PUB" != "$KEY_PUB" ]; then
+                echo "❌ Key mismatch for $cert vs $key" >&2
+                exit 1
+            fi
+            KEYS_CHECKED=$((KEYS_CHECKED + 1))
+        fi
+    done
+    echo "✅ $(basename "$d") verified against $(basename "$CA")"
 done
 
-echo -e "\n3. Checking key consistency..."
-CERT_PUB=$(openssl x509 -noout -pubkey -in "$SSL_DIR/server-cert.pem" | openssl md5)
-KEY_PUB=$(openssl rsa -pubout -in "$SSL_DIR/server-key.pem" 2>/dev/null | openssl md5)
-
-if [ "$CERT_PUB" == "$KEY_PUB" ]; then
-    echo "✅ Server key matches certificate (Hash: $(echo $CERT_PUB | awk '{print $NF}'))"
-else
-    echo "❌ Server key mismatch!"
-    echo "   Cert Hash: $CERT_PUB"
-    echo "   Key Hash:  $KEY_PUB"
+[ "$DIRS_CHECKED" -gt 0 ] && [ "$CERTS_CHECKED" -gt 0 ] || {
+    echo "❌ No TLS certificates verified!" >&2
     exit 1
+}
+
+if run_mdb pki verify all --dir "$AUDIT_DIR"; then
+    echo "✅ mdb pki verify all passed"
+else
+    rc=$?
+    [ "$rc" -eq 127 ] || exit "$rc"
 fi
 
 echo -e "\n=========================================================="
-echo "🎉 SSL Security Audit Passed!"
+echo "🎉 SSL Security Audit Passed! (dirs=$DIRS_CHECKED certs=$CERTS_CHECKED keys=$KEYS_CHECKED)"
 echo "=========================================================="
