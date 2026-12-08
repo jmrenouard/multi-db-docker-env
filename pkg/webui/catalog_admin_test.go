@@ -285,18 +285,8 @@ func TestSolutionAllSevenEngines(t *testing.T) {
 		if foundRole != tc.role {
 			t.Fatalf("%s/%s role: got %q, want %q", tc.env, tc.ctr, foundRole, tc.role)
 		}
-		qRec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/query", map[string]string{
-			"container": tc.ctr, "query": tc.query,
-		})
-		if qRec.Code != http.StatusOK {
-			t.Fatalf("%s query HTTP %d: %s", tc.env, qRec.Code, qRec.Body.String())
-		}
-		var qr SolutionQueryResp
-		if err := json.Unmarshal(qRec.Body.Bytes(), &qr); err != nil || !qr.OK {
-			t.Fatalf("%s query failed: %+v %v", tc.env, qr, err)
-		}
 	}
-	// Verify YugabyteDB translated container underscore to hostname hyphen.
+	// Verify YugabyteDB translated container underscore to hostname hyphen during status probe.
 	sawYBHost := false
 	for _, c := range r.snapshotCalls() {
 		if strings.Contains(strings.Join(c.args, " "), "ysqlsh -h yb-node1 -p 5433") {
@@ -376,41 +366,10 @@ func TestCatalogLifecycleAndJobs(t *testing.T) {
 	}
 }
 
-func TestSolutionAdminKillLogsNodeAndSwitchover(t *testing.T) {
+func TestSolutionLogsNodeAndSwitchover(t *testing.T) {
 	r := newMultiEngineMock(t)
 	srv := NewServer(Config{Env: "innodb", Password: "supersecret-pw", Runner: r})
 	h := srv.Handler()
-
-	// Admin snapshots across MySQL, PostgreSQL, CockroachDB, MongoDB.
-	for _, env := range []string{"innodb", "patroni", "cockroach", "mongo"} {
-		rec := doCatReq(h, http.MethodGet, "/api/solution/"+env+"/admin", nil)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s admin: %d %s", env, rec.Code, rec.Body.String())
-		}
-		var adm SolutionAdminResp
-		if err := json.Unmarshal(rec.Body.Bytes(), &adm); err != nil || len(adm.Sessions) == 0 || len(adm.Databases) == 0 {
-			t.Fatalf("%s admin payload incomplete: %+v", env, adm)
-		}
-	}
-
-	// Kill query/connection on MySQL & PostgreSQL; reject invalid PID & unsupported engine.
-	for _, tc := range []struct {
-		env, ctr, mode string
-		pid            int
-		wantCode       int
-	}{
-		{"innodb", "mysql_node1", "query", 9, http.StatusOK},
-		{"patroni", "node1", "connection", 101, http.StatusOK},
-		{"patroni", "node1", "query", 0, http.StatusBadRequest},
-		{"mongo", "mongo1", "query", 5, http.StatusBadRequest},
-	} {
-		rec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/admin/kill", map[string]any{
-			"container": tc.ctr, "pid": tc.pid, "mode": tc.mode,
-		})
-		if rec.Code != tc.wantCode {
-			t.Fatalf("kill %+v: got %d, want %d (%s)", tc, rec.Code, tc.wantCode, rec.Body.String())
-		}
-	}
 
 	// Logs with tail clamping & secret redaction.
 	lRec := doCatReq(h, http.MethodGet, "/api/solution/patroni/logs?container=node1&tail=999", nil)
@@ -511,14 +470,21 @@ func TestSolutionDatasetsAndSecurityBoundaries(t *testing.T) {
 	if rec := doCatReq(h, http.MethodPost, "/api/solution/innodb/datasets/inject", map[string]string{"dataset": "pg_employees"}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("incompatible dataset must 400, got %d", rec.Code)
 	}
-	// Security: reject cross-env container targeting, invalid DB name, and cross-origin requests.
+	// Verify removed solution query/admin routes return 404.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodPost, "/api/solution/patroni/query"},
+		{http.MethodGet, "/api/solution/patroni/admin"},
+		{http.MethodPost, "/api/solution/patroni/admin/kill"},
+	} {
+		if rec := doCatReq(h, tc.method, tc.path, nil); rec.Code != http.StatusNotFound {
+			t.Fatalf("removed route %s %s must 404, got %d", tc.method, tc.path, rec.Code)
+		}
+	}
+	// Security: reject cross-env container targeting and cross-origin requests.
 	for _, tc := range []struct {
 		method, path string
 		body         any
 	}{
-		{http.MethodPost, "/api/solution/patroni/query", map[string]string{"container": "tradingai", "query": "SELECT 1"}},
-		{http.MethodPost, "/api/solution/patroni/query", map[string]string{"container": "mysql_node1", "query": "SELECT 1"}},
-		{http.MethodPost, "/api/solution/patroni/query", map[string]string{"container": "node1", "database": "bad;db", "query": "SELECT 1"}},
 		{http.MethodGet, "/api/solution/patroni/logs?container=mysql_node1", nil},
 		{http.MethodPost, "/api/solution/patroni/node-action", map[string]any{"container": "mysql_node1", "action": "restart", "confirm": true}},
 	} {
