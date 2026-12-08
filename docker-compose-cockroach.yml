@@ -30,8 +30,8 @@ services:
       --max-sql-memory=${CRDB_MAX_SQL_MEM:-1GiB}
       --store=/cockroach/cockroach-data
     ports:
-      - "127.0.0.1:15481:26257"
-      - "127.0.0.1:18081:8080"
+      - "${BIND_ADDR:-127.0.0.1}:15481:26257"
+      - "${BIND_ADDR:-127.0.0.1}:18081:8080"
     volumes:
       - crdb_data1:/cockroach/cockroach-data
 
@@ -49,7 +49,7 @@ services:
       --max-sql-memory=${CRDB_MAX_SQL_MEM:-1GiB}
       --store=/cockroach/cockroach-data
     ports:
-      - "127.0.0.1:15482:26257"
+      - "${BIND_ADDR:-127.0.0.1}:15482:26257"
     volumes:
       - crdb_data2:/cockroach/cockroach-data
 
@@ -67,7 +67,7 @@ services:
       --max-sql-memory=${CRDB_MAX_SQL_MEM:-1GiB}
       --store=/cockroach/cockroach-data
     ports:
-      - "127.0.0.1:15483:26257"
+      - "${BIND_ADDR:-127.0.0.1}:15483:26257"
     volumes:
       - crdb_data3:/cockroach/cockroach-data
 
@@ -77,8 +77,8 @@ services:
     hostname: haproxy_cockroach
     restart: unless-stopped
     ports:
-      - "127.0.0.1:15480:26257"
-      - "127.0.0.1:15489:8404"
+      - "${BIND_ADDR:-127.0.0.1}:15480:26257"
+      - "${BIND_ADDR:-127.0.0.1}:15489:8404"
     volumes:
       - ./conf/haproxy/cockroach.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:

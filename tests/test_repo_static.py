@@ -261,6 +261,7 @@ grep -q "mariadb-dump" "$tmp/force.log"
                 self.assertEqual(has_backup, idx > 0, f"{cfg_name} node {n} backup mismatch")
 
         yb_txt = (ROOT / "docker-compose-yugabyte.yml").read_text(encoding="utf-8")
+        self.assertIn("${BIND_ADDR:-127.0.0.1}:15479:8404", yb_txt)
         m_yb3 = re.search(r"(?ms)^  yb_node3:\n(.*?)(?=^  haproxy_yugabyte:)", yb_txt)
         self.assertIsNotNone(m_yb3)
         self.assertIn("healthcheck:", m_yb3.group(1))
@@ -270,6 +271,7 @@ grep -q "mariadb-dump" "$tmp/force.log"
             self.assertRegex(m_ybh.group(1), rf"{node}:.*service_healthy")
 
         crdb_txt = (ROOT / "docker-compose-cockroach.yml").read_text(encoding="utf-8")
+        self.assertIn("${BIND_ADDR:-127.0.0.1}:15489:8404", crdb_txt)
         self.assertIn("/health?ready=1", crdb_txt)
         m_crdbh = re.search(r"(?ms)^  haproxy_cockroach:\n(.*?)(?=\nvolumes:|\Z)", crdb_txt)
         self.assertIsNotNone(m_crdbh)
@@ -281,21 +283,29 @@ grep -q "mariadb-dump" "$tmp/force.log"
                 self.assertIn("/health?ready=1", str(hc.get("test", "")), node)
 
         pgedge_txt = (ROOT / "docker-compose-pgedge.yml").read_text(encoding="utf-8")
-        self.assertIn("127.0.0.1:15459:8404", pgedge_txt)
+        self.assertIn("${BIND_ADDR:-127.0.0.1}:15459:8404", pgedge_txt)
 
         for rel in (
             "docker-compose-citus.yml",
             "docker-compose-yt-cluster.yml",
             "docker-compose-bucardo.yml",
             "docker-compose-pg18-birep.yml",
+            "docker-compose-pgedge.yml",
             "scripts/citus/setup_citus.sh",
             "scripts/yt_cluster/setup_yt_cluster.sh",
             "scripts/bucardo/setup_bucardo.sh",
+            "scripts/pgedge/setup_pgedge.sh",
             "scripts/pg_common/lib.sh",
             "tests/test_citus.sh",
             "tests/test_yt_cluster.sh",
             "tests/test_bucardo.sh",
             "tests/test_pg18_birep.sh",
+            "tests/test_pgedge.sh",
+            "tests/test_pg_birep.sh",
+            "tests/test_pg_logical.sh",
+            "tests/test_pg_streaming.sh",
+            "tests/test_pg18_logical.sh",
+            "tests/test_pg18_streaming.sh",
         ):
             txt = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("${DB_ROOT_PASSWORD:-rootpass}", txt, rel)
