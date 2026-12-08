@@ -935,7 +935,7 @@ func TestBenchRouting(t *testing.T) {
 func TestSetupLintAndTestSuite(t *testing.T) {
 	cat, wd, tmp := activeCatalog(), "", t.TempDir()
 	wd, _ = os.Getwd()
-	for _, rel := range []string{"scripts/yt_cluster/setup_yt_cluster.sh", "tests/test_yt_cluster.sh", "conf/mongo-rs/setup_rs.sh", "tests/test_mongo_rs.sh", "conf/innodb-cluster/setup_cluster.sh", "tests/test_innodb_cluster.sh", ".env.example", "docker-compose-pg17-baseline.yml"} {
+	for _, rel := range []string{"scripts/yt_cluster/setup_yt_cluster.sh", "tests/test_yt_cluster.sh", "conf/mongo-rs/setup_rs.sh", "tests/test_mongo_rs.sh", "conf/innodb-cluster/setup_cluster.sh", "tests/test_innodb_cluster.sh", "tests/test_pg17_baseline.sh", ".env.example", "docker-compose-pg17-baseline.yml"} {
 		p := filepath.Join(tmp, rel)
 		_ = os.MkdirAll(filepath.Dir(p), 0755)
 		_ = os.WriteFile(p, []byte("ok\n"), 0644)
@@ -1003,7 +1003,12 @@ func TestSetupLintAndTestSuite(t *testing.T) {
 	if err := runTestCmd(context.Background(), client, cat, []string{"innodb97", "--suite"}, &out, &errBuf, fx); err != nil || len(ran) != 1 || strings.Join(ran[0][2:], " ") != "tests/test_innodb_cluster.sh mysql97_node1 mysql97_node2 mysql97_node3" || !strings.Contains(ran[0][0], "INNODB_NODES=mysql97_node1 mysql97_node2 mysql97_node3") || !strings.Contains(ran[0][0], "INNODB_PRIMARY=mysql97_node1") {
 		t.Fatalf("innodb97 test --suite: %v %v", err, ran)
 	}
-	if err := runTestCmd(context.Background(), client, cat, []string{"pg17-baseline", "--suite"}, &out, &errBuf, fx); err == nil {
+	out.Reset()
+	ran = nil
+	if err := runTestCmd(context.Background(), client, cat, []string{"pg17-baseline", "--suite"}, &out, &errBuf, fx); err != nil || len(ran) != 1 || ran[0][2] != "tests/test_pg17_baseline.sh" {
+		t.Fatalf("pg17-baseline test --suite: %v %v", err, ran)
+	}
+	if err := runTestCmd(context.Background(), client, cat, []string{"mysql84", "--suite"}, &out, &errBuf, fx); err == nil {
 		t.Fatal("expected missing suite")
 	}
 
