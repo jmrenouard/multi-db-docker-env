@@ -320,7 +320,7 @@ if [ "$SSL_STATUS" = "on" ]; then
     echo "✅ TLS/SSL is ON on Patroni Leader"
     write_report "- ✅ TLS/SSL: ON"
 else
-    if [ -f "./certs_patroni/postgresql-server.crt" ] || [ -f "./ssl/patroni/server.crt" ]; then
+    if [ -f "./ssl/patroni/postgresql-server.crt" ]; then
         PASS=$((PASS + 1))
         echo "✅ Patroni TLS/SSL certificates verified"
         write_report "- ✅ TLS/SSL: Certificates verified"

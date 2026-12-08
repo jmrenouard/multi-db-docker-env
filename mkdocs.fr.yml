@@ -16,7 +16,6 @@ exclude_docs: |
   .env
   .env.*
   ssl/
-  certs_patroni/
   datadir_*
   backups_*
   reports/

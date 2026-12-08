@@ -35,7 +35,7 @@ class TestMkdocsPublishing(unittest.TestCase):
         raw = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
         for pat in (r"name:\s*material", r"language:\s*en", r"provider:\s*mike", r"default:\s*latest"):
             self.assertRegex(raw, pat)
-        for tok in "navigation.tabs navigation.indexes mermaid katex.min.css katex.min.js auto-render.min.js stylesheets/extra.css javascripts/katex.js scripts/mkdocs_hooks.py pymdownx.arithmatex *.kdbx *.keyx *.pem *.key *.crt .env.* ssl/ certs_patroni/".split():
+        for tok in "navigation.tabs navigation.indexes mermaid katex.min.css katex.min.js auto-render.min.js stylesheets/extra.css javascripts/katex.js scripts/mkdocs_hooks.py pymdownx.arithmatex *.kdbx *.keyx *.pem *.key *.crt .env.* ssl/".split():
             self.assertIn(tok, raw)
         for tab in TABS:
             self.assertRegex(raw, rf"(?m)^  -\s+{re.escape(tab)}:")
