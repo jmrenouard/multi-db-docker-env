@@ -90,7 +90,7 @@ $(addsuffix -logs,$(PG_STACKS)): %-logs:
 $(addsuffix -ps,$(PG_STACKS)): %-ps:
 	docker compose -f docker-compose-$*.yml ps
 $(addprefix test-,$(PG_STACKS)): test-%:
-	@if [ "$*" = "pg17-baseline" ]; then ./mdb test pg17-baseline; else ./mdb test $* --suite; fi
+	@./mdb test $* --suite
 $(addsuffix -test,$(PG_STACKS)): %-test: test-% ;
 
 $(addsuffix -status,$(PG_STACKS)): %-status:
@@ -102,7 +102,7 @@ $(addsuffix -status,$(PG_STACKS)): %-status:
 		pgedge) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pgedge_node1 psql -U postgres -d labdb -c "SELECT sub_name, status FROM spock.sub_show_status();" ;; \
 		bucardo) docker compose -f docker-compose-$*.yml ps && docker exec bucardo_daemon bucardo status sync_mm ;; \
 		citus) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" citus_coord psql -U postgres -d labdb -c "SELECT nodeid, nodename, isactive FROM pg_dist_node ORDER BY nodeid;" ;; \
-		cockroach) docker exec crdb_node1 /cockroach/cockroach node status --insecure --host=crdb_node1:26257 ;; \
+		cockroach) docker exec crdb_node1 /cockroach/cockroach node status --certs-dir=/cockroach/certs --host=crdb_node1:26257 ;; \
 		yugabyte) docker exec yb_node1 /home/yugabyte/bin/yugabyted status --base_dir=/home/yugabyte/var ;; \
 		pg18-streaming) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_stream_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;" ;; \
 		pg18-logical) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_logical_sub psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;" ;; \
@@ -219,7 +219,7 @@ test-all: ## Run E2E verification across all standalone database profiles
 
 test-all-topologies: test-config test-all ## Run E2E verification tests across ALL standalone DBs and HA topologies
 	@for t in full-galera:down-galera full-repli:down-repli; do make "$${t%%:*}" || exit 1; make "$${t#*:}" || exit 1; done
-	@for t in $(HA_TOPOS) $(MONGO_TOPOS); do make "$$t-up" && make "test-$$t" || exit 1; make "$$t-down" || exit 1; done
+	@for t in $(HA_TOPOS) $(MONGO_TOPOS) $(PG_STACKS); do make "$$t-up" && make "test-$$t" || exit 1; make "$$t-down" || exit 1; done
 	@make test-failover && make test-backup-restore && make test-all-report
 	@echo "🎉 FULL E2E TOPOLOGY TEST SUITE PASSED SUCCESSFULLY!"
 
@@ -321,7 +321,7 @@ up-repli: stop build-image gen-ssl down-galera ## Start Replication cluster
 	@./mdb up repli
 
 $(addprefix down-,$(MARIA_TOPOS)): down-%:
-	docker compose -f $(CQ) down
+	@./mdb down $*
 
 $(addprefix logs-,$(MARIA_TOPOS)): logs-%:
 	docker compose -f $(CQ) logs -f
@@ -349,7 +349,7 @@ $(addprefix test-,$(MARIA_TOPOS)): test-%:
 	@./mdb test $* --suite
 
 setup-repli: ## Configure Master/Slave relationship
-	bash ./scripts/setup_repli.sh
+	@./mdb setup repli
 
 test-lb-galera: ## Specifically test the HAProxy load balancer for Galera
 	bash ./tests/test_haproxy_galera.sh
@@ -377,19 +377,13 @@ $(addprefix inject-employee-,$(MARIA_TOPOS)): inject-employee-%: ## Inject emplo
 	@echo ">> 💉 Injecting employees database into $*..."
 	@if [ "$*" = "galera" ] && [ "$${GITHUB_ACTIONS:-false}" = "true" ]; then \
 		docker compose -f $(CG) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" galera_01 mariadb -u root -e "CREATE DATABASE IF NOT EXISTS employees; USE employees; CREATE TABLE IF NOT EXISTS departments (dept_no CHAR(4) PRIMARY KEY, dept_name VARCHAR(40) UNIQUE KEY); INSERT IGNORE INTO departments VALUES ('d001','Marketing'),('d002','Finance'),('d003','Human Resources'),('d004','Production');"; \
-	elif [ "$*" = "galera" ]; then \
-		( [ -f $(TEST_DB_DIR)/employees/employees.sql ] || git submodule update --init --recursive $(TEST_DB_DIR) || git clone $(TEST_DB_REPO) $(TEST_DB_DIR) ) && \
-		docker compose -f $(CG) cp $(TEST_DB_DIR)/employees galera_01:/var/backups/employees && \
-		docker compose -f $(CG) exec -T -e MYSQL_PWD="$${DB_ROOT_PASSWORD}" -w /var/backups/employees galera_01 sh -c "mariadb -u root < employees.sql"; \
 	else \
-		cd $(TEST_DB_DIR)/employees && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P 3411 -u root < employees.sql; \
+		TEST_DB_DIR="$(TEST_DB_DIR)" ./mdb inject employees $*; \
 	fi
 	@echo "✅ employees.sql injected into $* cluster."
 
 $(addprefix inject-sakila-,$(MARIA_TOPOS)): inject-sakila-%: ## Inject sakila database into MariaDB cluster
-	@port=3411; [ "$*" = "galera" ] && port=3511; \
-	cd $(TEST_DB_DIR)/sakila && MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root < sakila-mv-schema.sql && \
-	MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$port -u root < sakila-mv-data.sql
+	@TEST_DB_DIR="$(TEST_DB_DIR)" ./mdb inject sakila $*
 	@echo "✅ sakila database injected into $* cluster."
 
 ## Full Cycle Targets (CI/CD style)
@@ -410,36 +404,39 @@ gen-profiles: ## Generate shell profile files with aliases
 	bash ./scripts/gen_profiles.sh
 
 gen-ssl: ## Generate SSL certificates for MariaDB
-	bash ./scripts/gen_ssl.sh
+	@./mdb pki gen mariadb
 
 clean-ssl: ## Remove SSL certificates (REVERSIBLE)
 	@docker run --rm -v "$(CURDIR):/workspace" alpine sh -c 'rm -rf /workspace/ssl' 2>/dev/null || rm -rf ssl/
 
 $(addprefix renew-ssl-,$(MARIA_TOPOS)): renew-ssl-%: ## Regenerate SSL certs and reload active cluster nodes
 	@echo ">> 🔄 Regenerating SSL certificates..."
-	rm -rf ssl/ && bash ./scripts/gen_ssl.sh
+	rm -rf ssl/ && ./mdb pki gen mariadb
 	@ports="3411 3412 3413"; [ "$*" = "galera" ] && ports="3511 3512 3513"; \
 	for p in $$ports; do MYSQL_PWD="$${DB_ROOT_PASSWORD}" mariadb -h 127.0.0.1 -P $$p -u root -e "FLUSH SSL;" && echo "✅ Port $$p reloaded" || exit 1; done
 
 renew-ssl: renew-ssl-galera ## [DEPRECATED] Use renew-ssl-galera or renew-ssl-repli
 
 $(addprefix gen-ssl-,$(SSL_TOPOS)): gen-ssl-%: ## Generate TLS certificates for topology
-	bash ./scripts/gen_ssl_$*.sh
+	@./mdb pki gen $*
 
-gen-ssl-all: gen-ssl $(addprefix gen-ssl-,$(SSL_TOPOS)) ## Generate TLS certificates for ALL products
+gen-ssl-all: ## Generate TLS certificates for ALL products
+	@./mdb pki gen all
 	@echo "✅ All TLS certificates generated."
 
 check-ssl-all: ## Verify TLS certificate validity for all products
 	@echo "🔍 Checking TLS certificates..."
-	@if command -v go >/dev/null 2>&1; then go run ./cmd/mdb pki verify all; fi
-	@RET=0; for d in ssl ssl/innodb ssl/innodb97 ssl/pgpool ssl/mongo ssl/mongo8 ssl/patroni; do \
-		[ -d "$$d" ] || { echo "⏭️  $$d: directory not found"; continue; }; \
-		CA=""; CERT=""; for f in $$d/ca.crt $$d/ca-cert.pem $$d/ca.pem; do [ -f "$$f" ] && CA="$$f" && break; done; for f in $$d/postgresql-server.crt $$d/server-cert.pem $$d/server.crt; do [ -f "$$f" ] && CERT="$$f" && break; done; \
+	@./mdb pki verify all
+	@RET=0; for d in ssl ssl/*; do \
+		[ -d "$$d" ] || continue; \
+		CA=""; CERT=""; for f in $$d/ca.crt $$d/ca-cert.pem $$d/ca.pem; do [ -f "$$f" ] && CA="$$f" && break; done; \
+		for f in $$d/postgresql-server.crt $$d/server-cert.pem $$d/server.crt $$d/node.crt $$d/node.yb-node1.crt; do [ -f "$$f" ] && CERT="$$f" && break; done; \
 		[ -n "$$CA" ] && [ -n "$$CERT" ] || { echo "⚠️  $$d: no certificates found"; continue; }; \
 		openssl verify -CAfile "$$CA" "$$CERT" >/dev/null 2>&1 && echo "✅ $$d: valid" || { echo "❌ $$d: INVALID"; RET=1; }; \
 	done; exit $$RET
 
-clean-data: clean-galera clean-repli clean-pg18 clean-ssl ## Remove ALL data, backup, and SSL directories (CAUTION!)
+clean-data: ## Remove ALL data, backup, and SSL directories (CAUTION!)
+	@./mdb clean data
 
 ## Logs & Troubleshooting
 define MARIA_LOG_EXEC
