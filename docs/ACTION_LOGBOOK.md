@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-340 -- PR-5b-1: `BenchReport` & Parsers (`#1035`)
+- **Meta**: `2026-12-07` | `#1035` | `feat/issue-1035-unified-bench-json` | `pkg/bench/bench_report.go` + tests; `cmd/mdb` `--json` queued for `PR-5b-2` (`< 15K`).
+
 ### ACT-339 -- PR-5a: Unified `mdb status <env>` (`#1033`)
 - **Meta**: `2026-12-07` | `#1033` | `feat/issue-1033-unified-status-json` | `EnvironmentStatus` (`--json` + table) in `cmd/mdb/commands_inspect.go` + tests in `main_test.go` (`< 15K`).
 
