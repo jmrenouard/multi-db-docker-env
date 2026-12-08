@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-337 -- PR-4b-2a (`#1029`)
+- **Meta**: `2026-12-07` | `#1029` | `refactor/issue-1029-wire-webui-pkg-ops` | `ops_backup.go` -> `pkg/ops`, `ops_test.go`, `datasets.go` -> `PR-4b-2b`.
+
 ### ACT-336 -- PR-4b-1c: Wire `pkg/interactive` to `pkg/ops` (`#1027`)
 - **Meta**: `2026-12-07` | `#1027` | `refactor/issue-1027-wire-interactive-ops` | wired `pkg/interactive/steps.go` (`IsMySQLFamily`, `verifierType`, `BuildSteps`) to `pkg/ops` (`EngineFamily`, `LookupDataset`), emitting `mdb inject sirene` for PostgreSQL environments alongside MySQL datasets, and updated `steps_test.go` + `wizard_test.go`; verified Go and Python suites (`< 15,000` bytes).
 

@@ -223,6 +223,12 @@ func TestOpsBackupCreateAllEnginesAndRedaction(t *testing.T) {
 		if done.Status != "succeeded" || !strings.HasSuffix(done.Filename, tc.wantExt) || done.SizeBytes == 0 || !strings.Contains(lastCmd, tc.wantArg) {
 			t.Fatalf("env %s: job=%+v cmd=%q", tc.env, done, lastCmd)
 		}
+		if tc.env == "cockroach" {
+			const n = "CockroachDB SQL schema export; full cluster dump requires BACKUP INTO 'nodelocal://1/...'"
+			if b, err := os.ReadFile(filepath.Join(opsBackupDir, done.Filename)); err != nil || !strings.Contains(string(b), "-- "+n) || !strings.Contains(strings.Join(done.Logs, "\n"), n) {
+				t.Fatalf("crdb note: %v %v", err, done.Logs)
+			}
+		}
 	}
 	if !strings.Contains(crdbStdin, "SHOW CREATE ALL TABLES;") {
 		t.Fatalf("expected CockroachDB SQL on stdin, got %q", crdbStdin)
@@ -300,6 +306,7 @@ func TestOpsBackupRestorePrimaryGzipAndGuards(t *testing.T) {
 		{map[string]any{"env": "innodb", "filename": "missing_20261201_140000.sql", "confirm": true}, 404},
 		{map[string]any{"env": "innodb", "filename": "mongo_20261201_140000.archive", "confirm": true}, 400},
 		{map[string]any{"env": "mongo", "filename": "innodb_20261201_140000.sql", "confirm": true}, 400},
+		{map[string]any{"env": "cockroach", "filename": "mongo_20261201_140000.archive", "confirm": true}, 400},
 	} {
 		if rec := opsDoReq(t, h, http.MethodPost, "/api/ops/backups/restore", tc.body); rec.Code != tc.code {
 			t.Fatalf("guard %v: want %d got %d", tc.body, tc.code, rec.Code)
