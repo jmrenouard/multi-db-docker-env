@@ -16,6 +16,7 @@ services:
       - bash
       - -c
       - |
+        mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key
         mkdir -p /docker-entrypoint-initdb.d
         printf 'echo "host replication all all scram-sha-256" >> "$$PGDATA/pg_hba.conf"\n' > /docker-entrypoint-initdb.d/01_rep_hba.sh
         chmod +x /docker-entrypoint-initdb.d/01_rep_hba.sh
@@ -38,11 +39,16 @@ services:
           -c random_page_cost=${PG_RANDOM_PAGE_COST:-1.1} \
           -c effective_io_concurrency=${PG_EFFECTIVE_IO_CONCURRENCY:-16} \
           -c jit=${PG_JIT:-off} \
-          -c log_error_verbosity=verbose
+          -c log_error_verbosity=verbose \
+          -c ssl=on \
+          -c ssl_cert_file=/var/lib/postgresql/ssl/server.crt \
+          -c ssl_key_file=/var/lib/postgresql/ssl/server.key \
+          -c ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
     ports:
       - "${BIND_ADDR:-127.0.0.1}:15434:5432"
     volumes:
       - pg_stream_primary_data:/var/lib/postgresql/data
+      - ./ssl/pg-streaming:/tmp/ssl-src:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
@@ -64,6 +70,7 @@ services:
       - bash
       - -c
       - |
+        mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key
         if [ ! -f /var/lib/postgresql/data/PG_VERSION ]; then
           t=0
           until pg_isready -h pg_stream_primary -p 5432 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"; do
@@ -71,13 +78,13 @@ services:
             sleep 1
           done
           t=0
-          until PGPASSWORD="$$POSTGRES_PASSWORD" psql -h pg_stream_primary -p 5432 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc \
+          until PGPASSWORD="$$POSTGRES_PASSWORD" PGSSLMODE=verify-ca PGSSLROOTCERT=/var/lib/postgresql/ssl/ca-cert.pem psql -h pg_stream_primary -p 5432 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc \
             "SELECT pg_create_physical_replication_slot('slot_stream_standby') WHERE NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name='slot_stream_standby');" >/dev/null 2>&1; do
             t=$$((t+1)); [ "$$t" -ge 30 ] && { echo "Slot timeout" >&2; exit 1; }
             sleep 1
           done
           t=0
-          until rm -rf /var/lib/postgresql/data/* && PGPASSWORD="$$POSTGRES_PASSWORD" pg_basebackup -h pg_stream_primary -p 5432 -U "$$POSTGRES_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R -S slot_stream_standby; do
+          until rm -rf /var/lib/postgresql/data/* && PGPASSWORD="$$POSTGRES_PASSWORD" PGSSLMODE=verify-ca PGSSLROOTCERT=/var/lib/postgresql/ssl/ca-cert.pem pg_basebackup -h pg_stream_primary -p 5432 -U "$$POSTGRES_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R -S slot_stream_standby; do
             t=$$((t+1)); [ "$$t" -ge 30 ] && { echo "pg_basebackup timeout" >&2; exit 1; }
             sleep 1
           done
@@ -85,7 +92,7 @@ services:
           esc_guc() { local s="$${1//\\/\\\\}"; printf '%s' "$${s//\'/\'\'}"; }
           u_e="$$(esc_guc "$$(esc_lp "$$POSTGRES_USER")")"
           p_e="$$(esc_guc "$$(esc_lp "$$POSTGRES_PASSWORD")")"
-          printf "primary_conninfo = 'host=pg_stream_primary port=5432 user=%s password=%s application_name=pg_stream_standby'\n" "$$u_e" "$$p_e" >> /var/lib/postgresql/data/postgresql.auto.conf
+          printf "primary_conninfo = 'host=pg_stream_primary port=5432 user=%s password=%s application_name=pg_stream_standby sslmode=verify-ca sslrootcert=/var/lib/postgresql/ssl/ca-cert.pem'\n" "$$u_e" "$$p_e" >> /var/lib/postgresql/data/postgresql.auto.conf
           printf "primary_slot_name = 'slot_stream_standby'\n" >> /var/lib/postgresql/data/postgresql.auto.conf
           chown -R postgres:postgres /var/lib/postgresql/data
           chmod 700 /var/lib/postgresql/data
@@ -105,11 +112,16 @@ services:
           -c random_page_cost=${PG_RANDOM_PAGE_COST:-1.1} \
           -c effective_io_concurrency=${PG_EFFECTIVE_IO_CONCURRENCY:-16} \
           -c jit=${PG_JIT:-off} \
-          -c log_error_verbosity=verbose
+          -c log_error_verbosity=verbose \
+          -c ssl=on \
+          -c ssl_cert_file=/var/lib/postgresql/ssl/server.crt \
+          -c ssl_key_file=/var/lib/postgresql/ssl/server.key \
+          -c ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
     ports:
       - "${BIND_ADDR:-127.0.0.1}:15435:5432"
     volumes:
       - pg_stream_standby_data:/var/lib/postgresql/data
+      - ./ssl/pg-streaming:/tmp/ssl-src:ro
     depends_on:
       pg_stream_primary:
         condition: service_healthy
