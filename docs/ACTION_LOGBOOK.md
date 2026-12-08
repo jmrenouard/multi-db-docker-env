@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-387 -- PR-13b-1b: Enable TLS on `pg-streaming` (`#1129`)
+- **Meta**: `2026-12-08` | `#1129` | `feat/issue-1129-pg-streaming-tls` | enabled server TLS (`ssl=on`, `0600` key copy), `verify-ca` replication (`psql`, `pg_basebackup`, `primary_conninfo`), and catalog `TLSDir`/`RequiredCerts` on `pg-streaming` (`< 15K`; `pg-logical`/`pg-birep` follow in `PR-13b-1c`).
+
 ### ACT-386 -- PR-13b-1a: Enable TLS on `pg17-baseline` (`#1127`)
 - **Meta**: `2026-12-08` | `#1127` | `feat/issue-1127-pg17-clusters-tls` | enabled server TLS (`ssl=on`, `0600` key copy), `verify-ca` replication (`pg_basebackup`, `primary_conninfo`), and catalog `TLSDir`/`RequiredCerts` on `pg17-baseline`, plus `withTempDir(t)` in `TestPGStacks_UpRunsComposeAndSetupWithBucardoBuild` (`< 15K`; `pg-streaming`/`pg-logical`/`pg-birep` split to `PR-13b-1b`/`1c`).
 

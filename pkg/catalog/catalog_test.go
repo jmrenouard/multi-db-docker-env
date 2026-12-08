@@ -141,6 +141,7 @@ func TestCatalog_ClusterComposeAndCerts(t *testing.T) {
 		"mongo":    {"ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem"},
 		"mongo8":        {"ssl/mongo8/ca.pem", "ssl/mongo8/mongodb.pem"},
 		"pg17-baseline": {"ssl/pg17-baseline/ca-cert.pem", "ssl/pg17-baseline/server.crt"},
+		"pg-streaming":  {"ssl/pg-streaming/ca-cert.pem", "ssl/pg-streaming/server.crt"},
 	}
 	for id, want := range wantCerts {
 		e, ok := c.Lookup(id)
@@ -163,7 +164,7 @@ func TestCatalog_ClusterComposeAndCerts(t *testing.T) {
 }
 
 func TestCatalog_MetadataAndHelpers(t *testing.T) {
-	c, want := DefaultCatalog(), []string{"ssl", "ssl/postgres", "ssl/innodb", "ssl/innodb97", "ssl/patroni", "ssl/pgpool", "ssl/mongo", "ssl/mongo8", "ssl/pg17-baseline"}
+	c, want := DefaultCatalog(), []string{"ssl", "ssl/postgres", "ssl/innodb", "ssl/innodb97", "ssl/patroni", "ssl/pgpool", "ssl/mongo", "ssl/mongo8", "ssl/pg17-baseline", "ssl/pg-streaming"}
 	if got := c.TLSDirs(); !slices.Equal(got, want) || !slices.Equal(TLSDirs(), want) {
 		t.Fatalf("TLSDirs=%v", got)
 	}
