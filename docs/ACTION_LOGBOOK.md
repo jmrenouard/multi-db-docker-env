@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-342 -- PR-6a-1: Remove Unused `/api/solution` Query/Admin Routes (`#1039`)
+- **Meta**: `2026-12-07` | `#1039` | `refactor/issue-1039-remove-unused-solution-routes` | deleted `query`, `admin`, `admin/kill` routes/handlers from `pkg/webui/catalog_admin.go` and updated `catalog_admin_test.go` (404 checks); queued `datasets`/`datasets/inject` + dead `engine_exec.go`/`datasets.go` helpers for `PR-6a-2` (`< 15K`).
+
 ### ACT-341 -- PR-5b-2: Wire `mdb bench --json` (`#1037`)
 - **Meta**: `2026-12-07` | `#1037` | `feat/issue-1037-wire-mdb-bench-json` | `runBenchCmd --json` across all 4 strategies (`commands_bench.go`), `test_perf_mongo.sh`, `commands_lifecycle.go`, `main_test.go` (`< 15K`).
 

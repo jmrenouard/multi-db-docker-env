@@ -12,6 +12,7 @@
 - refactor: migrate pkg/webui/status.go and pkg/webui/datasets.go from DefaultProfiles/ClusterProfile to s.env and pkg/catalog (Closes #1005).
 - refactor: add catalog env/statsPort helpers on Server and migrate CLI UI, embed, haproxy, and core/status tests to pkg/catalog (Closes #1003).
 - refactor: delete opsTopoSpec, opsProxyDef, opsPodDef, and opsSpecForEnv and drive opsBuildEnvAccess directly from pkg/catalog (Closes #1001).
+- refactor: delete unused /api/solution/{env}/{query,admin,admin/kill} routes and handlers in catalog_admin.go (Closes #1039).
 - refactor: delete opsSpecMatchesContainer and switch status, server, query, ops_backup, and ops_test directly to pkg/catalog (Closes #999).
 - refactor: delete opsClusterSpecs, opsHA, and opsPods and back opsSpecForEnv/proxy metadata from pkg/catalog (Closes #997).
 - refactor: remove pg_multimaster.go, generate topology.DefaultRegistry() from pkg/catalog, and use catalog.TLSDirs() in mdb doctor (Closes #995).
