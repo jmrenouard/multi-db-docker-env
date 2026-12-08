@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-360 -- PR-8a-3: Variables Admin (`#1075`)
+- **Meta**: `2026-12-07` | `#1075` | `feat/issue-1075-multi-engine-variables-admin` | added PG/CRDB tuning and YugabyteDB read-only `pg_settings` to `/api/admin/variables` (`validateTunableValue`, `< 15K`).
+
 ### ACT-359 -- PR-8a-2: Multi-Engine Write Admin (`users`) (`#1073`)
 - **Meta**: `2026-12-07` | `#1073` | `feat/issue-1073-multi-engine-users-admin` | added PostgreSQL, CockroachDB, YugabyteDB, and MongoDB `create`/`grant`/`drop` user admin in `admin_server.go` (`isProtectedUser`, role allowlist, CRDB insecure handling, `ON_ERROR_STOP` / `try-catch`, secret redaction) + unit tests (`< 15K`).
 
