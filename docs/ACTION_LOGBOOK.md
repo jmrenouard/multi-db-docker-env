@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-365 -- PR-10a: HAProxy for Direct PG Stacks 1 (`#1085`)
+- **Meta**: `2026-12-07` | `#1085` | `feat/issue-1085-haproxy-pg-stacks-1` | added `conf/haproxy/{pg17_baseline,pg_streaming,pg_logical,pg18_streaming}.cfg`, Compose `haproxy_*` services, Go catalog `Proxies`, `e2eImages`, and `test_repo_static.py` checks (`< 15K`).
+
 ### ACT-364 -- PR-9: Unify HAProxy Configs (`#1083`)
 - **Meta**: `2026-12-07` | `#1083` | `refactor/issue-1083-unify-haproxy-cfgs` | moved 5 `scripts/*/haproxy.cfg` to `conf/haproxy/*.cfg`, updated Compose mounts, added `mongo2..3`/`mongo8_n2..3` backends, updated `test_repo_static.py` (`< 15K`).
 

@@ -61,7 +61,7 @@ var e2eImages = []imageSpec{
 	sImg("postgres:16", "postgres16"),
 	sImg("postgres:15", "postgres15"),
 	kImg("haproxy:lts", "galera,repli,innodb,innodb97,mongo,mongo8,pgpool"),
-	kImg("haproxy:lts-alpine", "pg-birep,pg18-birep,pgedge,cockroach,yugabyte"),
+	kImg("haproxy:lts-alpine", "pg17-baseline,pg-streaming,pg-logical,pg-birep,pg18-streaming,pg18-birep,pgedge,cockroach,yugabyte"),
 	kImg("mongo:7.0", "mongo"),
 	kImg("mongo:8.0", "mongo8"),
 	kImg("pgpool/pgpool:4.4.3", "pgpool"),
