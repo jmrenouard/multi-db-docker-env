@@ -189,7 +189,7 @@ var (
 		"innodb97": {"innodb97", "MySQL97-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"}},
 		"mongo":   {"mongo", "MongoDB-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo_n1", "mongo_n2", "mongo_n3", "haproxy_mongo"}},
 		"mongo8":  {"mongo8", "MongoDB8-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo8_n1", "mongo8_n2", "mongo8_n3", "haproxy_mongo8"}},
-		"patroni": {"patroni", "Patroni-Cluster", "ca-cert.pem", "server.crt", "", "", []string{"localhost", "etcd1", "etcd2", "etcd3", "node1", "node2", "node3", "haproxy", "pgbouncer"}},
+		"patroni": {"patroni", "Patroni-Cluster", "ca.crt", "postgresql-server.crt", "postgresql-client.crt", "haproxy.pem", []string{"localhost", "etcd1", "etcd2", "etcd3", "node1", "node2", "node3", "haproxy", "haproxy-patroni", "pgbouncer"}},
 		"pgpool":  {"pgpool", "PostgreSQL-PgPool", "ca-cert.pem", "server.crt", "", "", []string{"localhost", "pgpool", "node1", "node2", "node3", "pg_node1", "pg_node2", "pg_node3", "haproxy_pgpool"}},
 	}
 )
@@ -223,8 +223,8 @@ func (p *PKIEngine) GenerateTopologyCerts(topology string) error {
 		return p.SaveKeyPair(dir, name, keyName(name), kp, 0600)
 	}
 	ips := []net.IP{net.ParseIP("127.0.0.1")}
-	signAndSave := func(certName, suffix string, isClient bool, ca *KeyPair) (*KeyPair, error) {
-		kp, err := p.GenerateSignedCert(CertSpec{Name: spec.cn + suffix, DNSNames: spec.dns, IPAddresses: ips, IsClient: isClient}, ca)
+	signAndSave := func(certName, cn string, dns []string, pIPs []net.IP, isClient bool, ca *KeyPair) (*KeyPair, error) {
+		kp, err := p.GenerateSignedCert(CertSpec{Name: cn, CommonName: cn, DNSNames: dns, IPAddresses: pIPs, IsClient: isClient}, ca)
 		if err != nil {
 			return nil, err
 		}
@@ -234,6 +234,33 @@ func (p *PKIEngine) GenerateTopologyCerts(topology string) error {
 		return kp, nil
 	}
 
+	if strings.EqualFold(topology, "patroni") {
+		dns, pIPs := patroniSANs(spec.dns, ips)
+		caKP, err := p.GenerateCA(CertSpec{Name: spec.cn, CommonName: "Patroni-Cluster-CA", DNSNames: dns, IPAddresses: pIPs})
+		if err != nil {
+			return err
+		}
+		if err := save(spec.caCert, caKP); err != nil {
+			return err
+		}
+		var pgSrv *KeyPair
+		for _, n := range []string{"etcd-server", "patroni-api", "postgresql-server", "pgbouncer"} {
+			kp, err := signAndSave(n+".crt", n, dns, pIPs, false, caKP)
+			if err != nil {
+				return err
+			}
+			if n == "postgresql-server" {
+				pgSrv = kp
+			}
+		}
+		for _, c := range [][2]string{{"etcd-client", envOr("ETCD_PATRONI_USER", "patroni")}, {"postgresql-client", envOr("REPLICATOR_USER", "replicator")}} {
+			if _, err := signAndSave(c[0]+".crt", c[1], dns, pIPs, true, caKP); err != nil {
+				return err
+			}
+		}
+		return p.SaveCombinedPEM(dir, spec.combined, pgSrv.CertPEM, pgSrv.KeyPEM, 0600)
+	}
+
 	caKP, err := p.GenerateCA(CertSpec{Name: spec.cn, DNSNames: spec.dns, IPAddresses: ips})
 	if err != nil {
 		return err
@@ -241,12 +268,12 @@ func (p *PKIEngine) GenerateTopologyCerts(topology string) error {
 	if err := save(spec.caCert, caKP); err != nil {
 		return err
 	}
-	srvKP, err := signAndSave(spec.srvCert, "-Server", false, caKP)
+	srvKP, err := signAndSave(spec.srvCert, spec.cn+"-Server", spec.dns, ips, false, caKP)
 	if err != nil {
 		return err
 	}
 	if spec.cliCert != "" {
-		if _, err := signAndSave(spec.cliCert, "-Client", true, caKP); err != nil {
+		if _, err := signAndSave(spec.cliCert, spec.cn+"-Client", spec.dns, ips, true, caKP); err != nil {
 			return err
 		}
 	}
@@ -254,6 +281,38 @@ func (p *PKIEngine) GenerateTopologyCerts(topology string) error {
 		return p.SaveCombinedPEM(dir, spec.combined, srvKP.CertPEM, srvKP.KeyPEM, 0600)
 	}
 	return nil
+}
+
+func envOr(k, def string) string {
+	if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+		return v
+	}
+	return def
+}
+
+func patroniSANs(base []string, baseIPs []net.IP) ([]string, []net.IP) {
+	dns := append([]string{}, base...)
+	ips := append([]net.IP{}, baseIPs...)
+	for _, tok := range strings.Split(os.Getenv("EXTRA_SANS"), ",") {
+		tok = strings.TrimSpace(tok)
+		if tok == "" {
+			continue
+		}
+		if strings.HasPrefix(tok, "DNS:") {
+			if v := strings.TrimSpace(strings.TrimPrefix(tok, "DNS:")); v != "" {
+				dns = append(dns, v)
+			}
+		} else if strings.HasPrefix(tok, "IP:") {
+			if ip := net.ParseIP(strings.TrimSpace(strings.TrimPrefix(tok, "IP:"))); ip != nil {
+				ips = append(ips, ip)
+			}
+		} else if ip := net.ParseIP(tok); ip != nil {
+			ips = append(ips, ip)
+		} else {
+			dns = append(dns, tok)
+		}
+	}
+	return dns, ips
 }
 
 func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
@@ -271,7 +330,16 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 	if spec.sub != "" {
 		dir = filepath.Join(p.BaseDir, spec.sub)
 	}
-	for _, f := range runtimeTLSFiles(spec) {
+	files := runtimeTLSFiles(spec)
+	certs := []string{spec.srvCert, spec.cliCert}
+	if strings.EqualFold(topology, "patroni") {
+		files = []string{spec.caCert, spec.combined}
+		certs = []string{"etcd-server.crt", "patroni-api.crt", "postgresql-server.crt", "pgbouncer.crt", "etcd-client.crt", "postgresql-client.crt"}
+		for _, c := range certs {
+			files = append(files, c, keyName(c))
+		}
+	}
+	for _, f := range files {
 		if info, err := os.Stat(filepath.Join(dir, f)); err != nil || info.Size() == 0 {
 			return false, fmt.Errorf("missing or empty %s", f)
 		}
@@ -280,7 +348,12 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	for _, c := range []string{spec.srvCert, spec.cliCert} {
+	isPatroni := strings.EqualFold(topology, "patroni")
+	wantCN := map[string]string{
+		"etcd-client.crt":       envOr("ETCD_PATRONI_USER", "patroni"),
+		"postgresql-client.crt": envOr("REPLICATOR_USER", "replicator"),
+	}
+	for _, c := range certs {
 		if c == "" {
 			continue
 		}
@@ -292,7 +365,11 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if c == spec.srvCert {
+		exp, isCli := wantCN[c]
+		if isPatroni && isCli && cert.Subject.CommonName != exp {
+			return false, fmt.Errorf("%s CN %q != %q", c, cert.Subject.CommonName, exp)
+		}
+		if c == spec.srvCert || (isPatroni && !isCli) {
 			have := make(map[string]bool, len(cert.DNSNames))
 			for _, d := range cert.DNSNames {
 				have[d] = true
@@ -300,6 +377,18 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 			for _, req := range spec.dns {
 				if !have[req] {
 					return false, fmt.Errorf("%s missing required SAN %q", c, req)
+				}
+			}
+			if isPatroni {
+				hasLoop := false
+				for _, ip := range cert.IPAddresses {
+					if ip.Equal(net.ParseIP("127.0.0.1")) {
+						hasLoop = true
+						break
+					}
+				}
+				if !hasLoop {
+					return false, fmt.Errorf("%s missing required IP SAN 127.0.0.1", c)
 				}
 			}
 		}
