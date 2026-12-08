@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-359 -- PR-8a-2: Multi-Engine Write Admin (`users`) (`#1073`)
+- **Meta**: `2026-12-07` | `#1073` | `feat/issue-1073-multi-engine-users-admin` | added PostgreSQL, CockroachDB, YugabyteDB, and MongoDB `create`/`grant`/`drop` user admin in `admin_server.go` (`isProtectedUser`, role allowlist, CRDB insecure handling, `ON_ERROR_STOP` / `try-catch`, secret redaction) + unit tests (`< 15K`).
+
 ### ACT-358 -- PR-8a-1: Multi-Engine Write Admin (`schemas`) (`#1071`)
 - **Meta**: `2026-12-07` | `#1071` | `feat/issue-1071-multi-engine-write-admin` | added PostgreSQL, CockroachDB, YugabyteDB, and MongoDB create/drop write support in `pkg/webui/admin_server.go` (`POST /api/admin/schemas`) with `reSQLIdent`/`reMongoDB` and expanded `systemSchemas` guards plus unit tests in `admin_test.go`; `users` (`PR-8a-2`) and `variables` (`PR-8a-3`) deferred to keep PR `< 10K`.
 
