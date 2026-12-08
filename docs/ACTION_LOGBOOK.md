@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-389 -- PR-13b-2a: Enable TLS on `pg18-streaming` (`#1133`)
+- **Meta**: `2026-12-08` | `#1133` | `feat/issue-1133-pg18-streaming-tls` | enabled server TLS (`ssl=on`, `0600` key copy) across `pg18_standalone`, `pg18_stream_primary`, and `pg18_stream_standby`, `verify-ca` replication (`psql`, `pg_basebackup`, `primary_conninfo`), and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
+
 ### ACT-388 -- PR-13b-1c: Enable TLS on `pg-logical` & `pg-birep` (`#1131`)
 - **Meta**: `2026-12-08` | `#1131` | `feat/issue-1131-pg-logical-birep-tls` | enabled server TLS (`ssl=on`, `0600` key copy) on `docker-compose-pg-{logical,birep}.yml`, `verify-ca` subscription connections in `scripts/pg_common/setup_{logical,birep}.sh`, and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
 

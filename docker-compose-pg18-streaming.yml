@@ -12,6 +12,11 @@ services:
       POSTGRES_USER: ${PG_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       POSTGRES_DB: ${PG_DB:-labdb}
+    entrypoint:
+      - sh
+      - -c
+      - mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key && exec docker-entrypoint.sh "$$@"
+      - _
     command:
       - postgres
       - -c
@@ -46,10 +51,19 @@ services:
       - io_workers=${PG18_IO_WORKERS:-4}
       - -c
       - log_error_verbosity=verbose
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/var/lib/postgresql/ssl/server.crt
+      - -c
+      - ssl_key_file=/var/lib/postgresql/ssl/server.key
+      - -c
+      - ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
     ports:
       - "${BIND_ADDR:-127.0.0.1}:15531:5432"
     volumes:
       - pg18_standalone_data:/var/lib/postgresql
+      - ./ssl/pg18-streaming:/tmp/ssl-src:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
@@ -71,6 +85,7 @@ services:
       - bash
       - -c
       - |
+        mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key
         mkdir -p /docker-entrypoint-initdb.d
         printf 'echo "host replication all all scram-sha-256" >> "$$PGDATA/pg_hba.conf"\n' > /docker-entrypoint-initdb.d/01_rep_hba.sh
         chmod +x /docker-entrypoint-initdb.d/01_rep_hba.sh
@@ -95,11 +110,16 @@ services:
           -c jit=${PG_JIT:-off} \
           -c io_method=${PG18_IO_METHOD:-worker} \
           -c io_workers=${PG18_IO_WORKERS:-4} \
-          -c log_error_verbosity=verbose
+          -c log_error_verbosity=verbose \
+          -c ssl=on \
+          -c ssl_cert_file=/var/lib/postgresql/ssl/server.crt \
+          -c ssl_key_file=/var/lib/postgresql/ssl/server.key \
+          -c ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
     ports:
       - "${BIND_ADDR:-127.0.0.1}:15534:5432"
     volumes:
       - pg18_stream_primary_data:/var/lib/postgresql
+      - ./ssl/pg18-streaming:/tmp/ssl-src:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
@@ -121,6 +141,7 @@ services:
       - bash
       - -c
       - |
+        mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key
         PGD="$${PGDATA:-/var/lib/postgresql/18/docker}"
         if [ ! -f "$$PGD/PG_VERSION" ]; then
           mkdir -p "$$PGD"
@@ -130,13 +151,13 @@ services:
             sleep 1
           done
           t=0
-          until PGPASSWORD="$$POSTGRES_PASSWORD" psql -h pg18_stream_primary -p 5432 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc \
+          until PGPASSWORD="$$POSTGRES_PASSWORD" PGSSLMODE=verify-ca PGSSLROOTCERT=/var/lib/postgresql/ssl/ca-cert.pem psql -h pg18_stream_primary -p 5432 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc \
             "SELECT pg_create_physical_replication_slot('slot_pg18_standby') WHERE NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name='slot_pg18_standby');" >/dev/null 2>&1; do
             t=$$((t+1)); [ "$$t" -ge 30 ] && { echo "Slot timeout" >&2; exit 1; }
             sleep 1
           done
           t=0
-          until rm -rf "$$PGD"/* && PGPASSWORD="$$POSTGRES_PASSWORD" pg_basebackup -h pg18_stream_primary -p 5432 -U "$$POSTGRES_USER" -D "$$PGD" -Fp -Xs -P -R -S slot_pg18_standby; do
+          until rm -rf "$$PGD"/* && PGPASSWORD="$$POSTGRES_PASSWORD" PGSSLMODE=verify-ca PGSSLROOTCERT=/var/lib/postgresql/ssl/ca-cert.pem pg_basebackup -h pg18_stream_primary -p 5432 -U "$$POSTGRES_USER" -D "$$PGD" -Fp -Xs -P -R -S slot_pg18_standby; do
             t=$$((t+1)); [ "$$t" -ge 30 ] && { echo "pg_basebackup timeout" >&2; exit 1; }
             sleep 1
           done
@@ -144,7 +165,7 @@ services:
           esc_guc() { local s="$${1//\\/\\\\}"; printf '%s' "$${s//\'/\'\'}"; }
           u_e="$$(esc_guc "$$(esc_lp "$$POSTGRES_USER")")"
           p_e="$$(esc_guc "$$(esc_lp "$$POSTGRES_PASSWORD")")"
-          printf "primary_conninfo = 'host=pg18_stream_primary port=5432 user=%s password=%s application_name=pg18_stream_standby'\n" "$$u_e" "$$p_e" >> "$$PGD/postgresql.auto.conf"
+          printf "primary_conninfo = 'host=pg18_stream_primary port=5432 user=%s password=%s application_name=pg18_stream_standby sslmode=verify-ca sslrootcert=/var/lib/postgresql/ssl/ca-cert.pem'\n" "$$u_e" "$$p_e" >> "$$PGD/postgresql.auto.conf"
           printf "primary_slot_name = 'slot_pg18_standby'\n" >> "$$PGD/postgresql.auto.conf"
           chown -R postgres:postgres /var/lib/postgresql
           chmod 700 "$$PGD"
@@ -166,11 +187,16 @@ services:
           -c jit=${PG_JIT:-off} \
           -c io_method=${PG18_IO_METHOD:-worker} \
           -c io_workers=${PG18_IO_WORKERS:-4} \
-          -c log_error_verbosity=verbose
+          -c log_error_verbosity=verbose \
+          -c ssl=on \
+          -c ssl_cert_file=/var/lib/postgresql/ssl/server.crt \
+          -c ssl_key_file=/var/lib/postgresql/ssl/server.key \
+          -c ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
     ports:
       - "${BIND_ADDR:-127.0.0.1}:15535:5432"
     volumes:
       - pg18_stream_standby_data:/var/lib/postgresql
+      - ./ssl/pg18-streaming:/tmp/ssl-src:ro
     depends_on:
       pg18_stream_primary:
         condition: service_healthy
