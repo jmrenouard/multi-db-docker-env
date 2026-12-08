@@ -257,7 +257,7 @@ func (s *Server) handleOpsAccess(w http.ResponseWriter, r *http.Request) {
 	var selected OpsEnvAccess
 	envsOut := runningList
 	if reqEnv != "" {
-		env, ok := opsLookupEnv(reqEnv)
+		env, _, ok := s.resolveActiveEnv(reqEnv)
 		if !ok {
 			opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
 			return
@@ -275,7 +275,7 @@ func (s *Server) handleOpsAccess(w http.ResponseWriter, r *http.Request) {
 			selected = runningList[0]
 		}
 		if selected.Env == "" {
-			if def, ok := opsLookupEnv(s.env.ID); ok {
+			if def, _, ok := s.resolveActiveEnv(s.env.ID); ok {
 				selected = opsBuildEnvAccess(def, live)
 			}
 		}

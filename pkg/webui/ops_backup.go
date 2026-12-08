@@ -26,11 +26,11 @@ const opsJobTimeout = 10 * time.Minute
 var (
 	errOpsRestoreBusy = errors.New("restore already running")
 	opsBackupDir      = "backups"
-	opsStreamExec  = defaultOpsStreamExec
-	opsRemove      = os.Remove
-	opsValidFileRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.(sql|archive|gz)$`)
-	opsValidDBRe   = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$`)
-	opsEnvPrefixRe = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9-]*?)_\d{8}_\d{6}`)
+	opsStreamExec     = defaultOpsStreamExec
+	opsRemove         = os.Remove
+	opsValidFileRe    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.(sql|archive|gz)$`)
+	opsValidDBRe      = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$`)
+	opsEnvPrefixRe    = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9-]*?)_\d{8}_\d{6}`)
 )
 
 func init() { opsRouteRegistrar = (*Server).registerOpsRoutes }
@@ -154,16 +154,6 @@ func opsCatalogEnvs() []catalog.Environment {
 	return catalog.DefaultCatalog().Filter("", "", true, false)
 }
 
-func opsLookupEnv(id string) (catalog.Environment, bool) {
-	t := strings.ToLower(strings.TrimSpace(id))
-	for _, e := range opsCatalogEnvs() {
-		if e.ID == t {
-			return e, true
-		}
-	}
-	return catalog.Environment{}, false
-}
-
 // opsValidateFilename enforces a strict basename allowlist inside opsBackupDir.
 func opsValidateFilename(name string) (string, error) {
 	if name == "" || strings.Contains(name, "..") || strings.ContainsAny(name, `/\`) || filepath.Base(name) != name || !opsValidFileRe.MatchString(name) {
@@ -184,7 +174,7 @@ func opsInferEnvEngine(filename string) (string, string) {
 	} else if i := strings.Index(filename, "_"); i > 0 {
 		envID = strings.ToLower(filename[:i])
 	}
-	if env, ok := opsLookupEnv(envID); ok {
+	if env, ok := catalog.DefaultCatalog().Lookup(envID); ok && env.Status == catalog.StatusActive {
 		return env.ID, env.Engine
 	}
 	if strings.HasSuffix(strings.ToLower(filename), ".archive") {
@@ -387,8 +377,8 @@ func (s *Server) handleOpsBackupCreate(w http.ResponseWriter, r *http.Request) {
 	if !opsDecode(w, r, &req) {
 		return
 	}
-	env, ok := opsLookupEnv(req.Env)
-	if !ok {
+	env, _, ok := s.resolveActiveEnv(req.Env)
+	if strings.TrimSpace(req.Env) == "" || !ok {
 		opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
 		return
 	}
@@ -520,8 +510,8 @@ func (s *Server) handleOpsBackupRestore(w http.ResponseWriter, r *http.Request) 
 		opsErr(w, http.StatusBadRequest, "restore requires confirm:true")
 		return
 	}
-	env, ok := opsLookupEnv(req.Env)
-	if !ok {
+	env, _, ok := s.resolveActiveEnv(req.Env)
+	if strings.TrimSpace(req.Env) == "" || !ok {
 		opsErr(w, http.StatusBadRequest, "unknown or EOL environment")
 		return
 	}
