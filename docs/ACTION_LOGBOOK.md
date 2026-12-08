@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-393 -- PR-13c-2a: Enable mTLS on `cockroach` Stack & Scripts (`#1141`)
+- **Meta**: `2026-12-08` | `#1141` | `feat/issue-1141-cockroach-tls` | enabled mTLS (`--certs-dir=/cockroach/certs`, `0600` key copy, HTTPS healthchecks) in `docker-compose-cockroach.yml`, HAProxy SSL/CA backend checks in `conf/haproxy/cockroach.cfg`, and `--certs-dir`/`verify-ca` in `scripts/cockroach/setup_cockroach.sh` and `tests/test_cockroach.sh` (`< 15K`; Go callers and catalog follow in `PR-13c-2b`/`2c`).
+
 ### ACT-392 -- PR-13c-1: Enable TLS on `citus` & `yt-cluster` (`#1139`)
 - **Meta**: `2026-12-08` | `#1139` | `feat/issue-1139-citus-yt-tls` | enabled server TLS (`ssl=on`, `0600` key copy) across `docker-compose-{citus,yt-cluster}.yml`, `PGSSLMODE=verify-ca` + `PGSSLROOTCERT` on Citus nodes, and catalog `TLSDir`/`RequiredCerts` (`< 15K`).
 
