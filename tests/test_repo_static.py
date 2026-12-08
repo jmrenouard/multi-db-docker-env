@@ -488,6 +488,10 @@ grep -q "PositionalDir" "$tmp/out/custom.html"
             self.assertIn(st, mk)
         self.assertIn("test: test-config", mk)
         self.assertIn(".my.cnf.bak", mk)
+        self.assertIn("docker compose -f $(CQ) down -v --remove-orphans", mk)
+        repli = (ROOT / "docker-compose-repli.yml").read_text(encoding="utf-8")
+        self.assertTrue(all(f"repli_data_0{i}:/var/lib/mysql" in repli for i in (1, 2, 3)) and "./datadir_0" not in repli)
+        self.assertIn("${GALERA_LB_PORT:-3307}:3306", (ROOT / "docker-compose-galera.yml").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -371,7 +371,7 @@ fi
 
 echo -e "\n12. 🎯 Router Connectivity Test..."
 write_report "### Router Connectivity Test"
-ROUTER_PORT="${GALERA_LB_PORT:-${GALERA_ROUTER_PORT:-3306}}"
+ROUTER_PORT="${GALERA_LB_PORT:-${GALERA_ROUTER_PORT:-3307}}"
 if run_sql $ROUTER_PORT "SELECT 1" > /dev/null 2>&1; then
     PASS=$((PASS + 1))
     echo "✅ Router connection verified on port $ROUTER_PORT"
@@ -503,7 +503,7 @@ cat <<EOF > "$REPORT_HTML"
             </h3>
             <div class="mermaid flex justify-center py-4">
 graph TD
-    Client[Client / App] -->|Port 3306| LB[HAProxy LB<br/>10.6.0.100]
+    Client[Client / App] -->|Port 3307| LB[HAProxy LB<br/>10.6.0.100]
     
     subgraph Galera_Cluster [Galera Cluster: 10.6.0.0/24]
         LB -->|Port 3511| G1["mariadb-g1 (Node 1)"]

@@ -10,10 +10,16 @@ x-template: &template
   image: mariadb_ssh:004
   restart: unless-stopped
   environment:
-    - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
+    - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:-rootpass}
     # Expert Tip: Sets internal DNS for name resolution
     - MARIADB_ROOT_HOST=%
     - MARIADB_GALERA_BOOTSTRAP=${MARIADB_GALERA_BOOTSTRAP:-0}
+  healthcheck:
+    test: ["CMD-SHELL", "MYSQL_PWD=\"$$MARIADB_ROOT_PASSWORD\" mariadb-admin ping -h 127.0.0.1 -uroot --silent"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+    start_period: 30s
   networks:
     backend_galera:
 
@@ -21,10 +27,11 @@ services:
   # 🟢 Server 1
   galera_01:
     <<: *template
+    container_name: galera_01
     hostname: galera01
     ports:
-      - "24001:22"
-      - "3511:3306"
+      - "${BIND_ADDR:-127.0.0.1}:24001:22"
+      - "${BIND_ADDR:-127.0.0.1}:3511:3306"
     volumes:
       - "galera_data_01:/var/lib/mysql"
       - "./gbackups_01:/backups"
@@ -41,10 +48,11 @@ services:
   # 🟢 Server 2
   galera_02:
     <<: *template
+    container_name: galera_02
     hostname: galera02
     ports:
-      - "24002:22"
-      - "3512:3306"
+      - "${BIND_ADDR:-127.0.0.1}:24002:22"
+      - "${BIND_ADDR:-127.0.0.1}:3512:3306"
     volumes:
       - "galera_data_02:/var/lib/mysql"
       - "./gbackups_02:/backups"
@@ -61,10 +69,11 @@ services:
   # 🟢 Server 3
   galera_03:
     <<: *template
+    container_name: galera_03
     hostname: galera03
     ports:
-      - "24003:22" # SSH port correction to follow logic (22003 or 2322 depending on choice, here 2313 for variety)
-      - "3513:3306"
+      - "${BIND_ADDR:-127.0.0.1}:24003:22"
+      - "${BIND_ADDR:-127.0.0.1}:3513:3306"
     volumes:
       - "galera_data_03:/var/lib/mysql"
       - "./gbackups_03:/backups"
@@ -85,8 +94,13 @@ services:
     volumes:
       - ./conf/haproxy-galera.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     ports:
-      - "${GALERA_LB_PORT:-3306}:3306"
-      - "8404:8404"
+      - "${BIND_ADDR:-127.0.0.1}:${GALERA_LB_PORT:-3307}:3306"
+      - "${BIND_ADDR:-127.0.0.1}:8404:8404"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8404 && printf 'GET /stats HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r l <&3 && [[ $$l == *200* ]]"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     networks:
       backend_galera:
         ipv4_address: 10.6.0.100

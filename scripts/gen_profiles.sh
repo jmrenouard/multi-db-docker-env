@@ -48,7 +48,7 @@ cat << EOF > "$GALERA_PROFILE"
 alias mariadb-g1='MYSQL_PWD="$PASS" mariadb -h 127.0.0.1 -P 3511 -u$USER'
 alias mariadb-g2='MYSQL_PWD="$PASS" mariadb -h 127.0.0.1 -P 3512 -u$USER'
 alias mariadb-g3='MYSQL_PWD="$PASS" mariadb -h 127.0.0.1 -P 3513 -u$USER'
-alias mariadb-galera-lb='MYSQL_PWD="$PASS" mariadb -h 127.0.0.1 -P 3306 -u$USER'
+alias mariadb-galera-lb='MYSQL_PWD="$PASS" mariadb -h 127.0.0.1 -P 3307 -u$USER'
 alias ssh-g1='ssh -i ./id_rsa -p 24001 root@127.0.0.1 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
 alias ssh-g2='ssh -i ./id_rsa -p 24002 root@127.0.0.1 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
 alias ssh-g3='ssh -i ./id_rsa -p 24003 root@127.0.0.1 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'

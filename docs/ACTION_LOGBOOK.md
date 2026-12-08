@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-375 -- PR-12a: Standardize Galera & Repli Compose Files (`#1105`)
+- **Meta**: `2026-12-08` | `#1105` | `fix/issue-1105-standardize-galera-repli` | standardized `docker-compose-{galera,repli}.yml`, `Makefile` `clean-%` (`down -v`), catalog/tests/profiles (`< 15K`; docs `:3307` follow-up).
+
 ### ACT-374 -- PR-11b-2d: Sync Patroni FR Docs & Tests (`#1103`)
 - **Meta**: `2026-12-07` | `#1103` | `docs/issue-1103-sync-patroni-fr-docs` | synced 4 FR reference docs, `scripts/gen_ssl_patroni.sh`, and `tests/test_repo_static.py` to `ssl/patroni/` + `./mdb pki gen patroni` (`< 15K`).
 

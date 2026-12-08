@@ -402,6 +402,7 @@ full-galera: clean-galera clean-ssl clean-reports bootstrap-galera down-galera u
 
 ## Utility
 $(addprefix clean-,$(MARIA_TOPOS)): clean-%: down-% ## Stop cluster and remove all data/backups (CAUTION!)
+	docker compose -f $(CQ) down -v --remove-orphans
 	@if [ "$*" = "galera" ]; then dirs="gdatadir_* gbackups_*"; wdirs="/workspace/gdatadir_* /workspace/gbackups_*"; else dirs="datadir_* backups_*"; wdirs="/workspace/datadir_* /workspace/backups_*"; fi; \
 	docker run --rm -v "$(CURDIR):/workspace" alpine sh -c "rm -rf $$wdirs" 2>/dev/null || rm -rf $$dirs
 
