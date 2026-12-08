@@ -15,17 +15,18 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 type CertSpec struct {
-	Name, CommonName string
-	ValidDays        int
-	DNSNames         []string
-	IPAddresses      []net.IP
-	IsCA, IsClient   bool
+	Name, CommonName         string
+	ValidDays                int
+	DNSNames                 []string
+	IPAddresses              []net.IP
+	IsCA, IsClient, DualAuth bool
 }
 
 type KeyPair struct {
@@ -98,10 +99,12 @@ func makeTemplate(spec CertSpec, isCA bool) *x509.Certificate {
 		tmpl.KeyUsage = x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature
 	} else {
 		tmpl.KeyUsage = x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment
-		if spec.IsClient {
+		if spec.DualAuth {
+			tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+		} else if spec.IsClient {
 			tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 		} else {
-			tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+			tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 		}
 	}
 	return tmpl
@@ -178,21 +181,51 @@ func (p *PKIEngine) VerifyCertBytes(caPEM, certPEM []byte) error {
 type topoSpec struct {
 	sub, cn, caCert, srvCert, cliCert, combined string
 	dns                                         []string
+	srvCN, cliCN                                string
+	dualAuth                                    bool
+	extraSrvs                                   []string
+}
+
+func pgTopo(sub string, dns ...string) topoSpec {
+	return topoSpec{sub: sub, cn: "PostgreSQL-" + sub, caCert: "ca-cert.pem", srvCert: "server.crt", dns: append([]string{"localhost"}, dns...)}
 }
 
 var (
 	allTopos    = []string{"mariadb", "innodb", "innodb97", "mongo", "mongo8", "patroni", "pgpool"}
-	mariadbSpec = topoSpec{"", "MariaDB", "ca-cert.pem", "server-cert.pem", "client-cert.pem", "", []string{"localhost", "mariadb", "galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03", "haproxy_galera", "haproxy_repli"}}
+	mariadbSpec = topoSpec{"", "MariaDB", "ca-cert.pem", "server-cert.pem", "client-cert.pem", "", []string{"localhost", "mariadb", "galera_01", "galera_02", "galera_03", "mariadb_01", "mariadb_02", "mariadb_03", "haproxy_galera", "haproxy_repli", "mysql-9.7", "mysql-8.4", "mariadb-12.3", "mariadb-11.8", "mariadb-11.4", "mariadb-10.11", "percona-server-8.4", "traefik-db-proxy"}, "", "", false, nil}
 	topoMap     = map[string]topoSpec{
 		"mariadb": mariadbSpec, "galera": mariadbSpec, "repli": mariadbSpec,
-		"innodb":  {"innodb", "MySQL-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql1", "mysql2", "mysql3", "mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"}},
-		"innodb97": {"innodb97", "MySQL97-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"}},
-		"mongo":   {"mongo", "MongoDB-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo_n1", "mongo_n2", "mongo_n3", "haproxy_mongo"}},
-		"mongo8":  {"mongo8", "MongoDB8-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo8_n1", "mongo8_n2", "mongo8_n3", "haproxy_mongo8"}},
-		"patroni": {"patroni", "Patroni-Cluster", "ca.crt", "postgresql-server.crt", "postgresql-client.crt", "haproxy.pem", []string{"localhost", "etcd1", "etcd2", "etcd3", "node1", "node2", "node3", "haproxy", "haproxy-patroni", "pgbouncer"}},
-		"pgpool":  {"pgpool", "PostgreSQL-PgPool", "ca-cert.pem", "server.crt", "", "", []string{"localhost", "pgpool", "node1", "node2", "node3", "pg_node1", "pg_node2", "pg_node3", "haproxy_pgpool"}},
+		"innodb":   {"innodb", "MySQL-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql1", "mysql2", "mysql3", "mysql_node1", "mysql_node2", "mysql_node3", "haproxy_innodb"}, "", "", false, nil},
+		"innodb97": {"innodb97", "MySQL97-InnoDB", "ca-cert.pem", "server-cert.pem", "", "", []string{"localhost", "mysql97_node1", "mysql97_node2", "mysql97_node3", "haproxy_innodb97"}, "", "", false, nil},
+		"mongo":    {"mongo", "MongoDB-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo_n1", "mongo_n2", "mongo_n3", "haproxy_mongo"}, "", "", false, nil},
+		"mongo8":   {"mongo8", "MongoDB8-RS", "ca.pem", "server.crt", "", "mongodb.pem", []string{"localhost", "mongo1", "mongo2", "mongo3", "mongo8_n1", "mongo8_n2", "mongo8_n3", "haproxy_mongo8"}, "", "", false, nil},
+		"patroni":  {"patroni", "Patroni-Cluster", "ca.crt", "postgresql-server.crt", "postgresql-client.crt", "haproxy.pem", []string{"localhost", "etcd1", "etcd2", "etcd3", "node1", "node2", "node3", "haproxy", "haproxy-patroni", "pgbouncer"}, "", "", true, nil},
+		"pgpool":   {"pgpool", "PostgreSQL-PgPool", "ca-cert.pem", "server.crt", "", "", []string{"localhost", "pgpool", "node1", "node2", "node3", "pg_node1", "pg_node2", "pg_node3", "haproxy_pgpool"}, "", "", false, nil},
 	}
 )
+
+func init() {
+	pg := func(s string, d ...string) { allTopos = append(allTopos, s); topoMap[s] = pgTopo(s, d...) }
+	for _, r := range [][]string{
+		{"postgres", "postgres-18", "postgres-17", "postgres-16", "postgres-15", "postgres18", "postgres17", "postgres16", "postgres15", "traefik-db-proxy"},
+		{"pg17-baseline", "pg17_standalone", "pg17_sync_primary", "pg17_sync_standby", "haproxy_pg17_baseline"},
+		{"pg-streaming", "pg_stream_primary", "pg_stream_standby", "haproxy_pg_streaming"},
+		{"pg-logical", "pg_logical_pub", "pg_logical_sub", "haproxy_pg_logical"},
+		{"pg-birep", "pg_birep_node1", "pg_birep_node2", "haproxy_pg_birep"},
+		{"pg18-streaming", "pg18_standalone", "pg18_stream_primary", "pg18_stream_standby", "haproxy_pg18_streaming"},
+		{"pg18-logical", "pg18_logical_pub", "pg18_logical_sub", "haproxy_pg18_logical"},
+		{"pg18-birep", "pg18_birep_node1", "pg18_birep_node2", "haproxy_pg18_birep"},
+		{"pgedge", "pgedge_node1", "pgedge_node2", "pgedge_node3", "haproxy_pgedge"},
+		{"bucardo", "bucardo_node1", "bucardo_node2", "bucardo_daemon", "haproxy_bucardo"},
+		{"citus", "citus_coord", "citus_worker1", "citus_worker2", "haproxy_citus"},
+		{"yt-cluster", "yt1", "yt2", "yt3", "haproxy_yt_cluster"},
+	} {
+		pg(r[0], r[1:]...)
+	}
+	allTopos = append(allTopos, "cockroach", "yugabyte")
+	topoMap["cockroach"] = topoSpec{"cockroach", "CockroachDB-Cluster", "ca.crt", "node.crt", "client.root.crt", "", []string{"localhost", "crdb_node1", "crdb_node2", "crdb_node3", "haproxy_cockroach"}, "node", "root", true, nil}
+	topoMap["yugabyte"] = topoSpec{"yugabyte", "YugabyteDB-Cluster", "ca.crt", "node.yb-node1.crt", "", "", []string{"localhost", "yb-node1", "yb-node2", "yb-node3", "yb_node1", "yb_node2", "yb_node3", "haproxy_yugabyte"}, "", "", true, []string{"node.yb-node2.crt", "node.yb-node3.crt"}}
+}
 
 func keyName(cert string) string {
 	if cert == "ca.pem" {
@@ -224,7 +257,7 @@ func (p *PKIEngine) GenerateTopologyCerts(topology string) error {
 	}
 	ips := []net.IP{net.ParseIP("127.0.0.1")}
 	signAndSave := func(certName, cn string, dns []string, pIPs []net.IP, isClient bool, ca *KeyPair) (*KeyPair, error) {
-		kp, err := p.GenerateSignedCert(CertSpec{Name: cn, CommonName: cn, DNSNames: dns, IPAddresses: pIPs, IsClient: isClient}, ca)
+		kp, err := p.GenerateSignedCert(CertSpec{Name: cn, CommonName: cn, DNSNames: dns, IPAddresses: pIPs, IsClient: isClient, DualAuth: spec.dualAuth && !isClient}, ca)
 		if err != nil {
 			return nil, err
 		}
@@ -268,12 +301,26 @@ func (p *PKIEngine) GenerateTopologyCerts(topology string) error {
 	if err := save(spec.caCert, caKP); err != nil {
 		return err
 	}
-	srvKP, err := signAndSave(spec.srvCert, spec.cn+"-Server", spec.dns, ips, false, caKP)
-	if err != nil {
-		return err
+	srvCN := spec.srvCN
+	if srvCN == "" {
+		srvCN = spec.cn + "-Server"
+	}
+	var srvKP *KeyPair
+	for i, cf := range append([]string{spec.srvCert}, spec.extraSrvs...) {
+		kp, err := signAndSave(cf, srvCN, spec.dns, ips, false, caKP)
+		if err != nil {
+			return err
+		}
+		if i == 0 {
+			srvKP = kp
+		}
 	}
 	if spec.cliCert != "" {
-		if _, err := signAndSave(spec.cliCert, spec.cn+"-Client", spec.dns, ips, true, caKP); err != nil {
+		cliCN := spec.cliCN
+		if cliCN == "" {
+			cliCN = spec.cn + "-Client"
+		}
+		if _, err := signAndSave(spec.cliCert, cliCN, spec.dns, ips, true, caKP); err != nil {
 			return err
 		}
 	}
@@ -331,7 +378,10 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 		dir = filepath.Join(p.BaseDir, spec.sub)
 	}
 	files := runtimeTLSFiles(spec)
-	certs := []string{spec.srvCert, spec.cliCert}
+	certs := append([]string{spec.srvCert}, spec.extraSrvs...)
+	if spec.cliCert != "" {
+		certs = append(certs, spec.cliCert)
+	}
 	if strings.EqualFold(topology, "patroni") {
 		files = []string{spec.caCert, spec.combined}
 		certs = []string{"etcd-server.crt", "patroni-api.crt", "postgresql-server.crt", "pgbouncer.crt", "etcd-client.crt", "postgresql-client.crt"}
@@ -369,7 +419,14 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 		if isPatroni && isCli && cert.Subject.CommonName != exp {
 			return false, fmt.Errorf("%s CN %q != %q", c, cert.Subject.CommonName, exp)
 		}
-		if c == spec.srvCert || (isPatroni && !isCli) {
+		isSrv := c == spec.srvCert || slices.Contains(spec.extraSrvs, c)
+		if !isPatroni && ((isSrv && spec.srvCN != "" && cert.Subject.CommonName != spec.srvCN) || (c == spec.cliCert && spec.cliCN != "" && cert.Subject.CommonName != spec.cliCN)) {
+			return false, fmt.Errorf("%s CN %q", c, cert.Subject.CommonName)
+		}
+		if e := cert.ExtKeyUsage; !isPatroni && isSrv && spec.dualAuth && (!slices.Contains(e, x509.ExtKeyUsageServerAuth) || !slices.Contains(e, x509.ExtKeyUsageClientAuth)) {
+			return false, fmt.Errorf("%s missing dual-auth EKU", c)
+		}
+		if isSrv || (isPatroni && !isCli) {
 			have := make(map[string]bool, len(cert.DNSNames))
 			for _, d := range cert.DNSNames {
 				have[d] = true
@@ -421,7 +478,10 @@ func ParseOwner(owner string) (int, int, error) {
 }
 
 func runtimeTLSFiles(spec topoSpec) []string {
-	f := []string{spec.caCert, spec.srvCert, keyName(spec.srvCert)}
+	f := []string{spec.caCert}
+	for _, s := range append([]string{spec.srvCert}, spec.extraSrvs...) {
+		f = append(f, s, keyName(s))
+	}
 	if spec.cliCert != "" {
 		f = append(f, spec.cliCert, keyName(spec.cliCert))
 	}

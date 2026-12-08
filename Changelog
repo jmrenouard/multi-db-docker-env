@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- feat: extend pkg/pki with standalone, PG, CockroachDB, and YugabyteDB mTLS certs and dual-EKU checks (Closes #1123).
 - chore: standardize rootpass fallback across PG benchmark/matrix runners and add global pg_poc_ephemeral regression guard (Closes #1121).
 - chore: standardize pgedge, cockroach, and yugabyte BIND_ADDR port bindings and replace pg_poc_ephemeral defaults across pgedge and PG test scripts (Closes #1119).
 - chore: standardize PG stacks (pg18-birep, bucardo, citus, yt-cluster), bucardo_daemon healthcheck, and setup/test password defaults (Closes #1117).
