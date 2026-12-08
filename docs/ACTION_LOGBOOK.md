@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-346 -- PR-6b-2: Catalog-Driven `/haproxy-stats?env=<id>` & TLS HTML Stats Fetch (`#1047`)
+- **Meta**: `2026-12-07` | `#1047` | `fix/issue-1047-haproxy-stats-env-catalog` | updated `handleHAProxyHTML` (`?env=<id>`, `CustomEnv`, `400`/`404`, live container + `InternalStatsPort`/`StatsURI`/`TLS`) and `fetchHAProxy` (`OPENSSL`/`wget --no-check-certificate`), and added multi-env/TLS tests (`< 15K`).
+
 ### ACT-345 -- PR-6b-1: Catalog-Driven `annotateNodeProxyStatus` & UI Proxy Badges (`#1045`)
 - **Meta**: `2026-12-07` | `#1045` | `fix/issue-1045-catalog-driven-proxy-telemetry` | drove `annotateNodeProxyStatus` and `catalogProxyStatus` from `catalog.ProxySpec` (`RWBackend`/`ROBackend` + Compose container matching), removed regex fallback in `app.js`, and added multi-stack tests; queued `/haproxy-stats?env=` & TLS HTML fetch for `PR-6b-2` (`< 15K`).
 
