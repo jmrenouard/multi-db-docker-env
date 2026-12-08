@@ -1286,6 +1286,13 @@
 - **Applied Change / Fix**: Added `parsePrivateKeyPEM` + `verifyKeyMatchesCert` in `pkg/pki/cert.go`, validated every leaf key and `spec.combined` certificate/key pair against CA + `Equal(crypto.PublicKey)`, and added mismatched-key and corrupted/mismatched combined PEM tests in `pkg/pki/cert_test.go`. Related WSL follow-up (`#1157`): updated `tests/test_webui_e2e.py:_find_mdb_bin` to prefer `("mdb", "mdb.exe")` when `sys.platform != "win32"`.
 - **Result & Non-Regression Test**: `go test -count=1 ./pkg/pki/...` (`TestPKIEngine_VerifyRejectsCorruptedOrMismatchedKey`) and `python -m unittest discover -s tests -v` pass.
 
+### RCA-174 -- `cmd/mdb` Subcommand `--help` Exit 1 (`#1158`)
+- **Date / Linked Action**: `2026-12-08` (`ACT-402` / `#1158`)
+- **Observed Symptom**: Subcommands exited 1 on `-h`/`--help` with suppressed usage.
+- **Root Cause Analysis**: `FlagSet` returned `flag.ErrHelp` unhandled; `report` hit `runReportAggregateCmd` first.
+- **Applied Change / Fix**: Added `parseFlagHelp`, `runReportCmd`, and `TestCLIHelpFlagsReturnNil` (`stdout` + `nil`).
+- **Result & Non-Regression Test**: `go test -count=1 ./...` and Python `unittest` pass.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

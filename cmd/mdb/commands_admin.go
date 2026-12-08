@@ -216,7 +216,7 @@ func runBackupCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 	phys := fs.Bool("physical", false, "")
 	outFlag := fs.String("out", "", "")
 	flags, pos := splitFlagsAndArgs(args, map[string]bool{"physical": true, "out": false})
-	if err := fs.Parse(flags); err != nil {
+	if help, err := parseFlagHelp(fs, flags, stdout, "Usage: mdb backup <env> [db] [--out <file>] [--physical]"); err != nil || help {
 		return err
 	}
 	if *phys {
@@ -329,7 +329,7 @@ func runRestoreCmd(ctx context.Context, client *docker.Client, cat *catalog.Cata
 	phys := fs.Bool("physical", false, "")
 	dbFlag := fs.String("db", "", "")
 	flags, pos := splitFlagsAndArgs(args, map[string]bool{"physical": true, "db": false})
-	if err := fs.Parse(flags); err != nil {
+	if help, err := parseFlagHelp(fs, flags, stdout, "Usage: mdb restore <env> <file> [--db <db>] [--physical]"); err != nil || help {
 		return err
 	}
 	if *phys {

@@ -172,7 +172,7 @@ func runTestCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog
 	fs.SetOutput(io.Discard)
 	suite := fs.Bool("suite", false, "")
 	flags, pos := splitFlagsAndArgs(args, map[string]bool{"suite": true})
-	if err := fs.Parse(flags); err != nil {
+	if help, err := parseFlagHelp(fs, flags, stdout, "Usage: mdb test <topology> [--suite]"); err != nil || help {
 		return err
 	}
 	if len(pos) < 1 {

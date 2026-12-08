@@ -248,7 +248,7 @@ func runStatusCmd(ctx context.Context, client *docker.Client, cat *catalog.Catal
 	fs.SetOutput(io.Discard)
 	jsonF := fs.Bool("json", false, "")
 	flags, pos := splitFlagsAndArgs(args, map[string]bool{"json": true})
-	if err := fs.Parse(flags); err != nil {
+	if help, err := parseFlagHelp(fs, flags, stdout, "Usage: mdb status [env|all] [--json]"); err != nil || help {
 		return err
 	}
 	target := ""
@@ -371,10 +371,14 @@ func buildLogsArgs(ctx context.Context, client *docker.Client, cat *catalog.Cata
 	return append(dArgs, target), nil
 }
 
-func runLogsCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string) error {
+func runLogsCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string, stdout io.Writer) error {
 	dArgs, err := buildLogsArgs(ctx, client, cat, args)
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(stdout, "Usage: mdb logs [env|svc] [--tail N] [-f]")
+			return nil
+		}
 		return err
 	}
-	return streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "docker", dArgs...)
+	return streamCommand(ctx, nil, nil, stdout, os.Stderr, "docker", dArgs...)
 }

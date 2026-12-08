@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-402 -- Fix CLI `--help` / `-h` Exit Codes (`#1158`)
+- **Meta**: `2026-12-08` | `#1158` | `fix/issue-1158-cli-help-exit-zero` | `parseFlagHelp`, `runReportCmd`, `flag.ErrHelp` -> `nil`/`stdout` in `cmd/mdb/*.go`, `TestCLIHelpFlagsReturnNil`, `RCA-174`.
+
 ### ACT-401 -- Fix PKI Key Verification & Non-Windows `_find_mdb_bin` (`#1157`)
 - **Meta**: `2026-12-08` | `#1157` | `fix/issue-1157-pki-key-verify-and-cli-help` | added PEM private key + combined bundle public-key validation in `pkg/pki/cert.go` (`VerifyTopologyCerts`) with mismatch/corrupted-bundle tests in `pkg/pki/cert_test.go`, preferred `mdb` over `mdb.exe` on non-Windows in `tests/test_webui_e2e.py`, and logged `RCA-173` (`< 15K`; `cmd/mdb` `--help` split to `#1158`).
 

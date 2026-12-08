@@ -114,7 +114,7 @@ func runBenchCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalo
 	duration := fs.Duration("duration", 10*time.Second, "")
 	jsonF := fs.Bool("json", false, "")
 	flags, pos := splitFlagsAndArgs(args, map[string]bool{"json": true})
-	if err := fs.Parse(flags); err != nil {
+	if help, err := parseFlagHelp(fs, flags, stdout, "Usage: mdb bench <env> [--workload <w>] [--threads <n>] [--duration <d>] [--json]"); err != nil || help {
 		return err
 	}
 	if len(pos) < 1 {

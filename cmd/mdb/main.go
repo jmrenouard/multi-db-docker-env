@@ -54,9 +54,14 @@ func main() {
 	case "version", "--version", "-v":
 		fmt.Printf("mdb version %s\n", resolveVersion())
 	case "config":
-		fs := flag.NewFlagSet("config", flag.ExitOnError)
+		fs := flag.NewFlagSet("config", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
 		envPath := fs.String("env", "", "Path to .env file")
-		_ = fs.Parse(os.Args[2:])
+		if help, err := parseFlagHelp(fs, os.Args[2:], os.Stdout, "Usage: mdb config [--env PATH]"); err != nil {
+			runOrExit(err)
+		} else if help {
+			break
+		}
 		cfg, err := config.Load(*envPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -102,7 +107,7 @@ func main() {
 	case "info":
 		runOrExit(runInfoCmd(ctx, docker.NewClient(), os.Stdout))
 	case "logs":
-		runOrExit(runLogsCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:]))
+		runOrExit(runLogsCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:], os.Stdout))
 	case "client":
 		runOrExit(runClientCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:], os.Stderr))
 	case "mycnf":
@@ -123,6 +128,10 @@ func main() {
 		runOrExit(runCleanCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:]))
 	case "interactive", "wizard":
 		opts, err := interactive.ParseArgs(os.Args[2:])
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stdout, "Usage: mdb interactive [-a|--auto] [-i|--interactive] [-l|--lang en|fr]")
+			break
+		}
 		runOrExit(err)
 		opts.Catalog = activeCatalog()
 		runOrExit(interactive.Run(ctx, opts))
@@ -139,7 +148,7 @@ func main() {
 	case "ui":
 		runOrExit(runUICmd(ctx, resolveVersion(), os.Args[2:], os.Stdout, os.Stderr))
 	case "report":
-		if handled, err := runReportAggregateCmd(os.Args[2:], os.Stdout, os.Stderr); handled {
+		if handled, err := runReportCmd(os.Args[2:], os.Stdout, os.Stderr); handled {
 			runOrExit(err)
 			break
 		}
@@ -223,6 +232,20 @@ func defaultReportTargets(cat *catalog.Catalog) []string {
 		targets = append(targets, e.ID)
 	}
 	return targets
+}
+
+func runReportCmd(args []string, stdout, stderr io.Writer) (bool, error) {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			break
+		} else if args[i] == "-h" || args[i] == "--help" {
+			fmt.Fprintln(stdout, "Usage: mdb report [env...] [--json PATH] [--html PATH] [--aggregate] [--reports-dir DIR]")
+			return true, nil
+		} else if args[i] == "--json" || args[i] == "-json" || args[i] == "--html" || args[i] == "-html" || args[i] == "--reports-dir" || args[i] == "-reports-dir" {
+			i++
+		}
+	}
+	return runReportAggregateCmd(args, stdout, stderr)
 }
 
 func runReportAggregateCmd(args []string, stdout, stderr io.Writer) (bool, error) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -61,6 +62,10 @@ func parseUIArgs(args []string, cat *catalog.Catalog) (uiOptions, error) {
 func runUICmd(ctx context.Context, ver string, args []string, stdout, stderr io.Writer) error {
 	opts, err := parseUIArgs(args, activeCatalog())
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(stdout, "Usage: mdb ui [env] [--port <port>] [--stats-port <port>] [--test-db <dir>]")
+			return nil
+		}
 		return err
 	}
 	if opts.Env == "" {
