@@ -163,7 +163,6 @@ func parsePrivateKeyPEM(keyPEM []byte) (crypto.PublicKey, error) {
 			continue
 		}
 		var parsed any
-		var err error
 		if k, e1 := x509.ParsePKCS1PrivateKey(blk.Bytes); e1 == nil {
 			parsed = k
 		} else if k, e2 := x509.ParsePKCS8PrivateKey(blk.Bytes); e2 == nil {
@@ -171,10 +170,7 @@ func parsePrivateKeyPEM(keyPEM []byte) (crypto.PublicKey, error) {
 		} else if k, e3 := x509.ParseECPrivateKey(blk.Bytes); e3 == nil {
 			parsed = k
 		} else {
-			err = fmt.Errorf("parse %s: %v", blk.Type, e1)
-		}
-		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("parse %s: pkcs1=%v pkcs8=%v ec=%v", blk.Type, e1, e2, e3)
 		}
 		signer, ok := parsed.(crypto.Signer)
 		if !ok {
@@ -519,6 +515,9 @@ func (p *PKIEngine) VerifyTopologyCerts(topology string) (bool, error) {
 				certPEM = pem.EncodeToMemory(blk)
 				break
 			}
+		}
+		if len(certPEM) == 0 {
+			return false, fmt.Errorf("%s missing CERTIFICATE PEM block", spec.combined)
 		}
 		cCert, err := p.verifyCertBytes(ca, certPEM)
 		if err != nil {
