@@ -17,7 +17,7 @@ Scripts shell, Python et PKI sous `scripts/` (privilégier `./mdb` pour l'orches
 
 - **`scripts/gen_pki.sh`** : générateur X.509/SAN unifié (clés `0600`, certificats `0644`).
   - Options : `--dir PATH`, `--cn NAME`, `--san SAN_LIST`, `--mode mariadb|single|standard`, `--combine FILE`, `--chown UID:GID`, `--force`.
-- **Scripts par topologie** : `scripts/gen_ssl.sh` (`ssl/`), `scripts/gen_ssl_innodb.sh`, `scripts/gen_ssl_pgpool.sh`, `scripts/gen_ssl_mongo.sh`, `scripts/patroni/generate_certs.sh` (`certs_patroni/`).
+- **Scripts par topologie** : `scripts/gen_ssl.sh` (`ssl/`), `scripts/gen_ssl_innodb.sh`, `scripts/gen_ssl_pgpool.sh`, `scripts/gen_ssl_mongo.sh`, `scripts/gen_ssl_patroni.sh` (`ssl/patroni/`).
 
 ## Configuration, audit et publication
 
