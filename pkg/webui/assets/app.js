@@ -259,20 +259,11 @@
     return `Last HAProxy health check result code${suf}`;
   }
   function nodeProxyState(n) {
-    const bks = (st.status && st.status.proxy && Array.isArray(st.status.proxy.backends)) ? st.status.proxy.backends : [];
-    let rw = n.proxy_rw_status, ro = n.proxy_ro_status;
-    if (rw === undefined && ro === undefined) {
-      rw = ''; ro = '';
-      for (const b of bks) {
-        if (b.server !== n.id && b.server !== n.container) continue;
-        if (/primary|_rw$/i.test(b.proxy || '')) rw = b.status || '';
-        else if (/secondar|_ro$/i.test(b.proxy || '')) ro = b.status || '';
-      }
-    }
-    const rwUp = String(rw || '').toUpperCase().startsWith('UP');
-    const roUp = String(ro || '').toUpperCase().startsWith('UP');
+    const rw = n.proxy_rw_status || '', ro = n.proxy_ro_status || '';
+    const rwUp = String(rw).toUpperCase().startsWith('UP');
+    const roUp = String(ro).toUpperCase().startsWith('UP');
     const routable = typeof n.proxy_routable === 'boolean' ? n.proxy_routable : (rwUp || roUp);
-    return { rw: rw || '', ro: ro || '', rwUp, roUp, routable };
+    return { rw, ro, rwUp, roUp, routable };
   }
 
   function banner(id, msg) {
@@ -406,7 +397,7 @@
     $('p-state').textContent = L(p.state || 'stopped', up ? 'EN COURS' : 'ARRÊTÉ');
     const a = $('p-stats');
     a.hidden = !p.stats_url;
-    a.href = safeUrl(p.stats_url);
+    a.href = safeUrl((p.stats_url === '/haproxy-stats' && st.env) ? `/haproxy-stats?env=${encodeURIComponent(st.env)}` : p.stats_url);
     a.innerHTML = `<span class="dot ${p.stats_reachable ? 'grn' : 'red'}"></span>Stats${p.stats_port ? ` :${esc(p.stats_port)}` : ''}`;
     banner('p-err', p.error);
 

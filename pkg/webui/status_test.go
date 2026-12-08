@@ -124,7 +124,9 @@ func TestAnnotateNodeProxyStatusAndHealthcheckKind(t *testing.T) {
 		{Proxy: "mysql_primary", Server: "mysql_node3", Status: "DOWN"},
 		{Proxy: "mysql_secondaries", Server: "mysql_node3", Status: "UP"},
 	}
-	annotateNodeProxyStatus(nodes, backends)
+	innodb, _ := catalog.DefaultCatalog().Lookup("innodb")
+	px, _ := catalog.PrimaryProxy(innodb)
+	annotateNodeProxyStatus(nodes, backends, px)
 	if nodes[0].ProxyRoutable || nodes[0].ProxyRWStatus != "DOWN" || nodes[0].ProxyROStatus != "DOWN 1/2" {
 		t.Fatalf("offline node1 must not be routable: %+v", nodes[0])
 	}
@@ -253,5 +255,70 @@ func TestStatusMultiEnvQueryParamAndValidation(t *testing.T) {
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), tc.want) {
 			t.Fatalf("%s: want 200+%s got %d %s", tc.u, tc.want, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestAnnotateNodeProxyStatusAllCatalogStacks(t *testing.T) {
+	cat := catalog.DefaultCatalog()
+	for _, tc := range []struct {
+		env, ctr, rw, ro string
+		up               bool
+		bks              []HAProxyBackend
+	}{
+		{"galera", "multi-db-docker-env-galera_01-1", "UP", "", true, []HAProxyBackend{{Proxy: "galera_nodes", Server: "galera_01", Status: "UP"}}},
+		{"repli", "mariadb_01", "UP", "", true, []HAProxyBackend{{Proxy: "repli_master", Server: "mariadb_01", Status: "UP"}, {Proxy: "repli_slaves", Server: "mariadb_02", Status: "UP"}}},
+		{"repli", "mariadb_02", "", "UP", true, []HAProxyBackend{{Proxy: "repli_slaves", Server: "mariadb_02", Status: "UP"}}},
+		{"patroni", "node1", "UP", "DOWN", true, []HAProxyBackend{{Proxy: "pg_primary", Server: "node1", Status: "UP"}, {Proxy: "pg_replicas", Server: "node1", Status: "DOWN"}}},
+		{"pgpool", "pgpool", "UP", "UP", true, []HAProxyBackend{{Proxy: "pgpool_rw", Server: "pgpool", Status: "UP"}, {Proxy: "pgpool_ro", Server: "pgpool", Status: "UP"}}},
+		{"pgpool", "pg_node1", "", "", false, []HAProxyBackend{{Proxy: "pgpool_rw", Server: "pgpool", Status: "UP"}}},
+		{"mongo", "mongo1", "UP", "", true, []HAProxyBackend{{Proxy: "mongo_primary", Server: "mongo1", Status: "UP"}}},
+		{"cockroach", "crdb_node1", "UP", "", true, []HAProxyBackend{{Proxy: "cockroach_nodes", Server: "crdb_node1", Status: "UP"}}},
+	} {
+		e, _ := cat.Lookup(tc.env)
+		px, _ := catalog.PrimaryProxy(e)
+		ns := []NodeStatus{{ID: tc.ctr, Container: tc.ctr}}
+		annotateNodeProxyStatus(ns, tc.bks, px)
+		if ns[0].ProxyRWStatus != tc.rw || ns[0].ProxyROStatus != tc.ro || ns[0].ProxyRoutable != tc.up {
+			t.Fatalf("%s/%s: %+v", tc.env, tc.ctr, ns[0])
+		}
+	}
+}
+
+func TestCatalogProxyStatusGaleraCompose(t *testing.T) {
+	origHTTP := opsHTTPGet
+	opsHTTPGet = func(_ context.Context, _ string) (string, error) { return "", errors.New("no http") }
+	t.Cleanup(func() { opsHTTPGet = origHTTP })
+
+	var socatArgs []string
+	r := &mockRunner{fn: func(_ context.Context, stdin []byte, _ string, args ...string) ([]byte, []byte, int, error) {
+		j, in := strings.Join(args, " "), string(stdin)
+		switch {
+		case strings.Contains(j, "ps -a"):
+			return []byte("multi-db-docker-env-galera_01-1\tmariadb\trunning\tUp\t\tcom.docker.compose.service=galera_01,com.docker.compose.project.config_files=docker-compose-galera.yml\n" +
+				"multi-db-docker-env-haproxy_galera-1\thaproxy\trunning\tUp\t\tcom.docker.compose.service=haproxy_galera,com.docker.compose.project.config_files=docker-compose-galera.yml\n" +
+				"crdb_node1\tcockroach\trunning\tUp\t\tcom.docker.compose.service=crdb_node1,com.docker.compose.project.config_files=docker-compose-cockroach.yml\n" +
+				"haproxy_cockroach\thaproxy\trunning\tUp\t\tcom.docker.compose.service=haproxy_cockroach,com.docker.compose.project.config_files=docker-compose-cockroach.yml\n"), nil, 0, nil
+		case strings.Contains(j, "haproxy_galera") && strings.Contains(in, "GET /stats;csv"):
+			return []byte("HTTP/1.0 200 OK\r\n\r\n# pxname,svname,status\ngalera_nodes,galera_01,UP\n"), nil, 0, nil
+		case strings.Contains(j, "haproxy_cockroach") && strings.Contains(j, "socat"):
+			socatArgs = append(socatArgs, j)
+			return []byte("HTTP/1.0 200 OK\r\n\r\n# pxname,svname,status\ncockroach_nodes,crdb_node1,UP\n"), nil, 0, nil
+		}
+		return []byte("v\tro\tdbs\n11.8\t0\tlabdb\n"), nil, 0, nil
+	}}
+	h := NewServer(Config{Env: "innodb", Runner: r}).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status?env=galera", nil))
+	var st StatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || rec.Code != 200 || !st.Proxy.StatsReachable || len(st.Nodes) != 1 || st.Nodes[0].ProxyRWStatus != "UP" || !st.Nodes[0].ProxyRoutable {
+		t.Fatalf("galera: %d %+v", rec.Code, st)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status?env=cockroach", nil))
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || rec.Code != 200 || !st.Proxy.StatsReachable || len(st.Nodes) != 1 || st.Nodes[0].ProxyRWStatus != "UP" || !st.Nodes[0].ProxyRoutable {
+		t.Fatalf("cockroach: %d %+v", rec.Code, st)
+	}
+	if len(socatArgs) == 0 || !strings.Contains(socatArgs[0], "TCP:127.0.0.1:8404,shut-none") || strings.Contains(socatArgs[0], "15489") {
+		t.Fatalf("expected internal port 8404 not host 15489: %v", socatArgs)
 	}
 }

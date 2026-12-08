@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-345 -- PR-6b-1: Catalog-Driven `annotateNodeProxyStatus` & UI Proxy Badges (`#1045`)
+- **Meta**: `2026-12-07` | `#1045` | `fix/issue-1045-catalog-driven-proxy-telemetry` | drove `annotateNodeProxyStatus` and `catalogProxyStatus` from `catalog.ProxySpec` (`RWBackend`/`ROBackend` + Compose container matching), removed regex fallback in `app.js`, and added multi-stack tests; queued `/haproxy-stats?env=` & TLS HTML fetch for `PR-6b-2` (`< 15K`).
+
 ### ACT-344 -- PR-6a-2b: Delete Dead Solution Dataset Helpers & Restore Multi-Engine Test Coverage (`#1043`)
 - **Meta**: `2026-12-07` | `#1043` | `refactor/issue-1043-delete-dead-solution-dataset-helpers` | deleted `SolutionDataset`, `listSolutionDatasets`, `injectSolutionDataset` (`engine_exec.go`) and unused `datasets.go` shims, and added `cockroach`/`yugabyte` `POST /api/query` (`query_test.go`) and `GET /api/admin/processlist?env=cockroach` (`admin_test.go`) tests (`< 15K`).
 
