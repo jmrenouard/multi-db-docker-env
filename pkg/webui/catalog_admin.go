@@ -110,53 +110,8 @@ type SolutionStatusResp struct {
 	Targets            []SolutionTarget `json:"targets"`
 }
 
-type catJobStore struct{ store *jobStore }
-
-func (s *Server) catJobs() *catJobStore { return &catJobStore{store: s.jobStore()} }
-
 func catJobToDTO(e jobEntry) CatalogJob {
 	return CatalogJob{ID: e.ID, Env: e.Env, Action: e.Action, Status: e.Status, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, ExitCode: e.ExitCode, Logs: e.Logs, Error: e.Error}
-}
-
-func (st *catJobStore) start(envID, action, firstLog string) (*CatalogJob, CatalogJob, error) {
-	e, err := st.store.create("catjob", func(cur *jobEntry) error {
-		if cur.Env == envID && cur.Status == "running" {
-			return errCatJobBusy
-		}
-		return nil
-	}, func(cur *jobEntry) {
-		cur.Env, cur.Action, cur.Logs = envID, action, []string{firstLog}
-	})
-	if err != nil {
-		return nil, CatalogJob{}, err
-	}
-	dto := catJobToDTO(e)
-	return &dto, dto, nil
-}
-
-func (st *catJobStore) appendLog(_ *Server, j *CatalogJob, lines ...string) {
-	st.store.appendLogs(j.ID, true, lines...)
-}
-
-func (st *catJobStore) finish(_ *Server, j *CatalogJob, status string, code int, msg string) {
-	st.store.finish(j.ID, status, code, msg, nil)
-}
-
-func (st *catJobStore) snapshot() []CatalogJob {
-	entries := st.store.list("catjob")
-	out := make([]CatalogJob, len(entries))
-	for i, e := range entries {
-		out[i] = catJobToDTO(e)
-	}
-	return out
-}
-
-func (st *catJobStore) get(id string) (CatalogJob, bool) {
-	e, ok := st.store.get("catjob", id)
-	if !ok {
-		return CatalogJob{}, false
-	}
-	return catJobToDTO(e), true
 }
 
 func writeCatErr(w http.ResponseWriter, status int, msg string) {
@@ -294,17 +249,24 @@ func (s *Server) handleCatalogLifecycle(w http.ResponseWriter, r *http.Request) 
 		writeCatErr(w, http.StatusBadRequest, "confirmation required for "+act)
 		return
 	}
-	st := s.catJobs()
-	job, snap, err := st.start(env.ID, act, fmt.Sprintf("Starting %s for %s...", act, env.ID))
+	st := s.jobStore()
+	e, err := st.create("catjob", func(cur *jobEntry) error {
+		if cur.Env == env.ID && cur.Status == "running" {
+			return errCatJobBusy
+		}
+		return nil
+	}, func(cur *jobEntry) {
+		cur.Env, cur.Action, cur.Logs = env.ID, act, []string{fmt.Sprintf("Starting %s for %s...", act, env.ID)}
+	})
 	if err != nil {
 		writeCatErr(w, http.StatusConflict, err.Error())
 		return
 	}
-	go s.runLifecycleJob(st, job, env, act)
-	writeJSON(w, http.StatusAccepted, snap)
+	go s.runLifecycleJob(st, e.ID, env, act)
+	writeJSON(w, http.StatusAccepted, catJobToDTO(e))
 }
 
-func (s *Server) runLifecycleJob(st *catJobStore, job *CatalogJob, env catalog.Environment, action string) {
+func (s *Server) runLifecycleJob(st *jobStore, jobID string, env catalog.Environment, action string) {
 	ctx, cancel := context.WithTimeout(s.cfg.BaseCtx, catJobTimeout)
 	defer cancel()
 	bin, args := buildLifecycleCommand(env, action)
@@ -315,8 +277,8 @@ func (s *Server) runLifecycleJob(st *catJobStore, job *CatalogJob, env catalog.E
 		if err := cmd.Start(); err != nil {
 			_ = pw.Close()
 			_ = pr.Close()
-			st.appendLog(s, job, err.Error())
-			st.finish(s, job, "failed", 1, err.Error())
+			st.appendLogs(jobID, true, err.Error())
+			st.finish(jobID, "failed", 1, err.Error(), nil)
 			return
 		}
 		done := make(chan struct{})
@@ -325,7 +287,7 @@ func (s *Server) runLifecycleJob(st *catJobStore, job *CatalogJob, env catalog.E
 			sc := bufio.NewScanner(pr)
 			sc.Buffer(make([]byte, 4096), 64<<10)
 			for sc.Scan() {
-				st.appendLog(s, job, sc.Text())
+				st.appendLogs(jobID, true, sc.Text())
 			}
 			_, _ = io.Copy(io.Discard, pr)
 		}()
@@ -340,25 +302,30 @@ func (s *Server) runLifecycleJob(st *catJobStore, job *CatalogJob, env catalog.E
 			code = 1
 		}
 		if waitErr != nil || code != 0 {
-			st.finish(s, job, "failed", max(code, 1), errMsg(nil, waitErr))
+			st.finish(jobID, "failed", max(code, 1), errMsg(nil, waitErr), nil)
 			return
 		}
-		st.finish(s, job, "succeeded", 0, "")
+		st.finish(jobID, "succeeded", 0, "", nil)
 		return
 	}
 	out, se, code, err := s.cfg.Runner.Run(ctx, nil, bin, args...)
-	st.appendLog(s, job, splitNonEmptyLines(string(out))...)
-	st.appendLog(s, job, splitNonEmptyLines(string(se))...)
+	st.appendLogs(jobID, true, splitNonEmptyLines(string(out))...)
+	st.appendLogs(jobID, true, splitNonEmptyLines(string(se))...)
 	if err != nil || code != 0 {
-		st.finish(s, job, "failed", max(code, 1), errMsg(se, err))
+		st.finish(jobID, "failed", max(code, 1), errMsg(se, err), nil)
 		return
 	}
-	st.finish(s, job, "succeeded", 0, "")
+	st.finish(jobID, "succeeded", 0, "", nil)
 }
 
 func (s *Server) handleCatalogJobs(w http.ResponseWriter, r *http.Request) {
 	if allowMethod(w, r, http.MethodGet) {
-		writeJSON(w, http.StatusOK, map[string][]CatalogJob{"jobs": s.catJobs().snapshot()})
+		entries := s.jobStore().list("catjob")
+		out := make([]CatalogJob, len(entries))
+		for i, e := range entries {
+			out[i] = catJobToDTO(e)
+		}
+		writeJSON(w, http.StatusOK, map[string][]CatalogJob{"jobs": out})
 	}
 }
 
@@ -366,8 +333,8 @@ func (s *Server) handleCatalogJobByID(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	if job, ok := s.catJobs().get(strings.TrimPrefix(r.URL.Path, "/api/catalog/jobs/")); ok {
-		writeJSON(w, http.StatusOK, job)
+	if e, ok := s.jobStore().get("catjob", strings.TrimPrefix(r.URL.Path, "/api/catalog/jobs/")); ok {
+		writeJSON(w, http.StatusOK, catJobToDTO(e))
 		return
 	}
 	writeCatErr(w, http.StatusNotFound, "job not found")
