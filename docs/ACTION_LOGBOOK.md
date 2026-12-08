@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-333 -- PR-4a-3: Add Shared `pkg/ops` Dataset Helpers (`datasets.go`, `datasets_test.go`) (`#1021`)
+- **Meta**: `2026-12-07` | `#1021` | `feat/issue-1021-pkg-ops-datasets` | added `pkg/ops/datasets.go` and `pkg/ops/datasets_test.go` (`DatasetSpec`, `DefaultMySQLDatasets`, `DatasetsForFamily`, `LookupDataset`, `DatasetAvailable`, `InjectDataset` covering MySQL/MariaDB fallback, `PipeStdin`, `pg_employees`, `sirene`, and path/schema validation); verified Go and Python suites (`< 15,000` bytes).
+
 ### ACT-332 -- PR-4a-2: Add Shared `pkg/ops` Backup & Restore Builders (`backup.go`, `backup_test.go`) (`#1019`)
 - **Meta**: `2026-12-07` | `#1019` | `feat/issue-1019-pkg-ops-backup` | added `pkg/ops/backup.go` and `pkg/ops/backup_test.go` (`StreamRunner`, `NeedMariaFallback`, `BuildBackupCmd`, `BuildRestoreCmd` for `mysql`/`mariadb`/`percona`, `postgres`, `yugabytedb`, `mongodb` with conditional TLS, and `cockroachdb` SQL schema export + restore format guard); verified Go and Python suites (`< 15,000` bytes).
 
