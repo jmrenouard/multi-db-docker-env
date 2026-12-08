@@ -84,6 +84,7 @@ var (
 	mgCerts = []string{"ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem"}
 	mg8Cert = []string{"ssl/mongo8/ca.pem", "ssl/mongo8/mongodb.pem"}
 	crCerts = []string{"ssl/cockroach/ca.crt", "ssl/cockroach/node.crt", "ssl/cockroach/client.root.crt"}
+	ybCerts = []string{"ssl/yugabyte/ca.crt", "ssl/yugabyte/node.yb-node1.crt", "ssl/yugabyte/node.yb-node2.crt", "ssl/yugabyte/node.yb-node3.crt"}
 	titles  = map[string]string{"mysql": "MySQL", "mariadb": "MariaDB", "percona": "Percona Server", "postgres": "PostgreSQL"}
 	aliases = map[string]string{"postgresql": "postgres", "pg": "postgres", "mongo": "mongodb", "cockroach": "cockroachdb", "yugabyte": "yugabytedb", "percona-server": "percona"}
 )
@@ -177,7 +178,7 @@ var clusterMeta = map[string]struct {
 	"bucardo":        {t: "ssl/bucardo", n: nd(5432, "bucardo_node1:NODE:15461", "bucardo_node2:NODE:15462"), p: pgPx("haproxy_bucardo", 15460, 5432, 15469, "bucardo_nodes"), b: true},
 	"citus":          {t: "ssl/citus", n: nd(5432, "citus_coord:COORDINATOR:15490", "citus_worker1:WORKER:15491", "citus_worker2:WORKER:15492"), p: pgPx("haproxy_citus", 15495, 5432, 15499, "citus_coord")},
 	"cockroach":      {t: "ssl/cockroach", n: nd(26257, "crdb_node1:NODE:15481", "crdb_node2:NODE:15482", "crdb_node3:NODE:15483"), p: pgPx("haproxy_cockroach", 15480, 26257, 15489, "cockroach_nodes")},
-	"yugabyte":       {n: nd(5433, "yb_node1:NODE:15471", "yb_node2:NODE:15472", "yb_node3:NODE:15473"), p: pgPx("haproxy_yugabyte", 15470, 5433, 15479, "yugabyte_nodes")},
+	"yugabyte":       {t: "ssl/yugabyte", n: nd(5433, "yb_node1:NODE:15471", "yb_node2:NODE:15472", "yb_node3:NODE:15473"), p: pgPx("haproxy_yugabyte", 15470, 5433, 15479, "yugabyte_nodes")},
 	"yt-cluster":     {t: "ssl/yt-cluster", n: nd(5432, "yt1:NODE:5491", "yt2:NODE:5492", "yt3:NODE:5493"), p: pgPx("haproxy_yt_cluster", 5490, 5432, 5499, "yt_cluster_nodes")},
 }
 
@@ -217,7 +218,7 @@ var baseEnvs = []Environment{
 	pgLab("bucardo", "17", "bucardo_node1", "bucardo/setup_bucardo.sh", "PG 17 Bucardo 5 multi-master", 15461, pgCerts("ssl/bucardo")),
 	pgLab("citus", "17", "citus_coord", "citus/setup_citus.sh", "Citus 14.2 distributed PG 17", 15490, pgCerts("ssl/citus")),
 	cEnv("cockroach", "cockroachdb", "25.4", "", "crdb_node1", "cockroach/setup_cockroach.sh", "CockroachDB v25.4 3-node Raft", 15481, crCerts),
-	cEnv("yugabyte", "yugabytedb", "2026.1.3", "", "yb_node1", "yugabyte/setup_yugabyte.sh", "YugabyteDB 2026.1.3 3-node Raft", 15471, nil),
+	cEnv("yugabyte", "yugabytedb", "2026.1.3", "", "yb_node1", "yugabyte/setup_yugabyte.sh", "YugabyteDB 2026.1.3 3-node Raft", 15471, ybCerts),
 	pgLab("yt-cluster", "18.7", "yt1", "yt_cluster/setup_yt_cluster.sh", "YT Cluster 1.21.3 (PG 18.7) active-active", 5491, pgCerts("ssl/yt-cluster")),
 
 	eEnv("mysql57", "mysql", "5.7", "2023-10-31", "mysql84, mysql97", "MySQL 5.7 (EOL)"),

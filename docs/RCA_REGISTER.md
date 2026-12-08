@@ -1465,6 +1465,7 @@
 ### APP-022 -- Single-Host PG 18.6 Sequential Benchmark Execution (`PG_SCALE=2`, `io_method=worker`)
 - **Target Files**: `scripts/bench_pg18_runner.sh`, `scripts/bench_pg18_lib.py`
 - **Nature & Justification**: PG 18.6 benchmarks (87 rows across 5 topologies) execute sequentially on one Docker host with `PG_SCALE=2`, default `io_method=worker`, `data_checksums=on`, and `tc netem` WAN emulation for controlled PG 17 vs PG 18 comparison.
+- **TLS Baseline Invalidation Update (2026-12-08, `#1125`–`#1147`)**: Enabling TLS encryption across all 14 previously plaintext stacks (standalone PG 15–18 + 13 PG/distributed SQL clusters, including `pg18-streaming`, `pg18-logical`, and `pg18-birep`) invalidates prior plaintext PG 17 / PG 18 benchmark baselines until re-measured with TLS active.
 - **Removal Condition**: Re-run on dedicated multi-node bare-metal/VM hosts with NVMe and Linux kernel `io_uring` enabled.
 
 ### APP-023 -- Retaining Supported `mariadb:11.8` in `Dockerfile` and `postgres:17` in Patroni/PgPool/Citus/pgEdge
@@ -1501,6 +1502,7 @@
 ### APP-028 -- Sequential 1-Stack-at-a-Time `PG_SCALE=20` Cap (`15 GiB` Host RAM) & Static Mocked Coverage
 - **Target Files**: `docker-compose-{citus,yugabyte,cockroach}.yml`, `scripts/bench_pg_optimized_runner.sh`
 - **Nature & Justification**: Host RAM (`15 GiB` total) permits running only one distributed cluster stack at a time (`citus` `2048m` x3, `yugabyte`/`cockroach` `3072m` x3); full 18-topology `PG_SCALE=20` matrix generation (`318` rows) is left to on-demand `make bench-pg-optimized`, while CI verifies `pg18-standalone` live smoke semantics plus deterministic unit mocks.
+- **TLS Baseline Invalidation Update (2026-12-08, `#1125`–`#1147`)**: Enabling TLS across all 14 previously plaintext stacks (standalone PG 15–18 + all 13 PG/distributed SQL clusters: `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, `yt-cluster`) invalidates prior plaintext PG 17 / PG 18 / distributed SQL `PG_SCALE=20` benchmark baselines until re-measured under TLS.
 - **Removal Condition**: Execute `make bench-pg-optimized` on a dedicated `>= 16 GiB` Linux/WSL2 host to populate `reports/benchmark_optimized.csv`.
 
 ### APP-029 -- Non-Root `tc` File Capability in `scripts/Dockerfile.bench`
