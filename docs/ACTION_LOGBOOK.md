@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-396 -- PR-13c-3a: Enable TLS on `yugabyte` Stack & Scripts (`#1147`)
+- **Meta**: `2026-12-08` | `#1147` | `feat/issue-1147-yugabyte-tls` | enabled YSQL client-to-server TLS (`--tserver_flags` `certs_dir` + `use_client_to_server_encryption=true,certs_for_client_dir`, `0600` per-node cert copy) in `docker-compose-yugabyte.yml` and unconditional `verify-ca` in `scripts/yugabyte/setup_yugabyte.sh` + `tests/test_yugabyte.sh` (`< 15K`; catalog/RCA and Go callers follow in `PR-13c-3b`/`3c`).
+
 ### ACT-395 -- PR-13c-2c: Enable `cockroach` Catalog `TLSDir` & Certs (`#1145`)
 - **Meta**: `2026-12-08` | `#1145` | `feat/issue-1145-crdb-catalog-tls` | configured `TLSDir: "ssl/cockroach"` and `RequiredCerts` (`ca.crt`, `node.crt`, `client.root.crt`) in `pkg/catalog/catalog.go`, updated `pkg/catalog/catalog_test.go`, and updated `pkg/webui/admin_test.go` for passworded CRDB user creation (`< 15K`).
 

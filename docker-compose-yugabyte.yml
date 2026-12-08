@@ -11,13 +11,16 @@ x-yb: &yb
     - /bin/bash
     - -c
     - >
-      mkdir -p /home/yugabyte/var && chown -R 10001:100 /home/yugabyte/var &&
+      mkdir -p /home/yugabyte/var /home/yugabyte/certs &&
+      cp /tmp/ssl-src/ca.crt "/tmp/ssl-src/node.$$YB_NODE.crt" "/tmp/ssl-src/node.$$YB_NODE.key" /home/yugabyte/certs/ &&
+      chown -R 10001:100 /home/yugabyte/var /home/yugabyte/certs &&
+      chmod 700 /home/yugabyte/certs && chmod 600 /home/yugabyte/certs/*.key &&
       exec /sbin/tini -- /usr/sbin/runuser -u yugabyte --
       /home/yugabyte/bin/yugabyted start --background=false --callhome=false --insecure
       --advertise_address="$$YB_NODE" --cloud_location="local.dc1.$$YB_ZONE" --fault_tolerance=zone
       --base_dir=/home/yugabyte/var $${YB_JOIN:+--join=$$YB_JOIN}
       --master_flags=memory_limit_hard_bytes=${YB_MASTER_MEM_BYTES:-536870912},yb_enable_read_committed_isolation=${YB_ENABLE_RC:-true},enable_wait_queues=${YB_WAIT_QUEUES:-true},yb_num_shards_per_tserver=${YB_SHARDS_PER_TSERVER:-1}
-      --tserver_flags="memory_limit_hard_bytes=${YB_TSERVER_MEM_BYTES:-1610612736},yb_enable_read_committed_isolation=${YB_ENABLE_RC:-true},enable_wait_queues=${YB_WAIT_QUEUES:-true},ysql_enable_packed_row=${YB_PACKED_ROW:-true},yb_num_shards_per_tserver=${YB_SHARDS_PER_TSERVER:-1},ysql_num_shards_per_tserver=${YB_YSQL_SHARDS_PER_TSERVER:-1},ysql_max_connections=${YB_YSQL_MAX_CONN:-300},ysql_pg_conf_csv={yb_enable_cbo=on,jit=off}"
+      --tserver_flags="certs_dir=/home/yugabyte/certs,use_client_to_server_encryption=true,certs_for_client_dir=/home/yugabyte/certs,memory_limit_hard_bytes=${YB_TSERVER_MEM_BYTES:-1610612736},yb_enable_read_committed_isolation=${YB_ENABLE_RC:-true},enable_wait_queues=${YB_WAIT_QUEUES:-true},ysql_enable_packed_row=${YB_PACKED_ROW:-true},yb_num_shards_per_tserver=${YB_SHARDS_PER_TSERVER:-1},ysql_num_shards_per_tserver=${YB_YSQL_SHARDS_PER_TSERVER:-1},ysql_max_connections=${YB_YSQL_MAX_CONN:-300},ysql_pg_conf_csv={yb_enable_cbo=on,jit=off}"
 
 services:
   yb_node1:
@@ -26,7 +29,7 @@ services:
     hostname: yb-node1
     environment: { YB_NODE: yb-node1, YB_ZONE: zone1 }
     ports: ["${BIND_ADDR:-127.0.0.1}:15471:5433","${BIND_ADDR:-127.0.0.1}:17001:7000"]
-    volumes: [yb_data1:/home/yugabyte/var]
+    volumes: [yb_data1:/home/yugabyte/var, "./ssl/yugabyte:/tmp/ssl-src:ro"]
     networks: { yb_net: { aliases: [yb-node1] } }
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/yb-node1/5433 && </dev/tcp/yb-node1/7000'"]
@@ -41,7 +44,7 @@ services:
     hostname: yb-node2
     environment: { YB_NODE: yb-node2, YB_ZONE: zone2, YB_JOIN: yb-node1 }
     ports: ["${BIND_ADDR:-127.0.0.1}:15472:5433"]
-    volumes: [yb_data2:/home/yugabyte/var]
+    volumes: [yb_data2:/home/yugabyte/var, "./ssl/yugabyte:/tmp/ssl-src:ro"]
     networks: { yb_net: { aliases: [yb-node2] } }
     depends_on: { yb_node1: { condition: service_healthy } }
     healthcheck:
@@ -57,7 +60,7 @@ services:
     hostname: yb-node3
     environment: { YB_NODE: yb-node3, YB_ZONE: zone3, YB_JOIN: yb-node1 }
     ports: ["${BIND_ADDR:-127.0.0.1}:15473:5433"]
-    volumes: [yb_data3:/home/yugabyte/var]
+    volumes: [yb_data3:/home/yugabyte/var, "./ssl/yugabyte:/tmp/ssl-src:ro"]
     networks: { yb_net: { aliases: [yb-node3] } }
     depends_on: { yb_node2: { condition: service_healthy } }
     healthcheck:
