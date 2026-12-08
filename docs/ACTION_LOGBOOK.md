@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-367 -- PR-11a: Normalize `mongo8` SSL Dir (`#1089`)
+- **Meta**: `2026-12-07` | `#1089` | `refactor/issue-1089-normalize-mongo8-ssl-dir` | normalized `ssl/certs/mongo8` -> `ssl/mongo8` across PKI, catalog, topology, Compose, Makefile, `gen_ssl_mongo.sh`, and governance tests (`< 15K`; reference docs split to follow-up PR).
+
 ### ACT-366 -- PR-10b: HAProxy PG Stacks 2 (`#1087`)
 - **Meta**: `2026-12-07` | `#1087` | `feat/issue-1087-haproxy-pg-stacks-2` | added `conf/haproxy/{pg18_logical,bucardo,citus,yt_cluster}.cfg`, Compose `haproxy_*`, catalog `Proxies`, `e2eImages`, parity checks (`< 15K`).
 

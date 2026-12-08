@@ -18,7 +18,7 @@ services:
       - "27511:27017"
     volumes:
       - mongo8_data1:/data/db
-      - ./ssl/certs/mongo8:/etc/ssl/mongo:ro
+      - ./ssl/mongo8:/etc/ssl/mongo:ro
     networks:
       backend_mongo8:
         ipv4_address: 10.11.0.11
@@ -34,7 +34,7 @@ services:
       - "27512:27017"
     volumes:
       - mongo8_data2:/data/db
-      - ./ssl/certs/mongo8:/etc/ssl/mongo:ro
+      - ./ssl/mongo8:/etc/ssl/mongo:ro
     depends_on:
       - mongo8_n1
     networks:
@@ -52,7 +52,7 @@ services:
       - "27513:27017"
     volumes:
       - mongo8_data3:/data/db
-      - ./ssl/certs/mongo8:/etc/ssl/mongo:ro
+      - ./ssl/mongo8:/etc/ssl/mongo:ro
     depends_on:
       - mongo8_n1
     networks:
