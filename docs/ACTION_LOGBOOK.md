@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-385 -- PR-13a-2: Enable TLS Across Standalone Compose, Catalog & Topology (`#1125`)
+- **Meta**: `2026-12-08` | `#1125` | `feat/issue-1125-standalone-tls` | wired TLS mounts, `0600` key copy entrypoints, and `-h 127.0.0.1` PG healthcheck in `docker-compose.yml`, populated standalone `TLSDir`/`RequiredCerts` in `pkg/catalog`, added auto-PKI check/gen in `StandaloneTopology.UpProfile`, and enabled TLS verification in `tests/test_lab.py` (`< 15K`).
+
 ### ACT-384 -- PR-13a-1: Extend `pkg/pki` (`#1123`)
 - **Meta**: `2026-12-08` | `#1123` | `feat/issue-1123-extend-pki-pg-distributed` | added `DualAuth`, `pgTopo()`, standalone SANs, 12 PG + `cockroach`/`yugabyte` topologies, and dual-EKU checks in `pkg/pki` (`< 15K`; Compose wiring in `PR-13a-2`..`13c`).
 

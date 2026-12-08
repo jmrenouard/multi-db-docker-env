@@ -4,6 +4,24 @@ x-pfs-command: &pfs-command
   - "--performance-schema-events-transactions-history-long-size=50000"
   - "--performance-schema-consumer-events-transactions-history=ON"
   - "--performance-schema-consumer-events-transactions-history-long=ON"
+  - "--ssl-ca=/etc/mysql/ssl/ca-cert.pem"
+  - "--ssl-cert=/etc/mysql/ssl/server-cert.pem"
+  - "--ssl-key=/etc/mysql/ssl/server-key.pem"
+
+x-mysql-tls: &mysql-tls
+  entrypoint:
+    - sh
+    - -c
+    - mkdir -p /etc/mysql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server-cert.pem /tmp/ssl-src/server-key.pem /etc/mysql/ssl/ && chown -R mysql:mysql /etc/mysql/ssl && chmod 600 /etc/mysql/ssl/server-key.pem && if command -v docker-entrypoint.sh >/dev/null 2>&1; then exec docker-entrypoint.sh "$$@"; else exec /docker-entrypoint.sh "$$@" --user=mysql; fi
+    - _
+
+x-pg-tls: &pg-tls
+  entrypoint:
+    - sh
+    - -c
+    - mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/server.key && exec docker-entrypoint.sh "$$@"
+    - _
+  command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/var/lib/postgresql/ssl/server.crt", "-c", "ssl_key_file=/var/lib/postgresql/ssl/server.key", "-c", "ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem"]
 
 x-mysql-healthcheck: &mysql-healthcheck
   test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
@@ -20,7 +38,7 @@ x-mariadb-healthcheck: &mariadb-healthcheck
   start_period: 30s
 
 x-pg-healthcheck: &pg-healthcheck
-  test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER:-postgres}\" -d \"$${POSTGRES_DB:-postgres}\""]
+  test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER:-postgres}\" -d \"$${POSTGRES_DB:-postgres}\""]
   interval: 10s
   timeout: 5s
   retries: 5
@@ -70,6 +88,7 @@ services:
 
   # --- Standalone MySQL Matrix (LTS) ---
   mysql97:
+    <<: *mysql-tls
     image: mysql:9.7
     container_name: mysql-9.7
     profiles: ["mysql97"]
@@ -80,6 +99,7 @@ services:
     healthcheck: *mysql-healthcheck
     volumes:
       - mysql_9_7_data:/var/lib/mysql
+      - ./ssl:/tmp/ssl-src:ro
     command: *pfs-command
     labels:
       - "traefik.enable=true"
@@ -91,6 +111,7 @@ services:
       - db-network
 
   mysql84:
+    <<: *mysql-tls
     image: mysql:8.4
     container_name: mysql-8.4
     profiles: ["mysql84"]
@@ -101,6 +122,7 @@ services:
     healthcheck: *mysql-healthcheck
     volumes:
       - mysql_8_4_data:/var/lib/mysql
+      - ./ssl:/tmp/ssl-src:ro
     command: *pfs-command
     labels:
       - "traefik.enable=true"
@@ -113,6 +135,7 @@ services:
 
   # --- MariaDB Matrix (LTS) ---
   mariadb123:
+    <<: *mysql-tls
     image: mariadb:12.3
     container_name: mariadb-12.3
     profiles: ["mariadb123"]
@@ -122,6 +145,7 @@ services:
     healthcheck: *mariadb-healthcheck
     volumes:
       - mariadb_12_3_data:/var/lib/mysql
+      - ./ssl:/tmp/ssl-src:ro
     command: *pfs-command
     labels:
       - "traefik.enable=true"
@@ -132,6 +156,7 @@ services:
     networks:
       - db-network
   mariadb118:
+    <<: *mysql-tls
     image: mariadb:11.8
     container_name: mariadb-11.8
     profiles: ["mariadb118"]
@@ -141,6 +166,7 @@ services:
     healthcheck: *mariadb-healthcheck
     volumes:
       - mariadb_11_8_data:/var/lib/mysql
+      - ./ssl:/tmp/ssl-src:ro
     command: *pfs-command
     labels:
       - "traefik.enable=true"
@@ -152,6 +178,7 @@ services:
       - db-network
 
   mariadb114:
+    <<: *mysql-tls
     image: mariadb:11.4
     container_name: mariadb-11.4
     profiles: ["mariadb114"]
@@ -161,6 +188,7 @@ services:
     healthcheck: *mariadb-healthcheck
     volumes:
       - mariadb_11_4_data:/var/lib/mysql
+      - ./ssl:/tmp/ssl-src:ro
     command: *pfs-command
     labels:
       - "traefik.enable=true"
@@ -172,6 +200,7 @@ services:
       - db-network
 
   mariadb1011:
+    <<: *mysql-tls
     image: mariadb:10.11
     container_name: mariadb-10.11
     profiles: ["mariadb1011"]
@@ -181,6 +210,7 @@ services:
     healthcheck: *mariadb-healthcheck
     volumes:
       - mariadb_10_11_data:/var/lib/mysql
+      - ./ssl:/tmp/ssl-src:ro
     command: *pfs-command
     labels:
       - "traefik.enable=true"
@@ -193,7 +223,9 @@ services:
 
   # --- Percona Server Matrix (LTS) ---
   percona84:
+    <<: *mysql-tls
     image: percona/percona-server:8.4
+    user: "0:0"
     container_name: percona-server-8.4
     profiles: ["percona84"]
     restart: unless-stopped
@@ -203,6 +235,7 @@ services:
     healthcheck: *mysql-healthcheck
     volumes:
       - percona_8_4_data:/var/lib/mysql
+      - ./ssl:/tmp/ssl-src:ro
     command: *pfs-command
     labels:
       - "traefik.enable=true"
@@ -215,6 +248,7 @@ services:
 
   # --- PostgreSQL Matrix ---
   postgres18:
+    <<: *pg-tls
     image: postgres:18
     container_name: postgres-18
     profiles: ["postgres18"]
@@ -224,6 +258,7 @@ services:
     healthcheck: *pg-healthcheck
     volumes:
       - postgres_18_data:/var/lib/postgresql
+      - ./ssl/postgres:/tmp/ssl-src:ro
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.postgres-router.rule=HostSNI(`*`)"
@@ -232,6 +267,7 @@ services:
       - db-network
 
   postgres17:
+    <<: *pg-tls
     image: postgres:17
     container_name: postgres-17
     profiles: ["postgres17"]
@@ -241,6 +277,7 @@ services:
     healthcheck: *pg-healthcheck
     volumes:
       - postgres_17_data:/var/lib/postgresql/data
+      - ./ssl/postgres:/tmp/ssl-src:ro
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.postgres-router.rule=HostSNI(`*`)"
@@ -249,6 +286,7 @@ services:
       - db-network
 
   postgres16:
+    <<: *pg-tls
     image: postgres:16
     container_name: postgres-16
     profiles: ["postgres16"]
@@ -258,6 +296,7 @@ services:
     healthcheck: *pg-healthcheck
     volumes:
       - postgres_16_data:/var/lib/postgresql/data
+      - ./ssl/postgres:/tmp/ssl-src:ro
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.postgres-router.rule=HostSNI(`*`)"
@@ -266,6 +305,7 @@ services:
       - db-network
 
   postgres15:
+    <<: *pg-tls
     image: postgres:15
     container_name: postgres-15
     profiles: ["postgres15"]
@@ -275,6 +315,7 @@ services:
     healthcheck: *pg-healthcheck
     volumes:
       - postgres_15_data:/var/lib/postgresql/data
+      - ./ssl/postgres:/tmp/ssl-src:ro
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.postgres-router.rule=HostSNI(`*`)"

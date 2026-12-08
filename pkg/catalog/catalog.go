@@ -87,17 +87,22 @@ var (
 	aliases = map[string]string{"postgresql": "postgres", "pg": "postgres", "mongo": "mongodb", "cockroach": "cockroachdb", "yugabyte": "yugabytedb", "percona-server": "percona"}
 )
 
+func pgCerts(dir string) []string { return []string{dir + "/ca-cert.pem", dir + "/server.crt"} }
+
 func sEnv(id, eng, ver string) Environment {
 	ctr, desc, port := eng+"-"+ver, titles[eng]+" "+ver, 3306
 	if eng == "percona" {
 		ctr = "percona-server-" + ver
 	}
+	tlsDir, certs := "ssl", mCerts
 	if eng == "postgres" {
 		port = 5432
+		tlsDir, certs = "ssl/postgres", pgCerts("ssl/postgres")
 	} else {
 		desc += " LTS"
 	}
 	return Environment{ID: id, Category: CategoryStandalone, Engine: eng, Version: ver, Description: desc + " standalone", ComposeFiles: stdYML, Profile: id, Container: ctr, Status: StatusActive, DefaultPort: port,
+		RequiredCerts: certs, TLSDir: tlsDir,
 		Nodes:   []NodeSpec{{ctr, ctr, "STANDALONE", 0, port}},
 		Proxies: []ProxySpec{{"Traefik", "traefik-db-proxy", "traefik", port, 0, 8088, port, 0, 8080, "/api/overview", "", "", false}},
 	}
