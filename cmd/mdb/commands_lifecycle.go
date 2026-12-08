@@ -31,7 +31,7 @@ Client, Diagnostics & Operations:
   client [env] | mycnf          Open DB shell or backup/write ~/.my.cnf (0600)
   ui [env] [flags]              Launch Web UI (--port, --stats-port, --test-db)
   lint | test <env> [--suite]   Validate configs or verify health (+ integration suite)
-  bench <env> [flags]           Run benchmark (--workload, --threads, --duration)
+  bench <env> [flags]           Run benchmark (--workload, --threads, --duration, --json)
   report [env...] [flags]       Verify health (--json PATH, --html PATH, --aggregate, --reports-dir)
   pki <gen|verify> [topo]       Manage TLS certs (--dir, --force, --chown UID:GID)
   images <list|build|pull|check> | config [--env PATH] | doctor | profiles

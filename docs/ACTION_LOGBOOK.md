@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-341 -- PR-5b-2: Wire `mdb bench --json` (`#1037`)
+- **Meta**: `2026-12-07` | `#1037` | `feat/issue-1037-wire-mdb-bench-json` | `runBenchCmd --json` across all 4 strategies (`commands_bench.go`), `test_perf_mongo.sh`, `commands_lifecycle.go`, `main_test.go` (`< 15K`).
+
 ### ACT-340 -- PR-5b-1: `BenchReport` & Parsers (`#1035`)
 - **Meta**: `2026-12-07` | `#1035` | `feat/issue-1035-unified-bench-json` | `pkg/bench/bench_report.go` + tests; `cmd/mdb` `--json` queued for `PR-5b-2` (`< 15K`).
 

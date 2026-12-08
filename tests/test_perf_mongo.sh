@@ -170,6 +170,7 @@ HTMLEOF
         echo "  Total Ops : $TOTAL_OPS"
         echo "  Elapsed   : ${ELAPSED_SEC}s"
         echo "  QPS/OPS   : $QPS ops/sec"
+        echo "  Error Count : $ERROR_COUNT"
         echo "  Report MD : $REPORT_MD"
         echo "  Report HTML: $REPORT_HTML"
         ;;

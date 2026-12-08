@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmrenouard/multi-db-docker-env/pkg/bench"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/catalog"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/config"
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
@@ -844,18 +845,19 @@ func TestBenchRouting(t *testing.T) {
 		benchCalls = append(benchCalls, name+" "+strings.Join(args, " "))
 		return nil
 	}
+	var out, eb bytes.Buffer
 	for _, id := range []string{"yt-cluster", "pg18-streaming"} {
-		if err := runBenchCmd(ctx, client, cat, []string{id}); err != nil {
+		if err := runBenchCmd(ctx, client, cat, []string{id}, &out, &eb); err != nil {
 			t.Fatalf("runBenchCmd %s: %v", id, err)
 		}
 	}
 	if len(benchCalls) != 2 || benchCalls[0] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies yt-cluster,yt-cluster-async" || benchCalls[1] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies pg18-async-streaming" {
 		t.Fatalf("unexpected benchCalls: %v", benchCalls)
 	}
-	if err := runBenchCmd(ctx, client, cat, []string{"mysql80"}); err == nil || !strings.Contains(err.Error(), "2026-04-30") {
+	if err := runBenchCmd(ctx, client, cat, []string{"mysql80"}, &out, &eb); err == nil || !strings.Contains(err.Error(), "2026-04-30") {
 		t.Fatalf("expected EOL error for mysql80 bench, got %v", err)
 	}
-	if err := runBenchCmd(ctx, client, cat, nil); err == nil {
+	if err := runBenchCmd(ctx, client, cat, nil, &out, &eb); err == nil {
 		t.Fatalf("expected usage error when env omitted")
 	}
 	if vt, ctr, err := resolveVerifierTarget(ctx, client, cat, "percona84"); err != nil || vt != "mysql" || ctr != "percona-server-8.4" {
@@ -872,7 +874,7 @@ func TestBenchRouting(t *testing.T) {
 	if _, err := runMySQLSysbench(ctx, client, "mysql-9.7", "oltp;rm -rf /", "rootpass", 2, time.Second); err == nil {
 		t.Fatalf("expected invalid workload error")
 	}
-	sbOut := "transactions: 100 (50.00 per sec.)\nqueries: 2000 (1000.00 per sec.)\ntotal time: 2.0000s\ntotal number of events: 100\n"
+	sbOut := "transactions: 100 (50.00 per sec.)\nqueries: 2000 (1000.00 per sec.)\ntotal time: 2.0000s\ntotal number of events: 100\navg: 2.50\n"
 	sbMock := &docker.MockCommandRunner{Custom: func(_ context.Context, _ string, a ...string) ([]byte, []byte, int, error) {
 		j := strings.Join(a, " ")
 		if strings.Contains(j, "command -v sysbench") {
@@ -888,6 +890,45 @@ func TestBenchRouting(t *testing.T) {
 	}}
 	if res, err := runMySQLSysbench(ctx, docker.NewClientWithRunner(sbMock), "mysql-9.7", "oltp_read_write", "rootpass", 2, 2*time.Second); err != nil || res.TPS != 50 {
 		t.Fatalf("transient sysbench: res=%+v err=%v", res, err)
+	}
+	csvFile := filepath.Join(t.TempDir(), "bench.csv")
+	_ = os.WriteFile(csvFile, []byte("topology,suite,pg_scale,clients,duration_s,tps,qps,lat_avg_ms,lat_stddev_ms,lat_p95_ms,tx_committed,tx_failed,retries_40001,convergence_status,balance_drift,notes\npg17-standalone,A_single_rw,2,8,10,950.5,N/A,7.2,1.0,14.1,9505,0,0,PASS_SINGLE_PRIMARY,0,ok\n"), 0644)
+	t.Setenv("BENCH_OUT_CSV", csvFile)
+	streamCommand = func(_ context.Context, _ []string, _ io.Reader, w, _ io.Writer, name string, args ...string) error {
+		j := strings.Join(args, " ")
+		switch {
+		case name == "bash" && strings.Contains(j, "bench_pg_optimized_runner.sh"):
+			_, _ = io.WriteString(w, "pg-opt progress\n")
+		case name == "bash" && strings.Contains(j, "test_perf_mongo.sh light run"):
+			_, _ = io.WriteString(w, "  Total Ops : 1200\n  Elapsed   : 2.00s\n  QPS/OPS   : 600.00 ops/sec\n  Error Count : 1\n")
+		case name == "docker" && strings.Contains(j, "-c 4"):
+			_, _ = io.WriteString(w, "number of transactions actually processed: 800\nlatency average = 5.0 ms\ntps = 400.0\n")
+		}
+		return nil
+	}
+	for _, tc := range []struct {
+		env, strat, conv string
+		tps              float64
+		errs             int64
+		lat              bool
+	}{
+		{"mysql97", "sysbench", "OK", 50, 0, true},
+		{"postgres18", "pgbench", "OK", 400, 0, true},
+		{"postgres17", "pg-optimized-script", "PASS_SINGLE_PRIMARY", 950.5, 0, true},
+		{"mongo", "mongo-script", "OK", 600, 1, false},
+	} {
+		out.Reset()
+		eb.Reset()
+		if err := runBenchCmd(ctx, docker.NewClientWithRunner(sbMock), cat, []string{tc.env, "--json"}, &out, &eb); err != nil {
+			t.Fatalf("%s: %v", tc.env, err)
+		}
+		var rep bench.BenchReport
+		if err := json.Unmarshal(out.Bytes(), &rep); err != nil || rep.Strategy != tc.strat || rep.TPS != tc.tps ||
+			rep.Errors != tc.errs || rep.ConvergenceStatus != tc.conv || rep.RawOutput == "" || rep.TotalEvents <= 0 ||
+			(tc.lat && rep.LatencyMS.Avg <= 0) || (tc.env == "postgres17" && (len(rep.Suites) != 1 || !strings.Contains(eb.String(), "pg-opt progress"))) ||
+			rep.Timestamp == "" || eb.Len() == 0 {
+			t.Fatalf("%s: rep=%+v err=%v eb=%q", tc.env, rep, err, eb.String())
+		}
 	}
 }
 
