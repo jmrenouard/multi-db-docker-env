@@ -17,7 +17,7 @@ Shell, Python, and PKI helper scripts under `scripts/` (prefer `./mdb` for unifi
 
 - **`scripts/gen_pki.sh`**: Unified OpenSSL PKI and SAN generator (`0600` keys, `0644` certs).
   - Flags: `--dir PATH`, `--cn NAME`, `--san SAN_LIST`, `--mode mariadb|single|standard`, `--combine FILE`, `--chown UID:GID`, `--force`.
-- **Topology SSL scripts**: `scripts/gen_ssl.sh` (`ssl/`), `scripts/gen_ssl_innodb.sh`, `scripts/gen_ssl_pgpool.sh`, `scripts/gen_ssl_mongo.sh`, `scripts/patroni/generate_certs.sh` (`certs_patroni/`).
+- **Topology SSL scripts**: `scripts/gen_ssl.sh` (`ssl/`), `scripts/gen_ssl_innodb.sh`, `scripts/gen_ssl_pgpool.sh`, `scripts/gen_ssl_mongo.sh`, `scripts/gen_ssl_patroni.sh` (`ssl/patroni/`).
 
 ## Setup, Audit, and Release Helpers
 

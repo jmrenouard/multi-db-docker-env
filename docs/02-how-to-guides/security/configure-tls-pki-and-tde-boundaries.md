@@ -5,7 +5,7 @@ Refer to the [Error and Alert Matrix](../../03-reference/troubleshooting-codes/e
 ## Preconditions
 
 1. OpenSSL or Go is available on the host.
-2. Directories `ssl/` and `certs_patroni/` do not hold production keys in Git.
+2. The `ssl/` directory does not hold production keys in Git.
 3. No expired certificate blocks active container mounts.
 
 ## Safety Precautions
@@ -20,10 +20,10 @@ Refer to the [Error and Alert Matrix](../../03-reference/troubleshooting-codes/e
 ./mdb pki generate all
 ```
 
-2. If you run Patroni, generate its mTLS bundle in `certs_patroni/`:
+2. If you run Patroni, generate its mTLS bundle in `ssl/patroni/`:
 
 ```bash
-CERT_DIR=certs_patroni bash ./scripts/patroni/generate_certs.sh
+./mdb pki gen patroni
 ```
 
 3. Do a check of all CA chains and leaf certificates:
@@ -61,10 +61,10 @@ If certificate rotation fails on `ssl/`, remove `ssl/` and generate new certific
 rm -rf ssl/ && ./mdb pki generate all
 ```
 
-If Patroni TLS fails, remove `certs_patroni/` and generate new Patroni certificates:
+If Patroni TLS fails, remove `ssl/patroni/` and generate new Patroni certificates:
 
 ```bash
-rm -rf certs_patroni/ && CERT_DIR=certs_patroni bash ./scripts/patroni/generate_certs.sh
+rm -rf ssl/patroni/ && ./mdb pki gen patroni
 ```
 
 Run `make renew-ssl-galera`, `make renew-ssl-repli`, or `./mdb down <env> && ./mdb up <env>`.

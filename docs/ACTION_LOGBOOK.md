@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-372 -- PR-11b-2b: Update Patroni SSL EN Docs (`#1099`)
+- **Meta**: `2026-12-07` | `#1099` | `docs/issue-1099-patroni-ssl-docs` | updated all 7 EN Diátaxis docs from `certs_patroni/` and `generate_certs.sh` to `ssl/patroni/` and `./mdb pki gen patroni` (`< 15K`; FR docs + `generate_certs.sh` retirement follow in `PR-11b-2c`).
+
 ### ACT-371 -- PR-11b-2a: Remove `certs_patroni` Code/Config Refs (`#1097`)
 - **Meta**: `2026-12-07` | `#1097` | `refactor/issue-1097-remove-certs-patroni-refs` | removed `certs_patroni` from `commands_admin.go`, `.gitignore`, `mkdocs*.yml`, `test_mkdocs_publishing.py`, and `test_patroni.sh` (`< 15K`; EN/FR docs & `generate_certs.sh` removal in follow-up).
 
