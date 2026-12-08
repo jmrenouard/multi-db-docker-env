@@ -2,6 +2,7 @@ package webui
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -17,6 +18,8 @@ import (
 var (
 	reAdminUser = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,32}$`)
 	reAdminHost = regexp.MustCompile(`^[a-zA-Z0-9_.:%-]{1,64}$`)
+	reSQLIdent  = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`)
+	reMongoDB   = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 )
 
 // registerAdminServerRoutes mounts MySQL server admin endpoints onto mux.
@@ -116,6 +119,8 @@ var (
 	}
 	systemSchemas = map[string]bool{
 		"mysql": true, "information_schema": true, "performance_schema": true, "sys": true,
+		"postgres": true, "template0": true, "template1": true, "defaultdb": true,
+		"system": true, "system_platform": true, "yugabyte": true, "admin": true, "local": true, "config": true,
 	}
 )
 
@@ -295,17 +300,26 @@ func (s *Server) resolveMySQLPostEnv(w http.ResponseWriter, r *http.Request, raw
 }
 
 func (s *Server) execCatalogMySQL(w http.ResponseWriter, r *http.Request, env catalog.Environment, reqTarget, sql string, raw bool, secret string) (string, []byte, bool) {
+	return s.execCatalogDB(w, r, env, reqTarget, "", sql, raw, secret)
+}
+
+func (s *Server) execCatalogDB(w http.ResponseWriter, r *http.Request, env catalog.Environment, reqTarget, db, sql string, raw bool, secret string) (string, []byte, bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	target, ok := s.adminCatalogTarget(w, ctx, env, reqTarget)
 	if !ok {
 		return "", nil, false
 	}
-	out, se, code, err := s.execEngine(ctx, env.Engine, target, "", sql, raw, false, "")
+	out, se, code, err := s.execEngine(ctx, env.Engine, target, db, sql, raw, false, "")
 	if err != nil || code != 0 {
 		msg := s.redact(errMsg(se, err))
 		if secret != "" {
-			msg = strings.ReplaceAll(strings.ReplaceAll(msg, escapeMySQLString(secret), "***"), secret, "***")
+			jTok := strings.TrimSuffix(strings.TrimPrefix(jsonLit(secret), `"`), `"`)
+			for _, tok := range []string{escapeMySQLString(secret), strings.ReplaceAll(secret, "'", "''"), jTok, secret} {
+				if tok != "" {
+					msg = strings.ReplaceAll(msg, tok, "***")
+				}
+			}
 		}
 		serverErr(w, msg)
 		return "", nil, false
@@ -419,8 +433,13 @@ func (s *Server) handleAdminSchemasMutate(w http.ResponseWriter, r *http.Request
 	if !decodeJSONBody(w, r, 64<<10, &req) {
 		return
 	}
-	env, isInnoDB, ok := s.resolveMySQLPostEnv(w, r, req.Env)
+	env, isInnoDB, ok := s.resolveActiveEnv(reqEnv(req.Env, r))
 	if !ok {
+		badReq(w, "unknown or EOL environment")
+		return
+	}
+	if !isInnoDB && engineFamily(env.Engine) != "mysql" {
+		s.mutateCatalogSchema(w, r, env, req.Target, req.Action, req.Name, req.Confirm)
 		return
 	}
 	if !validDBName.MatchString(req.Name) {
@@ -690,4 +709,47 @@ func (s *Server) handleAdminVariablesSet(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	sc.execOnTargetNode(w, r, node.ID, sql, map[string]any{"ok": true, "env": env.ID, "target": node.ID, "name": spec.Name, "value": normalized})
+}
+
+func jsonLit(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+func (s *Server) mutateCatalogSchema(w http.ResponseWriter, r *http.Request, env catalog.Environment, reqTarget, action, name string, confirm bool) {
+	if action != "create" && action != "drop" {
+		badReq(w, "action must be create or drop")
+		return
+	}
+	if action == "drop" && !confirm {
+		badReq(w, "confirmation required")
+		return
+	}
+	fam := engineFamily(env.Engine)
+	if fam != "postgres" && fam != "cockroachdb" && fam != "yugabytedb" && fam != "mongodb" {
+		badReq(w, "unsupported engine "+env.Engine)
+		return
+	}
+	if (fam == "mongodb" && !reMongoDB.MatchString(name)) || (fam != "mongodb" && !reSQLIdent.MatchString(name)) {
+		badReq(w, "invalid database name")
+		return
+	}
+	if isSystemSchema(name) {
+		writeJSONError(w, http.StatusForbidden, "system schema cannot be modified or dropped")
+		return
+	}
+	ctrlDB := map[string]string{"yugabytedb": "yugabyte", "postgres": "postgres", "cockroachdb": "defaultdb"}[fam]
+	cmd := fmt.Sprintf(`CREATE DATABASE "%s";`, name)
+	if fam == "mongodb" {
+		arg := jsonLit(name)
+		cmd = fmt.Sprintf(`db.getSiblingDB(%s).createCollection("_init");`, arg)
+		if action == "drop" {
+			cmd = fmt.Sprintf(`db.getSiblingDB(%s).dropDatabase();`, arg)
+		}
+	} else if action == "drop" {
+		cmd = fmt.Sprintf(`DROP DATABASE IF EXISTS "%s";`, name)
+	}
+	if target, _, ok := s.execCatalogDB(w, r, env, reqTarget, ctrlDB, cmd, false, ""); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "env": env.ID, "action": action, "name": name, "target": target, "message": fmt.Sprintf("schema %s: %s succeeded on %s", name, action, target)})
+	}
 }

@@ -692,6 +692,8 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 		switch {
 		case has(cmd, "ps -a"):
 			return []byte("node1\tpg\trunning\tUp\t\tcom.docker.compose.project.config_files=docker-compose-patroni.yml\n" +
+				"crdb_node1\tcrdb\trunning\tUp\t\tcom.docker.compose.project.config_files=docker-compose-cockroach.yml\n" +
+				"yb_node1\tyb\trunning\tUp\t\tcom.docker.compose.project.config_files=docker-compose-yugabyte.yml\n" +
 				"mongo1\tmg\trunning\tUp\t\tcom.docker.compose.project.config_files=docker-compose-mongo-rs.yml\n" +
 				"galera_node1\tma\trunning\tUp\t\tcom.docker.compose.project.config_files=docker-compose-galera.yml\n"), nil, 0, nil
 		case has(in, "pg_is_in_recovery"):
@@ -709,7 +711,7 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 		case has(in, "mysql.user"):
 			return []byte("u\th\tp\tl\ts\nu1\t%\ted25519\tY\t\n"), nil, 0, nil
 		case has(in, "failsec"):
-			return nil, []byte("ERROR 1396: failsec"), 1, errors.New("exit 1")
+			return nil, []byte(`ERROR 1396: failsec'\" failsec''\\"`), 1, errors.New("exit 1")
 		}
 		return []byte("OK\n"), nil, 0, nil
 	}}
@@ -736,7 +738,24 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 		p, b string
 		w    int
 	}{
-		{s, `{"env":"patroni","action":"create","name":"appdb"}`, 400},
+		{s, `{"env":"patroni","action":"create","name":"1bad"}`, 400},
+		{s, `{"env":"patroni","action":"create","name":"a;DROP"}`, 400},
+		{s, `{"env":"mongo","action":"create","name":"bad.db"}`, 400},
+		{s, `{"env":"patroni","action":"drop","name":"appdb","confirm":false}`, 400},
+		{s, `{"env":"patroni","action":"alter","name":"appdb"}`, 400},
+		{s, `{"env":"patroni","action":"create","name":"postgres"}`, 403},
+		{s, `{"env":"patroni","action":"drop","name":"template0","confirm":true}`, 403},
+		{s, `{"env":"cockroach","action":"create","name":"defaultdb"}`, 403},
+		{s, `{"env":"yugabyte","action":"drop","name":"yugabyte","confirm":true}`, 403},
+		{s, `{"env":"yugabyte","action":"create","name":"system_platform"}`, 403},
+		{s, `{"env":"mongo","action":"create","name":"admin"}`, 403},
+		{s, `{"env":"mongo","action":"drop","name":"config","confirm":true}`, 403},
+		{s, `{"env":"patroni","action":"create","name":"appdb"}`, 200},
+		{s, `{"env":"patroni","action":"drop","name":"appdb","confirm":true}`, 200},
+		{s, `{"env":"cockroach","action":"create","name":"cr_db"}`, 200},
+		{s, `{"env":"yugabyte","action":"drop","name":"yb_db","confirm":true}`, 200},
+		{s, `{"env":"mongo","action":"create","name":"shop-db"}`, 200},
+		{s, `{"env":"mongo","action":"drop","name":"shop-db","confirm":true}`, 200},
 		{u, `{"env":"postgres18","action":"create","user":"app","password":"pw12","role":"readonly"}`, 400},
 		{s, `{"env":"unknown","action":"create","name":"appdb"}`, 400},
 		{s, `{"env":"galera","target":"galera_node1","action":"create","name":"newdb","charset":"utf8mb4"}`, 200},
@@ -747,13 +766,19 @@ func TestAdminServerMultiEnvSchemasAndUsers(t *testing.T) {
 	} {
 		adminReq(t, h, "POST", tc.p, tc.b, tc.w)
 	}
-	if b := adminReq(t, h, "POST", u, `{"env":"galera","target":"galera_node1","action":"create","user":"gerr","password":"failsec","role":"readonly"}`, 500).Body.String(); has(b, "failsec") {
+	if b := adminReq(t, h, "POST", u, `{"env":"galera","target":"galera_node1","action":"create","user":"gerr","password":"failsec'\\\"","role":"readonly"}`, 500).Body.String(); has(b, "failsec") {
 		t.Fatal(b)
 	}
 	mu.Lock()
 	joined := strings.Join(cmds, "\n")
 	mu.Unlock()
-	for _, w := range []string{"node1 psql", "mongo1 mongosh", "galera_node1 mariadb", "CREATE DATABASE `newdb` CHARACTER SET utf8mb4;", "DROP DATABASE `newdb`;", "CREATE USER 'gapp'@'%'", "mysql97_node2 mysql", "CREATE DATABASE `db97_new`;"} {
+	for _, w := range []string{
+		"node1 psql", "mongo1 mongosh", "galera_node1 mariadb", "CREATE DATABASE `newdb` CHARACTER SET utf8mb4;",
+		"DROP DATABASE `newdb`;", "CREATE USER 'gapp'@'%'", "mysql97_node2 mysql", "CREATE DATABASE `db97_new`;",
+		`CREATE DATABASE "appdb";`, `DROP DATABASE IF EXISTS "appdb";`, `CREATE DATABASE "cr_db";`,
+		"-d yugabyte", `DROP DATABASE IF EXISTS "yb_db";`,
+		`db.getSiblingDB("shop-db").createCollection("_init");`, `db.getSiblingDB("shop-db").dropDatabase();`,
+	} {
 		if !has(joined, w) {
 			t.Fatal(w)
 		}
