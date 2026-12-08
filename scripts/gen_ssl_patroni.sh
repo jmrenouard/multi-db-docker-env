@@ -20,10 +20,8 @@ if can_run_mdb; then
     (cd "$ROOT_DIR" && "$ROOT_DIR/mdb" pki gen patroni "$@")
 elif command -v go >/dev/null 2>&1; then
     (cd "$ROOT_DIR" && go run ./cmd/mdb pki gen patroni "$@")
-elif [ -f "$ROOT_DIR/scripts/patroni/generate_certs.sh" ]; then
-    CERT_DIR="$SSL_DIR" bash "$ROOT_DIR/scripts/patroni/generate_certs.sh"
 else
-    echo "❌ ERROR: mdb pki and generate_certs.sh unavailable" >&2
+    echo "❌ ERROR: mdb binary and go compiler unavailable for patroni PKI generation" >&2
     exit 1
 fi
 

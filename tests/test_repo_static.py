@@ -320,9 +320,10 @@ grep -q "mariadb-dump" "$tmp/force.log"
         self.assertIn('"$HAPROXY_STATS_AUTH"', ha)
         self.assertNotIn("adminpass", ha)
         self.assertIn("HAPROXY_STATS_AUTH=${HAPROXY_STATS_AUTH:-admin:adminpass}", compose)
-        gen_certs = (ROOT / "scripts" / "patroni" / "generate_certs.sh").read_text(encoding="utf-8")
-        self.assertIn('chmod 755 "$CERT_DIR"', gen_certs)
-        self.assertNotRegex(gen_certs, r'(?<!")\$CERT_DIR/')
+        self.assertFalse((ROOT / "scripts" / "patroni" / "generate_certs.sh").exists())
+        pki_go = (ROOT / "pkg" / "pki" / "cert.go").read_text(encoding="utf-8")
+        for tok in ('"patroni"', "0600", '"Patroni-Cluster-CA"', '"etcd-server"'):
+            self.assertIn(tok, pki_go)
         test_patroni_sh = (ROOT / "tests" / "test_patroni.sh").read_text(encoding="utf-8")
         self.assertIn('${HAPROXY_STATS_AUTH:-admin:adminpass}', test_patroni_sh)
         self.assertNotIn('-u "admin:adminpass"', test_patroni_sh)

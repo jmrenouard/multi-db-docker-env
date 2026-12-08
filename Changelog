@@ -1,4 +1,6 @@
 2.7.0 2026-12-07
+- doc: sync Patroni FR reference docs, gen_ssl_patroni, and test_repo_static to ssl/patroni (Closes #1103).
+- refactor: retire scripts/patroni/generate_certs.sh (Closes #1101).
 - doc: update EN Diataxis docs from certs_patroni and generate_certs.sh to ssl/patroni and mdb pki gen patroni (Closes #1099).
 - refactor: remove legacy certs_patroni references from mdb clean, .gitignore, mkdocs, and test_patroni (Closes #1097).
 - refactor: wire Patroni topology, catalog, Compose, Makefile, and gen_ssl_patroni to ssl/patroni PKI (Closes #1095).

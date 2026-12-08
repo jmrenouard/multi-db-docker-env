@@ -11,7 +11,7 @@ Erreurs observées et guides d'intervention associés.
 | Absence de `Leader` dans `patronictl list` | `patroni` | Leader arrêté ou bail etcd expiré. | [Bascule et quorum](../02-guides-pratiques/gestion-incidents/remedier-bascule-et-quorum.md) |
 | `SQLSTATE 57014` ou timeout d'écriture | `cockroach`, `yugabyte`, `mongo` | La perte de `2/3` nœuds `RF=3` bloque les écritures. | [Bascule et quorum](../02-guides-pratiques/gestion-incidents/remedier-bascule-et-quorum.md) |
 | `SQLSTATE 23505`, `23503`, `55000` | `pg-birep`, `bucardo`, `pgedge` | Conflit de clé primaire, course FK ou mise à jour sans clé. | [Bascule et quorum](../02-guides-pratiques/gestion-incidents/remedier-bascule-et-quorum.md) |
-| Échec `mdb pki verify` ou `openssl verify` | `ssl/`, `certs_patroni/` | Certificat expiré, SAN invalide ou clé hors mode `0600`. | [TLS et TDE](../02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md) |
+| Échec `mdb pki verify` ou `openssl verify` | `ssl/`, `ssl/patroni/` | Certificat expiré, SAN invalide ou clé hors mode `0600`. | [TLS et TDE](../02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md) |
 | Volumes Docker non chiffrés | Toutes piles | Aucun KMS externe (`OpenBao`/`KMIP`) ni TDE actif. | [TLS et TDE](../02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md) |
 | Timeout sur `127.0.0.1:8407` ou `:8410` | Boucle WSL2 Windows | Le TCP hôte bloque sans pont `socat` `/haproxy-stats`. | [Admin Web UI](../02-guides-pratiques/exploitation/administrer-clusters-avec-webui.md) |
 | `HTTP 409` sur `POST /api/admin/gr/action` (`stop_gr`) | `innodb`, `innodb97` | Garde quorum (`<= 2` membres en ligne) sans `force=true`. | [Admin Web UI](../02-guides-pratiques/exploitation/administrer-clusters-avec-webui.md) |

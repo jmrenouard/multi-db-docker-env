@@ -87,6 +87,12 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-374 -- PR-11b-2d: Sync Patroni FR Docs & Tests (`#1103`)
+- **Meta**: `2026-12-07` | `#1103` | `docs/issue-1103-sync-patroni-fr-docs` | synced 4 FR reference docs, `scripts/gen_ssl_patroni.sh`, and `tests/test_repo_static.py` to `ssl/patroni/` + `./mdb pki gen patroni` (`< 15K`).
+
+### ACT-373 -- PR-11b-2c: Retire `generate_certs.sh` (`#1101`)
+- **Meta**: `2026-12-07` | `#1101` | `refactor/issue-1101-retire-patroni-generate-certs` | retired `scripts/patroni/generate_certs.sh` (`< 15K`).
+
 ### ACT-372 -- PR-11b-2b: Update Patroni SSL EN Docs (`#1099`)
 - **Meta**: `2026-12-07` | `#1099` | `docs/issue-1099-patroni-ssl-docs` | updated all 7 EN Diátaxis docs from `certs_patroni/` and `generate_certs.sh` to `ssl/patroni/` and `./mdb pki gen patroni` (`< 15K`; FR docs + `generate_certs.sh` retirement follow in `PR-11b-2c`).
 
