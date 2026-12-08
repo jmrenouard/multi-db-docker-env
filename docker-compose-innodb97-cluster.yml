@@ -15,6 +15,12 @@ x-innodb97-node: &innodb97-node
   environment:
     MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
     MYSQL_ROOT_HOST: "%"
+  healthcheck:
+    test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+    start_period: 30s
 
 services:
   # MySQL 9.7 Node 1 (Primary candidate)
@@ -23,7 +29,7 @@ services:
     image: mysql:9.7
     hostname: mysql97_node1
     container_name: mysql97_node1
-    ports: ["4911:3306"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:4911:3306"]
     volumes:
       - innodb97_data1:/var/lib/mysql
       - ./conf/innodb97-cluster/node1.cnf:/etc/mysql/group_replication.cnf.src:ro
@@ -37,7 +43,7 @@ services:
     image: mysql:9.7
     hostname: mysql97_node2
     container_name: mysql97_node2
-    ports: ["4912:3306"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:4912:3306"]
     volumes:
       - innodb97_data2:/var/lib/mysql
       - ./conf/innodb97-cluster/node2.cnf:/etc/mysql/group_replication.cnf.src:ro
@@ -52,7 +58,7 @@ services:
     image: mysql:9.7
     hostname: mysql97_node3
     container_name: mysql97_node3
-    ports: ["4913:3306"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:4913:3306"]
     volumes:
       - innodb97_data3:/var/lib/mysql
       - ./conf/innodb97-cluster/node3.cnf:/etc/mysql/group_replication.cnf.src:ro
@@ -97,7 +103,7 @@ services:
     hostname: haproxy_innodb97
     container_name: haproxy_innodb97
     restart: unless-stopped
-    ports: ["6946:6946", "6947:6947", "8410:8410"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:6946:6946", "${BIND_ADDR:-127.0.0.1}:6947:6947", "${BIND_ADDR:-127.0.0.1}:8410:8410"]
     volumes:
       - ./conf/haproxy-innodb97.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     healthcheck:

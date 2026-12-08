@@ -6,6 +6,13 @@ networks:
       config:
         - subnet: 10.10.0.0/24
 
+x-mongo-healthcheck: &mongo-healthcheck
+  test: ["CMD", "mongosh", "--quiet", "--tls", "--tlsAllowInvalidCertificates", "--eval", "quit(db.adminCommand('ping').ok === 1 ? 0 : 1)"]
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 20s
+
 services:
   # 🟢 MongoDB Node 1 (Primary candidate)
   mongo1:
@@ -15,7 +22,8 @@ services:
     restart: unless-stopped
     command: mongod --replSet rs0 --bind_ip_all --port 27017 --tlsMode requireTLS --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --tlsCAFile /etc/ssl/mongo/ca.pem --tlsAllowInvalidCertificates --tlsAllowConnectionsWithoutCertificates
     ports:
-      - "27411:27017"
+      - "${BIND_ADDR:-127.0.0.1}:27411:27017"
+    healthcheck: *mongo-healthcheck
     volumes:
       - mongo_data1:/data/db
       - ./ssl/mongo:/etc/ssl/mongo:ro
@@ -31,7 +39,8 @@ services:
     restart: unless-stopped
     command: mongod --replSet rs0 --bind_ip_all --port 27017 --tlsMode requireTLS --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --tlsCAFile /etc/ssl/mongo/ca.pem --tlsAllowInvalidCertificates --tlsAllowConnectionsWithoutCertificates
     ports:
-      - "27412:27017"
+      - "${BIND_ADDR:-127.0.0.1}:27412:27017"
+    healthcheck: *mongo-healthcheck
     volumes:
       - mongo_data2:/data/db
       - ./ssl/mongo:/etc/ssl/mongo:ro
@@ -49,7 +58,8 @@ services:
     restart: unless-stopped
     command: mongod --replSet rs0 --bind_ip_all --port 27017 --tlsMode requireTLS --tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem --tlsCAFile /etc/ssl/mongo/ca.pem --tlsAllowInvalidCertificates --tlsAllowConnectionsWithoutCertificates
     ports:
-      - "27413:27017"
+      - "${BIND_ADDR:-127.0.0.1}:27413:27017"
+    healthcheck: *mongo-healthcheck
     volumes:
       - mongo_data3:/data/db
       - ./ssl/mongo:/etc/ssl/mongo:ro
@@ -66,8 +76,13 @@ services:
     container_name: haproxy_mongo
     restart: unless-stopped
     ports:
-      - "27100:27100"
-      - "8408:8408"
+      - "${BIND_ADDR:-127.0.0.1}:27100:27100"
+      - "${BIND_ADDR:-127.0.0.1}:8408:8408"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8408 && printf 'GET / HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r l <&3 && [[ $$l == *200* ]]"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     volumes:
       - ./conf/haproxy-mongo.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
