@@ -7,8 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -114,7 +112,7 @@ func newMultiEngineMock(t *testing.T) *catMockRunner {
 		if name == "docker" && len(args) > 0 && args[0] == "logs" {
 			return []byte("line1 ok\n"), []byte("warn supersecret-pw detail\n"), 0, nil
 		}
-		if name == "docker" && len(args) > 0 && (args[0] == "start" || args[0] == "stop" || args[0] == "restart" || args[0] == "cp") {
+		if name == "docker" && len(args) > 0 && (args[0] == "start" || args[0] == "stop" || args[0] == "restart") {
 			return []byte(args[len(args)-1] + "\n"), nil, 0, nil
 		}
 		joined := strings.Join(args, " ")
@@ -133,24 +131,12 @@ func newMultiEngineMock(t *testing.T) *catMockRunner {
 			if strings.Contains(in, "rs.stepDown") {
 				return []byte("{ ok: 1 }\n"), nil, 0, nil
 			}
-			if strings.Contains(in, "currentOp") {
-				return []byte(`__MDB__{"sessions":[{"id":"op1","user":"admin","host":"127.0.0.1","db":"app","command":"find","time_sec":1,"state":"active","info":"{}"}],"databases":[{"name":"admin","size_mb":1.2,"tables":0}],"users":[{"name":"root","role":"root"}],"replication":{"mode":"replicaset","set":"rs0","members":"3"}}` + "\n"), nil, 0, nil
-			}
 			if strings.Contains(in, "db.hello()") {
 				return []byte(`__MDB__{"v":"7.0.14","p":true,"s":false,"d":["admin","app"],"r":{"rs_set":"rs0","rs_members":"3"}}` + "\n"), nil, 0, nil
 			}
 			return []byte("{ ok: 1 }\n"), nil, 0, nil
 		}
 		if strings.Contains(joined, "/cockroach/cockroach") {
-			if strings.Contains(in, "SHOW QUERIES") {
-				return []byte("query_id\tuser_name\tclient_address\tcol\tcmd\tsec\tst\tq\nq1\troot\t127.0.0.1\t\tactive\t0\t\tSELECT 1\n"), nil, 0, nil
-			}
-			if strings.Contains(in, "SHOW USERS") {
-				return []byte("username\toptions\nroot\tADMIN\n"), nil, 0, nil
-			}
-			if strings.Contains(in, "FROM [SHOW DATABASES]") {
-				return []byte("database_name\tmb\tt\ndefaultdb\t0\t0\nlabdb\t0\t0\n"), nil, 0, nil
-			}
 			if strings.Contains(in, "SHOW DATABASES") {
 				return []byte("version\nCockroachDB v25.4.0\ndatabase_name\towner\ndefaultdb\troot\nlabdb\troot\nsystem\troot\n"), nil, 0, nil
 			}
@@ -159,15 +145,6 @@ func newMultiEngineMock(t *testing.T) *catMockRunner {
 		if strings.Contains(joined, "ysqlsh") || strings.Contains(joined, "psql") {
 			if strings.Contains(in, "SHOW pool_nodes") {
 				return []byte("node_id\thostname\tstatus\n0\tpg_node1\tup\n1\tpg_node2\tup\n"), nil, 0, nil
-			}
-			if strings.Contains(in, "pg_stat_activity") {
-				return []byte("pid\tu\th\td\ts\tt\tw\tq\n101\tpostgres\tlocal\tpostgres\tactive\t2\t\tSELECT 1\n"), nil, 0, nil
-			}
-			if strings.Contains(in, "pg_database_size") {
-				return []byte("datname\tsz\tt\npostgres\t7.5\t0\n"), nil, 0, nil
-			}
-			if strings.Contains(in, "pg_roles") {
-				return []byte("rolname\tr\npostgres\tsuperuser\n"), nil, 0, nil
 			}
 			if strings.Contains(in, "pg_is_in_recovery") {
 				return []byte("17.4\tf\t2\tpostgres,labdb\n"), nil, 0, nil
@@ -195,15 +172,6 @@ func newMultiEngineMock(t *testing.T) *catMockRunner {
 				return []byte("Replica_IO_Running\tReplica_SQL_Running\tSeconds_Behind_Source\nYes\tYes\t0\n"), nil, 0, nil
 			}
 			return []byte(""), nil, 0, nil
-		}
-		if strings.Contains(in, "PROCESSLIST") {
-			return []byte("ID\tUSER\tHOST\tDB\tCOMMAND\tTIME\tSTATE\tINFO\n9\troot\tlocalhost\tsakila\tQuery\t1\texecuting\tSELECT 1\n"), nil, 0, nil
-		}
-		if strings.Contains(in, "DATA_LENGTH") {
-			return []byte("SCHEMA_NAME\tMB\tT\nsakila\t3.4\t16\n"), nil, 0, nil
-		}
-		if strings.Contains(in, "mysql.user") {
-			return []byte("u\tp\nroot@%\tcaching_sha2_password\n"), nil, 0, nil
 		}
 		if strings.Contains(in, "SELECT @@version") {
 			return []byte("v\tro\tdbs\n8.4.5\t0\tsakila,app\n"), nil, 0, nil
@@ -255,17 +223,17 @@ func TestSolutionAllSevenEngines(t *testing.T) {
 	h := srv.Handler()
 
 	cases := []struct {
-		env, ctr, role, query string
+		env, ctr, role string
 	}{
-		{"innodb", "mysql_node1", "PRIMARY", "SELECT 1"},
-		{"galera", "multi-db-docker-env-galera_01-1", "GALERA", "SELECT 1"},
-		{"repli", "mariadb_02", "REPLICA", "SELECT 1"},
-		{"percona84", "percona-server-8.4", "STANDALONE", "SELECT 1"},
-		{"patroni", "node1", "PRIMARY", "SELECT 1"},
-		{"pgpool", "pgpool", "PGPOOL", "SHOW pool_nodes"},
-		{"mongo", "mongo1", "PRIMARY", "db.runCommand({ping:1})"},
-		{"cockroach", "crdb_node1", "RAFT", "SELECT 1"},
-		{"yugabyte", "yb_node1", "RAFT", "SELECT 1"},
+		{"innodb", "mysql_node1", "PRIMARY"},
+		{"galera", "multi-db-docker-env-galera_01-1", "GALERA"},
+		{"repli", "mariadb_02", "REPLICA"},
+		{"percona84", "percona-server-8.4", "STANDALONE"},
+		{"patroni", "node1", "PRIMARY"},
+		{"pgpool", "pgpool", "PGPOOL"},
+		{"mongo", "mongo1", "PRIMARY"},
+		{"cockroach", "crdb_node1", "RAFT"},
+		{"yugabyte", "yb_node1", "RAFT"},
 	}
 	for _, tc := range cases {
 		stRec := doCatReq(h, http.MethodGet, "/api/solution/"+tc.env+"/status", nil)
@@ -410,71 +378,18 @@ func TestSolutionLogsNodeAndSwitchover(t *testing.T) {
 	}
 }
 
-func TestSolutionDatasetsAndSecurityBoundaries(t *testing.T) {
-	tmp := t.TempDir()
-	writeF := func(rel, data string) {
-		p := filepath.Join(tmp, rel)
-		_ = os.MkdirAll(filepath.Dir(p), 0755)
-		_ = os.WriteFile(p, []byte(data), 0644)
-	}
-	writeF("sakila/sakila-mv-schema.sql", "CREATE DATABASE sakila;")
-	writeF("sakila/sakila-mv-data.sql", "INSERT INTO t VALUES (1);")
-	writeF("employees/employees.sql", "SOURCE load_departments.dump;")
-	writeF("employees/objects.sql", "CREATE VIEW v AS SELECT 1;")
-	for _, d := range []string{"load_departments.dump", "load_employees.dump", "load_dept_emp.dump", "load_dept_manager.dump", "load_titles.dump", "load_salaries1.dump", "load_salaries2.dump", "load_salaries3.dump"} {
-		writeF("employees/"+d, "INSERT INTO `t` VALUES (1);")
-	}
-	writeF("postgresql/employees.sql", "CREATE DATABASE employees;")
-	writeF("sirene/load_sirene.sql", "SELECT 1;")
-
+func TestSolutionSecurityBoundaries(t *testing.T) {
 	r := newMultiEngineMock(t)
-	srv := NewServer(Config{Env: "innodb", Password: "supersecret-pw", TestDBDir: tmp, Runner: r})
+	srv := NewServer(Config{Env: "innodb", Password: "supersecret-pw", Runner: r})
 	h := srv.Handler()
 
-	// List compatible datasets for MySQL, PostgreSQL, and MongoDB.
-	if rec := doCatReq(h, http.MethodGet, "/api/solution/patroni/datasets", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"pg_employees"`) || !strings.Contains(rec.Body.String(), `"sirene"`) {
-		t.Fatalf("patroni datasets: %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := doCatReq(h, http.MethodGet, "/api/solution/mongo/datasets", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"supported":false`) {
-		t.Fatalf("mongo datasets must be unsupported: %d %s", rec.Code, rec.Body.String())
-	}
-
-	// Inject MySQL sakila & employees (--commands), employees_objects (stdin-only), PG pg_employees (backticks stripped), and sirene.
-	for _, tc := range []struct{ env, ds string }{
-		{"innodb", "sakila"},
-		{"innodb", "employees"},
-		{"mysql84", "employees_objects"},
-		{"patroni", "pg_employees"},
-		{"pgpool", "sirene"},
-	} {
-		rec := doCatReq(h, http.MethodPost, "/api/solution/"+tc.env+"/datasets/inject", map[string]string{"dataset": tc.ds})
-		if rec.Code != http.StatusAccepted {
-			t.Fatalf("inject %s/%s: %d %s", tc.env, tc.ds, rec.Code, rec.Body.String())
-		}
-		var j CatalogJob
-		_ = json.Unmarshal(rec.Body.Bytes(), &j)
-		if done := waitCatJobDone(t, h, j.ID); done.Status != "succeeded" {
-			t.Fatalf("inject %s/%s failed: %+v", tc.env, tc.ds, done)
-		}
-	}
-	sawSakilaCmds := false
-	for _, c := range r.snapshotCalls() {
-		if strings.Contains(strings.Join(c.args, " "), "--commands") && strings.Contains(c.stdin, "SOURCE sakila-mv-schema.sql;") {
-			sawSakilaCmds = true
-		}
-	}
-	if !sawSakilaCmds {
-		t.Fatal("expected sakila injection on MySQL to pass --commands for 9.7 compatibility")
-	}
-	// Reject incompatible dataset (PG dataset on MySQL).
-	if rec := doCatReq(h, http.MethodPost, "/api/solution/innodb/datasets/inject", map[string]string{"dataset": "pg_employees"}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("incompatible dataset must 400, got %d", rec.Code)
-	}
-	// Verify removed solution query/admin routes return 404.
+	// Verify removed solution query/admin/datasets routes return 404.
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodPost, "/api/solution/patroni/query"},
 		{http.MethodGet, "/api/solution/patroni/admin"},
 		{http.MethodPost, "/api/solution/patroni/admin/kill"},
+		{http.MethodGet, "/api/solution/patroni/datasets"},
+		{http.MethodPost, "/api/solution/patroni/datasets/inject"},
 	} {
 		if rec := doCatReq(h, tc.method, tc.path, nil); rec.Code != http.StatusNotFound {
 			t.Fatalf("removed route %s %s must 404, got %d", tc.method, tc.path, rec.Code)

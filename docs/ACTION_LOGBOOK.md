@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-343 -- PR-6a-2a: Remove Unused `/api/solution` Datasets Routes (`#1041`)
+- **Meta**: `2026-12-07` | `#1041` | `refactor/issue-1041-remove-solution-datasets-routes` | deleted `datasets`/`datasets/inject` routes in `catalog_admin.go` and cleaned `catalog_admin_test.go` (404 checks + mock cleanup); queued dead `engine_exec.go`/`datasets.go` helpers and `query_test`/`admin_test` cases for `PR-6a-2b` (`< 15K`).
+
 ### ACT-342 -- PR-6a-1: Remove Unused `/api/solution` Query/Admin Routes (`#1039`)
 - **Meta**: `2026-12-07` | `#1039` | `refactor/issue-1039-remove-unused-solution-routes` | deleted `query`, `admin`, `admin/kill` routes/handlers from `pkg/webui/catalog_admin.go` and updated `catalog_admin_test.go` (404 checks); queued `datasets`/`datasets/inject` + dead `engine_exec.go`/`datasets.go` helpers for `PR-6a-2` (`< 15K`).
 
