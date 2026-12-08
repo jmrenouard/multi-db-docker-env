@@ -29,6 +29,5 @@ Shell, Python, and PKI helper scripts under `scripts/` (prefer `./mdb` for unifi
 | `scripts/run_mysqltuner.sh` | `--topology|-t`, `--port|-p`, `MYSQLTUNER_PATH` | Audits MySQL/MariaDB stacks into `reports/mysqltuner_<topo>_<ts>.txt`. |
 | `scripts/aggregate_reports.sh` | `reports/*.html` / `*.json` | Writes `reports/test_all_aggregated_<ts>.html` and `latest_aggregated_report.html`. |
 | `scripts/release_notes.py` | `--tag`, `--check` | Validates `VERSION`, `Changelog`, and release tags for `.github/workflows/release.yml`. |
-| `interactive_runner.py`, `mysql_docker.py` | `-i, -a, -l en\|fr` / `list\|start\|stop\|rm\|info` | Legacy `v3.0`-deprecated Python helpers (prefer `./mdb interactive`). |
 
 See [MDB CLI and Makefile Reference](mdb-cli-and-makefile-reference.md) and [Environment and TLS Matrix](../configuration/environment-and-tls-matrix.md).

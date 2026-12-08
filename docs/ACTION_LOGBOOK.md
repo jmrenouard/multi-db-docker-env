@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-354 -- PR-7a: Remove Active `mysql_docker.py` & `interactive_runner.py` References (`#1063`)
+- **Meta**: `2026-12-07` | `#1063` | `chore/issue-1063-remove-python-runner-refs` | removed `mysql_docker` / `interactive_runner` imports and test blocks from `tests/test_python_audit_fixes.py` and `tests/test_secure_password.sh`, and cleaned active references in EN/FR utility script reference docs and `adr-001-unified-mdb-cli.md` ahead of file removal (`< 15K`).
+
 ### ACT-353 -- PR-6c-4c: Delete `opsErr` & Migrate `datasets.go:handleJobByID` Error (`#1061`)
 - **Meta**: `2026-12-07` | `#1061` | `refactor/issue-1061-delete-opserr` | deleted `opsErr` (`ops_backup.go`) and migrated `ops_backup.go`, `ops_access_proxy.go`, and `datasets.go:handleJobByID` error responses onto `writeJSONError`; deferred `query.go`/`status.go` inline error maps to stay `< 13.5K` (`< 15K`).
 

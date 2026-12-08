@@ -29,6 +29,5 @@ Scripts shell, Python et PKI sous `scripts/` (privilégier `./mdb` pour l'orches
 | `scripts/run_mysqltuner.sh` | `--topology|-t`, `--port|-p`, `MYSQLTUNER_PATH` | Audit MySQL/MariaDB vers `reports/mysqltuner_<topo>_<ts>.txt`. |
 | `scripts/aggregate_reports.sh` | `reports/*.html` / `*.json` | Produit `reports/test_all_aggregated_<ts>.html` et `latest_aggregated_report.html`. |
 | `scripts/release_notes.py` | `--tag`, `--check` | Valide `VERSION`, `Changelog` et tags pour `.github/workflows/release.yml`. |
-| `interactive_runner.py`, `mysql_docker.py` | `-i, -a, -l en\|fr` / `list\|start\|stop\|rm\|info` | Helpers Python dépréciés `v3.0` (préférer `./mdb interactive`). |
 
 Voir [Sauvegarder et restaurer](../02-guides-pratiques/exploitation/sauvegarder-restaurer-et-changer-moteur.md) et [Référence (FR)](index.md).
