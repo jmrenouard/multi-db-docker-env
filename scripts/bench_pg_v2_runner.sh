@@ -23,7 +23,7 @@ LOGD = OUT / "logs"
 LOGD.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(R / "scripts"))
 
-from bench_pg_lib import de, row, sh, wlog
+from bench_pg_lib import de, launch_bench_client, row, sh, wlog
 from bench_pg_v2_lib import (
     SINGLE_PRIMARY, append_summary_preserving, assert_zero_poc_containers,
     conv_chk_v2, init_ds_v2, mk_scripts_v2, pb_run_v2, reset_ds_v2,
@@ -101,8 +101,7 @@ def run_topo(t: str, logf=None) -> None:
                         break
                     time.sleep(1)
         net = sh(["docker", "inspect", "-f", "{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}", nc]).stdout.strip()
-        sh(["docker", "rm", "-f", "bench_client"], False)
-        sh(["docker", "run", "-d", "--name", "bench_client", "--network", net, "--cap-add", "NET_ADMIN", IMG])
+        launch_bench_client(net, IMG, R, t)
         mk_scripts_v2()
         init_ds_v2(t, hs, pt, u, pw, SC, NA)
         de("bench_client", ["pgbench", "-h", hs[0], "-p", str(pt), "-U", u, "-d", "labdb", "-n", "-c", "4", "-j", "2", "-T", "4", "-q"], pw, False)

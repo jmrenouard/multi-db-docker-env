@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-404 -- Wire CockroachDB mTLS Client Launchers & `cockroach-rc` Root Auth (`#1162`)
+- **Meta**: `2026-12-08` | `#1162` | `fix/issue-1162-crdb-runner-wiring` | wired `launch_bench_client` / `launch_ext_client` across all 4 PG benchmark/matrix `.sh` runners, switched `cockroach-rc` to `root` + `PGOPTIONS=-c default_transaction_isolation=read\ committed` (avoiding `ALTER ROLE root` per `RCA-083`), hardened `shlex.quote(owner)` in `bench_pg_lib.py`, expanded `tests/test_pg_libs.py`, and updated `RCA-175` (`< 15K`).
+
 ### ACT-403 -- Add Shared CockroachDB mTLS Client Container Launchers (`#1161`)
 - **Meta**: `2026-12-08` | `#1161` | `fix/issue-1161-crdb-bench-mtls` | added `launch_client_container` / `launch_bench_client` (`bench_pg_lib.py`, re-exported via `bench_pg_opt_common.py` + `bench_pg_optimized_lib.py`) and `launch_ext_client` (`test_pg_extended_lib.py`), added unit tests (`tests/test_pg_libs.py`), and logged `RCA-175` (`< 15K`; runner wiring follows in `#1162`).
 

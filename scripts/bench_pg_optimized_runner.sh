@@ -51,7 +51,7 @@ SPEC = {
     "citus": ("citus", "scripts/citus/setup_citus.sh", ["citus_coord"], 5432, "postgres", True, ["citus_coord", "citus_worker1", "citus_worker2"], "", ["citus_worker1", "citus_worker2"]),
     "yugabyte": ("yugabyte", "scripts/yugabyte/setup_yugabyte.sh", ["yb-node1", "yb-node2", "yb-node3"], 5433, "yugabyte", False, ["yb_node1", "yb_node2", "yb_node3", "haproxy_yugabyte"], "haproxy_yugabyte", ["yb_node2", "yb_node3"]),
     "cockroach": ("cockroach", "scripts/cockroach/setup_cockroach.sh", ["crdb_node1", "crdb_node2", "crdb_node3"], 26257, "root", False, ["crdb_node1", "crdb_node2", "crdb_node3", "haproxy_cockroach"], "haproxy_cockroach", ["crdb_node2", "crdb_node3"]),
-    "cockroach-rc": ("cockroach", "scripts/cockroach/setup_cockroach.sh", ["crdb_node1", "crdb_node2", "crdb_node3"], 26257, "bench", False, ["crdb_node1", "crdb_node2", "crdb_node3", "haproxy_cockroach"], "haproxy_cockroach", ["crdb_node2", "crdb_node3"]),
+    "cockroach-rc": ("cockroach", "scripts/cockroach/setup_cockroach.sh", ["crdb_node1", "crdb_node2", "crdb_node3"], 26257, "root", False, ["crdb_node1", "crdb_node2", "crdb_node3", "haproxy_cockroach"], "haproxy_cockroach", ["crdb_node2", "crdb_node3"]),
     "yt-cluster": ("yt-cluster", "scripts/yt_cluster/setup_yt_cluster.sh", ["yt1", "yt2", "yt3"], 5432, "postgres", True, None, "", []),
     "yt-cluster-async": ("yt-cluster", "scripts/yt_cluster/setup_yt_cluster.sh", ["yt1", "yt2", "yt3"], 5432, "postgres", True, None, "", []),
 }
@@ -89,8 +89,7 @@ def prep_special(t: str, hs: list[str], pt: int, u: str, pw: str) -> None:
             time.sleep(1)
         raise RuntimeError("pg17-sync-streaming failed to reach sync state")
     if t == "cockroach-rc":
-        for q in ("SET CLUSTER SETTING sql.txn.read_committed_isolation.enabled = true;", "CREATE USER IF NOT EXISTS bench;", "GRANT admin TO bench;", "ALTER ROLE bench SET default_transaction_isolation = 'read committed';"):
-            opt.pq(hs[0], pt, "root", "", q)
+        opt.de(hs[0], ["/cockroach/cockroach", "sql", "--certs-dir=/cockroach/certs", f"--host={hs[0]}:{pt}", "-e", "SET CLUSTER SETTING sql.txn.read_committed_isolation.enabled = true;"])
         if opt.pq(hs[0], pt, u, "", "SHOW transaction_isolation;") != "read committed":
             raise RuntimeError("cockroach-rc failed to enforce read committed isolation")
 
@@ -127,8 +126,7 @@ def run_topo(t: str) -> None:
                 hs, netem = [ldr, *flw], [ldr, flw[1]]
 
             net = opt.sh(["docker", "inspect", "-f", "{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}", nc]).stdout.strip()
-            opt.sh(["docker", "rm", "-f", "bench_client"], False)
-            opt.sh(["docker", "run", "-d", "--name", "bench_client", "--network", net, "--cap-add", "NET_ADMIN", IMG])
+            opt.launch_bench_client(net, IMG, R, t)
             opt.mk_scripts_opt()
             prep_special(t, hs, pt, u, pw)
             if lb:

@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- fix: wire CockroachDB mTLS client launchers and cockroach-rc root auth across PG benchmark and extended runners (Closes #1162).
 - fix: add shared CockroachDB mTLS client container launchers in bench_pg_lib and test_pg_extended_lib (Closes #1161).
 - fix: print stdout usage and exit 0 on --help/-h across mdb subcommands (Closes #1158).
 - fix: verify PKI private keys and combined PEM bundles in VerifyTopologyCerts and prefer native mdb binary on non-Windows in test_webui_e2e.py (Closes #1157).

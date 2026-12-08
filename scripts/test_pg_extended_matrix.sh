@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(os.environ["EXT_ROOT"])
 sys.path.insert(0, str(ROOT / "scripts"))
 from test_pg_extended_lib import (
-    PsqlConn, bkick, init_ext_schema, pq, pq_raw, run_t11_bulk,
+    PsqlConn, bkick, init_ext_schema, launch_ext_client, pq, pq_raw, run_t11_bulk,
     run_t12_tombstone, run_t13_fk_race, run_t14_fidelity, sh, wait_eq, wait_ready,
 )
 
@@ -202,8 +202,7 @@ def run_one(spec: tuple) -> dict:
         if setup_cmd:
             sh([setup_cmd[0], str(ROOT / setup_cmd[1]), *setup_cmd[2:]], to=240)
         net = sh(["docker", "inspect", "-f", "{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}", nodes[0]["ct"]]).stdout.strip()
-        sh(["docker", "rm", "-f", "ext_client"], chk=False)
-        sh(["docker", "run", "-d", "--name", "ext_client", "--network", net, "--entrypoint", "sleep", "postgres:17", "infinity"])
+        launch_ext_client(net, ROOT, kind)
         for n in nodes:
             wait_ready(n, 60)
         init_ext_schema(kind, nodes)
