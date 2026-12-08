@@ -60,7 +60,7 @@ services:
     hostname: haproxy_pgedge
     restart: unless-stopped
     ports: ["127.0.0.1:15450:5432", "127.0.0.1:15459:8404"]
-    volumes: ["./scripts/pgedge/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    volumes: ["./conf/haproxy/pgedge.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
     depends_on:
       pgedge_node1: {condition: service_healthy}
       pgedge_node2: {condition: service_healthy}

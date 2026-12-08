@@ -80,7 +80,7 @@ services:
       - "127.0.0.1:15480:26257"
       - "127.0.0.1:15489:8404"
     volumes:
-      - ./scripts/cockroach/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./conf/haproxy/cockroach.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
       - crdb_node1
       - crdb_node2

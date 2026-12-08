@@ -73,7 +73,7 @@ services:
     hostname: haproxy_yugabyte
     restart: unless-stopped
     ports: ["127.0.0.1:15470:5433", "127.0.0.1:15479:8404"]
-    volumes: ["./scripts/yugabyte/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    volumes: ["./conf/haproxy/yugabyte.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
     depends_on:
       yb_node1: { condition: service_healthy }
       yb_node2: { condition: service_healthy }
