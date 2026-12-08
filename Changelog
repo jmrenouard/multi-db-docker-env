@@ -3,6 +3,7 @@
 - refactor: unify resolveEnv, resolveAdminEnv, and opsLookupEnv into shared Server.resolveActiveEnv in pkg/webui/server.go (Closes #1049).
 - fix: support ?env=<id>, CustomEnv, StatsURI, and TLS HTML stats fetch in /haproxy-stats and haproxy.go (Closes #1047).
 - fix: drive annotateNodeProxyStatus and buildCatalogStatus from catalog.PrimaryProxy with Compose container matching and remove app.js backend regex fallback (Closes #1045).
+- refactor: unify opsLiveCtr, opsIsNonDB, and opsMatchEnvLive with catContainer and matchEnvContainers across pkg/webui (Closes #1053).
 - refactor: delete dead SolutionDataset/listSolutionDatasets/injectSolutionDataset and datasets.go shims; add cockroach/yugabyte query and cockroach processlist tests (Closes #1043).
 - refactor: delete unused /api/solution/{env}/{datasets,datasets/inject} routes and tests (Closes #1041).
 - refactor: wire mdb backup and mdb restore (cmd/mdb/commands_admin.go, cmd/mdb/main.go) to shared pkg/ops (PickPrimaryContainer, BuildBackupCmd, BuildRestoreCmd, NeedMariaFallback) with .gz compression and CockroachDB schema export warnings (Closes #1025).

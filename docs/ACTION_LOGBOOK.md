@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-349 -- PR-6c-2b: Unify `opsLiveCtr`/`opsMatchEnvLive` into `catContainer`/`matchEnvContainers` (`#1053`)
+- **Meta**: `2026-12-07` | `#1053` | `refactor/issue-1053-unify-opslivectr` | deleted `opsLiveCtr`, `opsIsNonDB`, and `opsMatchEnvLive` in `ops_backup.go`/`ops_access_proxy.go` in favor of `catContainer`/`matchEnvContainers` (`engine_exec.go`), and added `opsEnvPods` sidecar/proxy filtering and `CustomEnv` `matchEnvContainers` unit tests in `ops_test.go` (`< 15K`).
+
 ### ACT-348 -- PR-6c-2a: Delete `catJobStore` Wrapper (`#1051`)
 - **Meta**: `2026-12-07` | `#1051` | `refactor/issue-1051-unify-jobstore-livectr` | deleted `catJobStore` (`catalog_admin.go`) and updated `catalog_admin_test.go` to call `s.jobStore()` directly; queued `opsLiveCtr` unification (+ `opsEnvPods`/`matchEnvContainers` tests), `opsJobStore`, and error/JSON helpers for `PR-6c-2b+` (`< 15K`).
 
