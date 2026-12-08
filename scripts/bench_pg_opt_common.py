@@ -6,8 +6,8 @@ import subprocess as sp
 from pathlib import Path
 
 from bench_pg_lib import (
-    B, COLS, YT_RETRY_PY, assert_zero_containers, bc, conv_chk, mk_scripts,
-    pb_run, pq, ref_sub as _ref_sub, row, sh, upsert_csv, wcnt, wlog,
+    B, COLS, YT_RETRY_PY, assert_zero_containers, bc, conv_chk, launch_bench_client,
+    mk_scripts, pb_run, pq, ref_sub as _ref_sub, row, sh, upsert_csv, wcnt, wlog,
 )
 
 TOPO_ORDER = [

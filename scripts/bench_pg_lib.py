@@ -29,6 +29,39 @@ def sh(c, chk=True):
 
 def de(ct, a, pw="", chk=True): return sh(["docker", "exec", "-e", f"PGPASSWORD={pw}", ct, *a], chk)
 def bc(a, pw="", chk=True): return de("bench_client", a, pw, chk)
+
+
+def launch_client_container(name, net, img, root_dir, crdb=False, cap_net_admin=False, owner="", extra_args=(), cmd_args=(), sh_fn=None):
+    """Launch a transient SQL client container with CockroachDB mTLS mounts when required."""
+    run = sh_fn or sh
+    run(["docker", "rm", "-f", name], False)
+    cmd = ["docker", "run", "-d", "--name", name, "--network", net]
+    if cap_net_admin:
+        cmd += ["--cap-add", "NET_ADMIN"]
+    if crdb:
+        ssl_dir = Path(root_dir) / "ssl" / "cockroach"
+        cmd += [
+            "-v", f"{ssl_dir}:/tmp/ssl-src:ro",
+            "-e", "PGSSLMODE=verify-ca",
+            "-e", "PGSSLROOTCERT=/tmp/crdb-certs/ca.crt",
+            "-e", "PGSSLCERT=/tmp/crdb-certs/client.root.crt",
+            "-e", "PGSSLKEY=/tmp/crdb-certs/client.root.key",
+        ]
+    run([*cmd, *extra_args, img, *cmd_args])
+    if crdb:
+        chown_cmd = f"chown -R {owner} /tmp/crdb-certs && " if owner else ""
+        run([
+            "docker", "exec", "-u", "0", name, "sh", "-c",
+            f"mkdir -p /tmp/crdb-certs && cp /tmp/ssl-src/ca.crt /tmp/ssl-src/client.root.crt /tmp/ssl-src/client.root.key /tmp/crdb-certs/ && {chown_cmd}chmod 700 /tmp/crdb-certs && chmod 600 /tmp/crdb-certs/*.key",
+        ])
+
+
+def launch_bench_client(net, img, root_dir, topo, sh_fn=None):
+    """Start bench_client with NET_ADMIN and CockroachDB mTLS certs when needed."""
+    return launch_client_container(
+        "bench_client", net, img, root_dir,
+        crdb=topo.startswith("cockroach"), cap_net_admin=True, owner="postgres:postgres", sh_fn=sh_fn,
+    )
 def pq(h, p, u, pw, q): return bc(["psql", "-h", h, "-p", str(p), "-U", u, "-d", "labdb", "-v", "ON_ERROR_STOP=1", "-tAc", q], pw).stdout.strip()
 
 
