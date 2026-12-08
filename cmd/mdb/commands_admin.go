@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"flag"
@@ -20,15 +21,9 @@ import (
 
 var injectMaxAttempts, injectPollInterval = 30, 2 * time.Second
 
-type mdbCmdRunner struct{}
-
-func (mdbCmdRunner) Run(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
-	var outBuf, errBuf bytes.Buffer
-	var in io.Reader
-	if len(stdin) > 0 {
-		in = bytes.NewReader(stdin)
-	}
-	err := streamCommand(ctx, nil, in, &outBuf, &errBuf, name, args...)
+var backupStreamExec ops.StreamRunner = func(ctx context.Context, stdin io.Reader, stdout io.Writer, name string, args ...string) ([]byte, int, error) {
+	var errBuf bytes.Buffer
+	err := streamCommand(ctx, nil, stdin, stdout, &errBuf, name, args...)
 	code := 0
 	if err != nil {
 		code = 1
@@ -37,7 +32,19 @@ func (mdbCmdRunner) Run(ctx context.Context, stdin []byte, name string, args ...
 			code = ee.ExitCode()
 		}
 	}
-	return outBuf.Bytes(), errBuf.Bytes(), code, err
+	return errBuf.Bytes(), code, err
+}
+
+type mdbCmdRunner struct{}
+
+func (mdbCmdRunner) Run(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, int, error) {
+	var outBuf bytes.Buffer
+	var in io.Reader
+	if len(stdin) > 0 {
+		in = bytes.NewReader(stdin)
+	}
+	se, code, err := backupStreamExec(ctx, in, &outBuf, name, args...)
+	return outBuf.Bytes(), se, code, err
 }
 
 func resolveAdminPrimary(ctx context.Context, client *docker.Client, cat *catalog.Catalog, env catalog.Environment, hasEnv bool, target, pass string) string {
@@ -203,12 +210,185 @@ func planBackupRestore(isRestore bool, args []string) (string, []string, error) 
 	return "./scripts/restore_logical.sh", []string{pos[0], pos[1]}, nil
 }
 
-func runBackupRestore(ctx context.Context, isRestore bool, args []string) error {
-	script, sArgs, err := planBackupRestore(isRestore, args)
+func runBackupCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	phys := fs.Bool("physical", false, "")
+	outFlag := fs.String("out", "", "")
+	flags, pos := splitFlagsAndArgs(args, map[string]bool{"physical": true, "out": false})
+	if err := fs.Parse(flags); err != nil {
+		return err
+	}
+	if *phys {
+		script, sArgs, err := planBackupRestore(false, args)
+		if err != nil {
+			return err
+		}
+		return streamCommand(ctx, nil, nil, stdout, stderr, "bash", append([]string{script}, sArgs...)...)
+	}
+	if len(pos) < 1 {
+		return errors.New("usage: mdb backup <env> [db] [--out <file>] [--physical]")
+	}
+	env, ok := lookupInjectEnv(cat, pos[0])
+	if !ok {
+		return fmt.Errorf("unknown environment %q", pos[0])
+	}
+	if env.Status == catalog.StatusEOL {
+		return checkEOLError(env)
+	}
+	db := ""
+	if len(pos) > 1 {
+		db = pos[1]
+	}
+	pass := loadPasswordWarn(stderr)
+	ctr := resolveAdminPrimary(ctx, client, cat, env, true, env.ID, pass)
+	outPath := strings.TrimSpace(*outFlag)
+	if outPath == "" {
+		ext := "sql"
+		if env.Engine == "mongodb" {
+			ext = "archive"
+		}
+		outPath = filepath.Join("backups", fmt.Sprintf("%s_%s.%s", env.ID, time.Now().UTC().Format("20060102_150405"), ext))
+	} else if env.Engine == "mongodb" && strings.HasSuffix(strings.ToLower(outPath), ".gz") {
+		return errors.New("mongodb backup writes .archive directly; .gz is unsupported")
+	}
+	_, _, note, err := ops.BuildBackupCmd(env, ctr, db, pass, false)
 	if err != nil {
 		return err
 	}
-	return streamCommand(ctx, nil, nil, os.Stdout, os.Stderr, "bash", append([]string{script}, sArgs...)...)
+	if note != "" {
+		fmt.Fprintln(stderr, note)
+	}
+	if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(outPath), ".tmp-backup-*")
+	if err != nil {
+		return err
+	}
+	tmpPath, clean := tmp.Name(), true
+	defer func() {
+		_ = tmp.Close()
+		if clean {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	runOnce := func(fb bool) ([]byte, int, error) {
+		a, inB, hdr, bErr := ops.BuildBackupCmd(env, ctr, db, pass, fb)
+		if bErr != nil {
+			return nil, 1, bErr
+		}
+		var dst io.Writer = tmp
+		var gz *gzip.Writer
+		if strings.HasSuffix(strings.ToLower(outPath), ".gz") {
+			gz = gzip.NewWriter(tmp)
+			dst = gz
+		}
+		if hdr != "" {
+			_, _ = io.WriteString(dst, hdr+"\n")
+		}
+		var in io.Reader
+		if len(inB) > 0 {
+			in = bytes.NewReader(inB)
+		}
+		se, code, rErr := backupStreamExec(ctx, in, dst, "docker", a...)
+		if gz != nil {
+			if zErr := gz.Close(); rErr == nil && zErr != nil {
+				rErr = zErr
+			}
+		}
+		return se, code, rErr
+	}
+	se, code, err := runOnce(false)
+	if (err != nil || code != 0) && ops.NeedMariaFallback(env.Engine, code, se) {
+		_, _ = tmp.Seek(0, io.SeekStart)
+		_ = tmp.Truncate(0)
+		se, code, err = runOnce(true)
+	}
+	if err != nil || code != 0 {
+		msg := strings.TrimSpace(string(se))
+		if msg == "" && err != nil {
+			msg = err.Error()
+		}
+		return fmt.Errorf("backup failed (%d): %s", max(code, 1), msg)
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, outPath); err != nil {
+		return err
+	}
+	clean = false
+	fmt.Fprintf(stdout, "Backup saved: %s\n", outPath)
+	return nil
+}
+
+func runRestoreCmd(ctx context.Context, client *docker.Client, cat *catalog.Catalog, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	phys := fs.Bool("physical", false, "")
+	dbFlag := fs.String("db", "", "")
+	flags, pos := splitFlagsAndArgs(args, map[string]bool{"physical": true, "db": false})
+	if err := fs.Parse(flags); err != nil {
+		return err
+	}
+	if *phys {
+		script, sArgs, err := planBackupRestore(true, args)
+		if err != nil {
+			return err
+		}
+		return streamCommand(ctx, nil, nil, stdout, stderr, "bash", append([]string{script}, sArgs...)...)
+	}
+	if len(pos) < 2 || strings.TrimSpace(pos[1]) == "" {
+		return errors.New("usage: mdb restore <env> <file> [--db <db>] [--physical]")
+	}
+	env, ok := lookupInjectEnv(cat, pos[0])
+	if !ok {
+		return fmt.Errorf("unknown environment %q", pos[0])
+	}
+	if env.Status == catalog.StatusEOL {
+		return checkEOLError(env)
+	}
+	file := pos[1]
+	if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() {
+		return fmt.Errorf("backup file %q not found", file)
+	}
+	pass := loadPasswordWarn(stderr)
+	ctr := resolveAdminPrimary(ctx, client, cat, env, true, env.ID, pass)
+	runOnce := func(fb bool) ([]byte, int, error) {
+		rArgs, rErr := ops.BuildRestoreCmd(env, ctr, *dbFlag, pass, file, fb)
+		if rErr != nil {
+			return nil, 1, rErr
+		}
+		f, oErr := os.Open(file)
+		if oErr != nil {
+			return nil, 1, oErr
+		}
+		defer f.Close()
+		var rd io.Reader = f
+		if strings.HasSuffix(strings.ToLower(file), ".gz") {
+			gz, zErr := gzip.NewReader(f)
+			if zErr != nil {
+				return nil, 1, zErr
+			}
+			defer gz.Close()
+			rd = gz
+		}
+		return backupStreamExec(ctx, rd, stdout, "docker", rArgs...)
+	}
+	se, code, err := runOnce(false)
+	if (err != nil || code != 0) && ops.NeedMariaFallback(env.Engine, code, se) {
+		se, code, err = runOnce(true)
+	}
+	if err != nil || code != 0 {
+		msg := strings.TrimSpace(string(se))
+		if msg == "" && err != nil {
+			msg = err.Error()
+		}
+		return fmt.Errorf("restore failed (%d): %s", max(code, 1), msg)
+	}
+	fmt.Fprintf(stdout, "Restore completed on %s (%s)\n", env.ID, ctr)
+	return nil
 }
 
 func auditTargets(arg string) ([]string, error) {

@@ -660,6 +660,76 @@ func TestAdminCommands(t *testing.T) {
 	if err := runInjectCmd(ctx, client, cat, []string{"employees"}); err != nil || !strings.Contains(s, "mariadb_02:/var/tmp/") {
 		t.Fatalf("repli auto-detect+failover: err=%v s=%s", err, s)
 	}
+	var bOut, bErr bytes.Buffer
+	crdbOut := filepath.Join(tmp, "crdb.sql")
+	if err := runBackupCmd(ctx, client, cat, []string{"cockroach", "appdb", "--out", crdbOut}, &bOut, &bErr); err != nil || !strings.Contains(bErr.String(), "nodelocal://1/") {
+		t.Fatalf("crdb backup: err=%v stderr=%s", err, bErr.String())
+	}
+	if raw, err := os.ReadFile(crdbOut); err != nil || !strings.Contains(string(raw), "CockroachDB SQL schema export") {
+		t.Fatalf("crdb file: err=%v raw=%q", err, raw)
+	}
+	if err := runRestoreCmd(ctx, client, cat, []string{"cockroach", crdbOut}, &bOut, &bErr); err != nil {
+		t.Fatalf("crdb restore: %v", err)
+	}
+	s = ""
+	repliGz := filepath.Join(tmp, "repli.sql.gz")
+	if err := runBackupCmd(ctx, client, cat, []string{"repli", "--out", repliGz}, &bOut, &bErr); err != nil || !strings.Contains(s, "mariadb_02 mariadb-dump") {
+		t.Fatalf("repli backup failover: err=%v s=%s", err, s)
+	}
+	s = ""
+	if err := runRestoreCmd(ctx, client, cat, []string{"repli", repliGz}, &bOut, &bErr); err != nil || !strings.Contains(s, "mariadb_02 mariadb -uroot") {
+		t.Fatalf("repli restore gz: err=%v s=%s", err, s)
+	}
+	s = ""
+	mgOut := filepath.Join(tmp, "m.archive")
+	if err := runBackupCmd(ctx, client, cat, []string{"mongo", "--out", mgOut}, &bOut, &bErr); err != nil || !strings.Contains(s, "--tlsCertificateKeyFile") {
+		t.Fatalf("mongo backup: err=%v s=%s", err, s)
+	}
+	if err := runBackupCmd(ctx, client, cat, []string{"mongo", "--out", mgOut + ".gz"}, &bOut, &bErr); err == nil {
+		t.Fatalf("expected mongo .gz error")
+	}
+	s = ""
+	if err := runBackupCmd(ctx, client, cat, []string{"galera", "--physical"}, &bOut, &bErr); err != nil || !strings.Contains(s, "backup_physical.sh galera") {
+		t.Fatalf("physical backup: err=%v s=%s", err, s)
+	}
+	if err := runRestoreCmd(ctx, client, cat, []string{"repli", "f.xb", "--physical"}, &bOut, &bErr); err != nil || !strings.Contains(s, "restore_physical.sh repli f.xb") {
+		t.Fatalf("physical restore: err=%v s=%s", err, s)
+	}
+	origExec := backupStreamExec
+	defer func() { backupStreamExec = origExec }()
+	var calls []string
+	backupStreamExec = func(_ context.Context, _ io.Reader, _ io.Writer, _ string, a ...string) ([]byte, int, error) {
+		j := strings.Join(a, " ")
+		if strings.Contains(j, "--batch") {
+			return nil, 0, nil
+		}
+		calls = append(calls, j)
+		if strings.Contains(j, " mariadb-dump ") || strings.Contains(j, " mariadb ") {
+			return nil, 127, errors.New("exit 127")
+		}
+		return nil, 0, nil
+	}
+	fbOut := filepath.Join(tmp, "fb.sql")
+	if err := runBackupCmd(ctx, client, cat, []string{"repli", "--out", fbOut}, &bOut, &bErr); err != nil || len(calls) != 2 || !strings.Contains(calls[1], " mysqldump ") {
+		t.Fatalf("mariadb backup fallback: err=%v calls=%v", err, calls)
+	}
+	calls = nil
+	if err := runRestoreCmd(ctx, client, cat, []string{"repli", fbOut}, &bOut, &bErr); err != nil || len(calls) != 2 || !strings.Contains(calls[1], " mysql ") {
+		t.Fatalf("mariadb restore fallback: err=%v calls=%v", err, calls)
+	}
+	failOut := filepath.Join(tmp, "fail.sql")
+	backupStreamExec = func(_ context.Context, _ io.Reader, _ io.Writer, _ string, _ ...string) ([]byte, int, error) {
+		return nil, 1, errors.New("boom")
+	}
+	if err := runBackupCmd(ctx, client, cat, []string{"postgres17", "--out", failOut}, &bOut, &bErr); err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("expected boom error, got %v", err)
+	}
+	if _, err := os.Stat(failOut); !os.IsNotExist(err) {
+		t.Fatalf("failOut must not exist")
+	}
+	if tmps, _ := filepath.Glob(filepath.Join(tmp, ".tmp-backup-*")); len(tmps) != 0 {
+		t.Fatalf("leftover tmp backups: %v", tmps)
+	}
 }
 
 func TestBenchRouting(t *testing.T) {
