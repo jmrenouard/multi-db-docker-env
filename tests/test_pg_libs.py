@@ -675,8 +675,16 @@ class TestBenchResourceHygiene(unittest.TestCase):
         run_s = " ".join(calls[1][0])
         for tok in ("--cap-add NET_ADMIN", "/tmp/ssl-src:ro", "PGSSLMODE=verify-ca", "PGSSLROOTCERT=/tmp/crdb-certs/ca.crt", "PGSSLCERT=/tmp/crdb-certs/client.root.crt", "PGSSLKEY=/tmp/crdb-certs/client.root.key"):
             self.assertIn(tok, run_s)
+        pg_opt = r"PGOPTIONS=-c default_transaction_isolation=read\ committed"
+        self.assertIn(pg_opt, calls[1][0])
+        self.assertEqual(calls[1][0][calls[1][0].index(pg_opt) - 1], "-e")
         self.assertIn("chown -R postgres:postgres /tmp/crdb-certs", calls[2][0][-1])
         self.assertIn("chmod 700 /tmp/crdb-certs && chmod 600 /tmp/crdb-certs/*.key", calls[2][0][-1])
+
+        calls.clear()
+        b1.launch_bench_client("net1", "img1", Path("/repo"), "cockroach", sh_fn=rec)
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn("PGOPTIONS", " ".join(calls[1][0]))
 
         calls.clear()
         b1.launch_bench_client("net1", "img1", Path("/repo"), "pg17-standalone", sh_fn=rec)
@@ -699,7 +707,9 @@ class TestBenchResourceHygiene(unittest.TestCase):
         opt_txt = (sdir / "bench_pg_optimized_runner.sh").read_text(encoding="utf-8")
         self.assertIn("opt.launch_bench_client(net, IMG, R, t)", opt_txt)
         self.assertIn('"cockroach-rc": ("cockroach", "scripts/cockroach/setup_cockroach.sh", ["crdb_node1", "crdb_node2", "crdb_node3"], 26257, "root"', opt_txt)
-        self.assertIn("ALTER ROLE root SET default_transaction_isolation = 'read committed';", opt_txt)
+        self.assertIn("SET CLUSTER SETTING sql.txn.read_committed_isolation.enabled = true;", opt_txt)
+        self.assertIn("SHOW transaction_isolation;", opt_txt)
+        self.assertNotIn("ALTER ROLE root", opt_txt)
         self.assertNotIn("CREATE USER IF NOT EXISTS bench", opt_txt)
         for fn, tok in (
             ("bench_pg_multimaster.sh", "launch_bench_client(net, IMG, R, t)"),

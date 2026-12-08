@@ -89,8 +89,7 @@ def prep_special(t: str, hs: list[str], pt: int, u: str, pw: str) -> None:
             time.sleep(1)
         raise RuntimeError("pg17-sync-streaming failed to reach sync state")
     if t == "cockroach-rc":
-        for q in ("SET CLUSTER SETTING sql.txn.read_committed_isolation.enabled = true;", "ALTER ROLE root SET default_transaction_isolation = 'read committed';"):
-            opt.pq(hs[0], pt, "root", "", q)
+        opt.de(hs[0], ["/cockroach/cockroach", "sql", "--certs-dir=/cockroach/certs", f"--host={hs[0]}:{pt}", "-e", "SET CLUSTER SETTING sql.txn.read_committed_isolation.enabled = true;"])
         if opt.pq(hs[0], pt, u, "", "SHOW transaction_isolation;") != "read committed":
             raise RuntimeError("cockroach-rc failed to enforce read committed isolation")
 
