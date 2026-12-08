@@ -82,7 +82,7 @@ var (
 	paCerts = []string{"certs_patroni/ca.crt", "certs_patroni/postgresql-server.crt"}
 	ppCerts = []string{"ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt"}
 	mgCerts = []string{"ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem"}
-	mg8Cert = []string{"ssl/certs/mongo8/ca.pem", "ssl/certs/mongo8/mongodb.pem"}
+	mg8Cert = []string{"ssl/mongo8/ca.pem", "ssl/mongo8/mongodb.pem"}
 	titles  = map[string]string{"mysql": "MySQL", "mariadb": "MariaDB", "percona": "Percona Server", "postgres": "PostgreSQL"}
 	aliases = map[string]string{"postgresql": "postgres", "pg": "postgres", "mongo": "mongodb", "cockroach": "cockroachdb", "yugabyte": "yugabytedb", "percona-server": "percona"}
 )
@@ -159,7 +159,7 @@ var clusterMeta = map[string]struct {
 	"patroni":        {"certs_patroni", nd(5432, "node1:NODE:0", "node2:NODE:0", "node3:NODE:0"), haPx("haproxy-patroni", 5000, 5000, 5001, 5001, 7000, 7000, "/", "pg_primary", "pg_replicas", true), false},
 	"pgpool":         {"ssl/pgpool", nd(5432, "pg_node1:PRIMARY:5611", "pg_node2:SECONDARY:5612", "pg_node3:SECONDARY:5613"), haPx("haproxy_pgpool", 5100, 5100, 5101, 5101, 8406, 8404, "/stats", "pgpool_rw", "pgpool_ro", false, ProxySpec{Name: "PgPool-II", Container: "pgpool", Type: "pgpool", RWPort: 9999, InternalRWPort: 9999}), false},
 	"mongo":          {"ssl/mongo", nd(27017, "mongo1:PRIMARY:27411", "mongo2:SECONDARY:27412", "mongo3:SECONDARY:27413"), haPx("haproxy_mongo", 27100, 27100, 0, 0, 8408, 8408, "/", "mongo_primary", "", false), false},
-	"mongo8":         {"ssl/certs/mongo8", nd(27017, "mongo8_n1:PRIMARY:27511", "mongo8_n2:SECONDARY:27512", "mongo8_n3:SECONDARY:27513"), haPx("haproxy_mongo8", 27200, 27200, 0, 0, 8409, 8409, "/", "mongo8_primary", "", false), false},
+	"mongo8":         {"ssl/mongo8", nd(27017, "mongo8_n1:PRIMARY:27511", "mongo8_n2:SECONDARY:27512", "mongo8_n3:SECONDARY:27513"), haPx("haproxy_mongo8", 27200, 27200, 0, 0, 8409, 8409, "/", "mongo8_primary", "", false), false},
 	"pg17-baseline":  {n: nd(5432, "pg17_standalone:STANDALONE:15431", "pg17_sync_primary:PRIMARY:15432", "pg17_sync_standby:SECONDARY:15433"), p: haPx("haproxy_pg17_baseline", 15430, 5432, 15420, 5433, 15429, 8404, "/stats", "pg17_rw", "pg17_ro", false)},
 	"pg-streaming":   {n: nd(5432, "pg_stream_primary:PRIMARY:15434", "pg_stream_standby:SECONDARY:15435"), p: haPx("haproxy_pg_streaming", 15424, 5432, 15425, 5433, 15438, 8404, "/stats", "pg_stream_rw", "pg_stream_ro", false)},
 	"pg-logical":     {n: nd(5432, "pg_logical_pub:PUBLISHER:15436", "pg_logical_sub:SUBSCRIBER:15437"), p: pgPx("haproxy_pg_logical", 15426, 5432, 15439, "pg_logical_nodes")},

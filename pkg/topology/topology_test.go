@@ -212,7 +212,7 @@ func TestBaseTopology_AutoCertsMongo8PgPoolAndTimeout(t *testing.T) {
 	if err := NewMongo8Topology().Up(ctx, client); err != nil {
 		t.Fatal(err)
 	}
-	if !filesExist("ssl/certs/mongo8/ca.pem", "ssl/certs/mongo8/mongodb.pem") {
+	if !filesExist("ssl/mongo8/ca.pem", "ssl/mongo8/mongodb.pem") {
 		t.Fatal("missing mongo8 certs")
 	}
 	var mongoOK bool
@@ -287,7 +287,7 @@ func TestBaseTopology_AutoCertsMongo8PgPoolAndTimeout(t *testing.T) {
 func TestMongoTopologies_RequiredCerts(t *testing.T) {
 	for name, want := range map[string][]string{
 		"mongo":  {"ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem"},
-		"mongo8": {"ssl/certs/mongo8/ca.pem", "ssl/certs/mongo8/mongodb.pem"},
+		"mongo8": {"ssl/mongo8/ca.pem", "ssl/mongo8/mongodb.pem"},
 	} {
 		topo, _ := DefaultRegistry().Get(name)
 		if got := topo.RequiredCerts(); got[0] != want[0] || got[1] != want[1] {

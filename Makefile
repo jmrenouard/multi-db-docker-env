@@ -50,7 +50,7 @@ $(addprefix test-,$(HA_TOPOS)): test-%:
 	@./mdb test $* --suite
 patroni-test: test-patroni ## Alias for test-patroni
 
-# --- MONGODB REPLICASET (7.0 ssl/mongo & 8.0 ssl/certs/mongo8) ---
+# --- MONGODB REPLICASET (7.0 ssl/mongo & 8.0 ssl/mongo8) ---
 MONGO_TOPOS = mongo mongo8
 COMPOSE_mongo = docker-compose-mongo-rs.yml
 COMPOSE_mongo8 = docker-compose-mongo8-rs.yml
@@ -431,7 +431,7 @@ gen-ssl-all: gen-ssl $(addprefix gen-ssl-,$(SSL_TOPOS)) ## Generate TLS certific
 check-ssl-all: ## Verify TLS certificate validity for all products
 	@echo "🔍 Checking TLS certificates..."
 	@if command -v go >/dev/null 2>&1; then go run ./cmd/mdb pki verify all; fi
-	@RET=0; for d in ssl ssl/innodb ssl/innodb97 ssl/pgpool ssl/mongo ssl/certs/mongo8 ssl/patroni; do \
+	@RET=0; for d in ssl ssl/innodb ssl/innodb97 ssl/pgpool ssl/mongo ssl/mongo8 ssl/patroni; do \
 		[ -d "$$d" ] || { echo "⏭️  $$d: directory not found"; continue; }; \
 		CA=$$(ls $$d/ca-cert.pem $$d/ca.pem 2>/dev/null | head -1); CERT=$$(ls $$d/server-cert.pem $$d/server.crt 2>/dev/null | head -1); \
 		[ -n "$$CA" ] && [ -n "$$CERT" ] || { echo "⚠️  $$d: no certificates found"; continue; }; \

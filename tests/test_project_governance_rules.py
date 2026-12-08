@@ -221,10 +221,10 @@ class TestProjectGovernanceRules(unittest.TestCase):
         t_s = (ROOT / "conf/mongo-rs/setup_rs.sh").read_text(encoding="utf-8")
         t_t = (ROOT / "pkg/topology/mongo.go").read_text(encoding="utf-8")
         for txt, exp in (
-            (t_c, ("./ssl/certs/mongo8:/etc/ssl/mongo:ro", "--tlsMode requireTLS")),
-            (t_m, ("mongo8-up: gen-ssl-mongo", "ssl/certs/mongo8")),
+            (t_c, ("./ssl/mongo8:/etc/ssl/mongo:ro", "--tlsMode requireTLS")),
+            (t_m, ("mongo8-up: gen-ssl-mongo", "ssl/mongo8")),
             (t_s, ("run_mongosh()", "/etc/ssl/mongo/mongodb.pem", "WAIT_RETRIES", "[OK]", "[ERROR]", "set -euo pipefail")),
-            (t_t, ("ssl/certs/mongo8/ca.pem", "ssl/certs/mongo8/mongodb.pem", "ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem")),
+            (t_t, ("ssl/mongo8/ca.pem", "ssl/mongo8/mongodb.pem", "ssl/mongo/ca.pem", "ssl/mongo/mongodb.pem")),
         ):
             for x in exp:
                 self.assertIn(x, txt)
