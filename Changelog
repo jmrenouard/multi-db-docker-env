@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- chore: remove active references to legacy interactive_runner.py and mysql_docker.py across tests and docs (Closes #1063).
 - refactor: delete opsErr in ops_backup.go and migrate ops_backup, ops_access_proxy, and datasets handleJobByID error responses to writeJSONError (Closes #1061).
 - refactor: delete writeCatErr and migrate catalog_admin, datasets, and query JSON decoding onto shared writeJSONError and decodeJSONBody (Closes #1059).
 - refactor: add shared writeJSONError and decodeJSONBody in pkg/webui/server.go and migrate decodeAdminJSON, decodeCatJSON, opsDecode, and writeAdminErr (Closes #1057).

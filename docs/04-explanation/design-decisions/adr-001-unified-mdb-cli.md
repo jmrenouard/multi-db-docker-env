@@ -7,7 +7,7 @@
 
 ## Context
 
-Supporting 31 environments across Linux, macOS, and Windows caused drift across `Makefile` snippets, `interactive_runner.py`, and scripts. Standalone profiles share `3306`/`5432`, while HA clusters need readiness polling and PKI setup.
+Supporting 31 environments across Linux, macOS, and Windows caused drift across `Makefile` snippets, legacy Python helpers, and scripts. Standalone profiles share `3306`/`5432`, while HA clusters need readiness polling and PKI setup.
 
 ## Options and Trade-Offs
 
