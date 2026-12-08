@@ -74,21 +74,6 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	s.registerAdminServerRoutes(mux)
 }
 
-func (s *Server) resolveAdminEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, bool) {
-	if raw = strings.TrimSpace(raw); raw == "" {
-		raw = s.env.ID
-	}
-	if s.cfg.CustomEnv != nil && strings.EqualFold(raw, s.env.ID) {
-		return s.env, true, true
-	}
-	env, found := catalog.DefaultCatalog().Lookup(raw)
-	if !found || env.Status != catalog.StatusActive {
-		badReq(w, "unknown or EOL environment")
-		return env, false, false
-	}
-	return env, env.ID == "innodb" || env.ID == "innodb97", true
-}
-
 func (s *Server) forEnv(env catalog.Environment) *Server {
 	if strings.EqualFold(env.ID, s.env.ID) {
 		return s
@@ -306,8 +291,9 @@ func (s *Server) handleAdminGRDetails(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	env, isInnoDB, ok := s.resolveAdminEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, ok := s.resolveActiveEnv(r.URL.Query().Get("env"))
 	if !ok {
+		badReq(w, "unknown or EOL environment")
 		return
 	}
 	if !isInnoDB {
@@ -564,8 +550,9 @@ func (s *Server) handleAdminGRAction(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(rawEnv) == "" {
 		rawEnv = r.URL.Query().Get("env")
 	}
-	env, isInnoDB, ok := s.resolveAdminEnv(w, rawEnv)
+	env, isInnoDB, ok := s.resolveActiveEnv(rawEnv)
 	if !ok {
+		badReq(w, "unknown or EOL environment")
 		return
 	}
 	if !isInnoDB {

@@ -73,21 +73,6 @@ func (s *Server) pickDatasetTarget(ctx context.Context, env catalog.Environment,
 	return ops.PickPrimaryContainer(ctx, s.cfg.Runner, env, s.cfg.Password, nodes)
 }
 
-func (s *Server) resolveEnv(w http.ResponseWriter, raw string) (catalog.Environment, bool, bool) {
-	if raw = strings.TrimSpace(raw); raw == "" {
-		raw = s.env.ID
-	}
-	if s.cfg.CustomEnv != nil && strings.EqualFold(raw, s.env.ID) {
-		return s.env, true, true
-	}
-	env, found := catalog.DefaultCatalog().Lookup(raw)
-	if !found || env.Status != catalog.StatusActive {
-		writeCatErr(w, 400, "unknown or EOL env")
-		return env, false, false
-	}
-	return env, env.ID == "innodb" || env.ID == "innodb97", true
-}
-
 func (s *Server) nodeDBs(ctx context.Context, env catalog.Environment) map[string]map[string]bool {
 	res := make(map[string]map[string]bool, len(env.Nodes))
 	var mu sync.Mutex
@@ -127,8 +112,9 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
-	env, isInnoDB, ok := s.resolveEnv(w, r.URL.Query().Get("env"))
+	env, isInnoDB, ok := s.resolveActiveEnv(r.URL.Query().Get("env"))
 	if !ok {
+		writeCatErr(w, 400, "unknown or EOL env")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
@@ -199,8 +185,9 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
-	env, isInnoDB, ok := s.resolveEnv(w, req.Env)
+	env, isInnoDB, ok := s.resolveActiveEnv(req.Env)
 	if !ok {
+		writeCatErr(w, 400, "unknown or EOL env")
 		return
 	}
 	var spec DatasetSpec

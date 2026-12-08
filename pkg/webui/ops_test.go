@@ -199,7 +199,7 @@ func TestOpsBackupCreateAllEnginesAndRedaction(t *testing.T) {
 	for _, tc := range []struct {
 		env, db string
 		code    int
-	}{{"mysql57", "", 400}, {"innodb", "bad;db", 400}, {"citus", "", 409}} {
+	}{{"", "", 400}, {"mysql57", "", 400}, {"innodb", "bad;db", 400}, {"citus", "", 409}} {
 		if rec := opsDoReq(t, h, http.MethodPost, "/api/ops/backups/create", map[string]any{"env": tc.env, "database": tc.db}); rec.Code != tc.code {
 			t.Fatalf("env=%s db=%s: want %d got %d", tc.env, tc.db, tc.code, rec.Code)
 		}
@@ -301,6 +301,7 @@ func TestOpsBackupRestorePrimaryGzipAndGuards(t *testing.T) {
 		body map[string]any
 		code int
 	}{
+		{map[string]any{"env": "", "filename": "innodb_20261201_140000.sql", "confirm": true}, 400},
 		{map[string]any{"env": "innodb", "filename": "innodb_20261201_140000.sql"}, 400},
 		{map[string]any{"env": "innodb", "filename": "../x.sql", "confirm": true}, 400},
 		{map[string]any{"env": "innodb", "filename": "missing_20261201_140000.sql", "confirm": true}, 404},
@@ -341,8 +342,8 @@ func TestOpsTopologySpecsAndPortParser(t *testing.T) {
 	if ports[6446] != 6446 || ports[8404] != 8405 || ports[33060] != 0 {
 		t.Fatalf("unexpected parsed ports: %+v", ports)
 	}
-	e97, _ := opsLookupEnv("innodb97")
-	e84, _ := opsLookupEnv("innodb")
+	e97, _ := catalog.DefaultCatalog().Lookup("innodb97")
+	e84, _ := catalog.DefaultCatalog().Lookup("innodb")
 	if !envMatchesNodeOrProxy(e97, "mysql97_node2", "") || envMatchesNodeOrProxy(e84, "mysql97_node2", "") {
 		t.Fatalf("innodb97 container matching failed")
 	}

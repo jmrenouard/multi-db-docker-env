@@ -239,6 +239,22 @@ func (s *Server) directStatsURL() string {
 	return fmt.Sprintf("http://127.0.0.1:%d/", s.statsPort)
 }
 
+// resolveActiveEnv resolves an active catalog environment (defaulting empty to s.env.ID)
+// and reports whether it uses InnoDB/custom routing and whether it is valid and active.
+func (s *Server) resolveActiveEnv(raw string) (catalog.Environment, bool, bool) {
+	if raw = strings.TrimSpace(raw); raw == "" {
+		raw = s.env.ID
+	}
+	if s.cfg.CustomEnv != nil && strings.EqualFold(raw, s.env.ID) {
+		return s.env, true, true
+	}
+	env, found := catalog.DefaultCatalog().Lookup(raw)
+	if !found || env.Status != catalog.StatusActive {
+		return env, false, false
+	}
+	return env, env.ID == "innodb" || env.ID == "innodb97", true
+}
+
 // Handler builds the HTTP router for the Web UI and API.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()

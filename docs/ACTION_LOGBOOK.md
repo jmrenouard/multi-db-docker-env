@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-347 -- PR-6c-1: Unify Active Env Resolvers (`#1049`)
+- **Meta**: `2026-12-07` | `#1049` | `refactor/issue-1049-consolidate-webui-helpers` | unified `resolveEnv`, `resolveAdminEnv`, and `opsLookupEnv` into `Server.resolveActiveEnv` (`server.go`) with explicit-`env` guard on backup/restore (`< 15K`).
+
 ### ACT-346 -- PR-6b-2: Catalog-Driven `/haproxy-stats?env=<id>` & TLS HTML Stats Fetch (`#1047`)
 - **Meta**: `2026-12-07` | `#1047` | `fix/issue-1047-haproxy-stats-env-catalog` | updated `handleHAProxyHTML` (`?env=<id>`, `CustomEnv`, `400`/`404`, live container + `InternalStatsPort`/`StatsURI`/`TLS`) and `fetchHAProxy` (`OPENSSL`/`wget --no-check-certificate`), and added multi-env/TLS tests (`< 15K`).
 
