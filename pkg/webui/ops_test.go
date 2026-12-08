@@ -668,29 +668,29 @@ func TestOpsAccessBilingualHintsAndServerStoreIsolation(t *testing.T) {
 		t.Fatalf("s2 must not see s1 job %s, got %d", created.ID, rec.Code)
 	}
 	zero := &Server{}
-	j, err := zero.opsJobs().create("backup", "innodb", "mysql", "", "f.sql", "mysql_node1")
+	j, err := opsCreateJob(zero.jobStore(), "backup", "innodb", "mysql", "", "f.sql", "mysql_node1")
 	if err != nil {
-		t.Fatalf("zero opsJobs create: %v", err)
+		t.Fatalf("zero jobStore create: %v", err)
 	}
-	if got := zero.opsJobs().list(); len(got) != 1 || got[0].ID != j.ID {
-		t.Fatalf("zero-constructed Server opsJobs fallback failed: %+v", got)
+	if got := opsJobList(zero.jobStore()); len(got) != 1 || got[0].ID != j.ID {
+		t.Fatalf("zero-constructed Server jobStore fallback failed: %+v", got)
 	}
 }
 
 func TestOpsJobStoreAtomicRestoreConflict(t *testing.T) {
-	st := (&Server{}).opsJobs()
-	r1, err := st.create("restore", "innodb", "mysql", "", "a.sql", "mysql_node1")
+	st := (&Server{}).jobStore()
+	r1, err := opsCreateJob(st, "restore", "innodb", "mysql", "", "a.sql", "mysql_node1")
 	if err != nil {
 		t.Fatalf("first restore create failed: %v", err)
 	}
-	if _, err := st.create("restore", "innodb", "mysql", "", "b.sql", "mysql_node1"); !errors.Is(err, errOpsRestoreBusy) {
+	if _, err := opsCreateJob(st, "restore", "innodb", "mysql", "", "b.sql", "mysql_node1"); !errors.Is(err, errOpsRestoreBusy) {
 		t.Fatalf("expected errOpsRestoreBusy for same env, got %v", err)
 	}
-	if _, err := st.create("restore", "galera", "mariadb", "", "c.sql", "galera_01"); err != nil {
+	if _, err := opsCreateJob(st, "restore", "galera", "mariadb", "", "c.sql", "galera_01"); err != nil {
 		t.Fatalf("different env restore failed: %v", err)
 	}
-	st.finish(r1.ID, 0, 0, "")
-	if _, err := st.create("restore", "innodb", "mysql", "", "d.sql", "mysql_node1"); err != nil {
+	opsFinishJob(st, r1.ID, 0, 0, "")
+	if _, err := opsCreateJob(st, "restore", "innodb", "mysql", "", "d.sql", "mysql_node1"); err != nil {
 		t.Fatalf("restore after finish failed: %v", err)
 	}
 }
