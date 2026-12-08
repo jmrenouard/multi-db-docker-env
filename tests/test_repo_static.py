@@ -233,7 +233,8 @@ grep -q "mariadb-dump" "$tmp/force.log"
             with self.subTest(haproxy=lb):
                 compose_txt = (ROOT / compose_name).read_text(encoding="utf-8")
                 self.assertIn(f"haproxy_{lb}:", compose_txt, compose_name)
-                cfg = (ROOT / "scripts" / lb / "haproxy.cfg").read_text(encoding="utf-8")
+                self.assertNotIn(f"scripts/{lb}/haproxy.cfg", compose_txt, compose_name)
+                cfg = (ROOT / "conf" / "haproxy" / f"{lb}.cfg").read_text(encoding="utf-8")
                 self.assertIn("nameserver dns 127.0.0.11:53", cfg)
                 self.assertIn("init-addr last,libc,none resolvers docker", cfg)
                 self.assertIn(l7_check, cfg)
@@ -241,6 +242,15 @@ grep -q "mariadb-dump" "$tmp/force.log"
                 m_ha = re.search(rf"(?ms)^  haproxy_{lb}:\n(.*?)(?=^  [A-Za-z0-9_-]+:|\nvolumes:|\Z)", compose_txt)
                 self.assertIsNotNone(m_ha, f"haproxy_{lb} block missing in {compose_name}")
                 self.assertIn("127.0.0.1:8404/stats", m_ha.group(1), compose_name)
+
+        for cfg_name, nodes in (("conf/haproxy-mongo.cfg", ("mongo1", "mongo2", "mongo3")), ("conf/haproxy-mongo8.cfg", ("mongo8_n1", "mongo8_n2", "mongo8_n3"))):
+            m_txt = (ROOT / cfg_name).read_text(encoding="utf-8")
+            self.assertIn("nameserver dns 127.0.0.11:53", m_txt, cfg_name)
+            self.assertIn("init-addr last,libc,none resolvers docker", m_txt, cfg_name)
+            for idx, n in enumerate(nodes):
+                self.assertIn(f"server {n} {n}:27017", m_txt, cfg_name)
+                has_backup = bool(re.search(rf"(?m)^\s*server\s+{n}\b.*\bbackup\b", m_txt))
+                self.assertEqual(has_backup, idx > 0, f"{cfg_name} node {n} backup mismatch")
 
         yb_txt = (ROOT / "docker-compose-yugabyte.yml").read_text(encoding="utf-8")
         m_yb3 = re.search(r"(?ms)^  yb_node3:\n(.*?)(?=^  haproxy_yugabyte:)", yb_txt)

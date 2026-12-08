@@ -93,7 +93,7 @@ services:
       - "127.0.0.1:15440:5432"
       - "127.0.0.1:15449:8404"
     volumes:
-      - ./scripts/pg_birep/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./conf/haproxy/pg_birep.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
       pg_birep_node1:
         condition: service_healthy

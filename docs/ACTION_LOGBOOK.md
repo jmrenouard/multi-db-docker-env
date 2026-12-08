@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-364 -- PR-9: Unify HAProxy Configs (`#1083`)
+- **Meta**: `2026-12-07` | `#1083` | `refactor/issue-1083-unify-haproxy-cfgs` | moved 5 `scripts/*/haproxy.cfg` to `conf/haproxy/*.cfg`, updated Compose mounts, added `mongo2..3`/`mongo8_n2..3` backends, updated `test_repo_static.py` (`< 15K`).
+
 ### ACT-363 -- PR-8b (`#1081`)
 - **Meta**: `2026-12-07` | `#1081` | `feat/issue-1081-webui-write-admin-ui` | multi-engine schemas/users/vars UI + `mongodb` kill fallback + Node VM contract (`< 15K`).
 

@@ -103,9 +103,9 @@ echo ""
 echo "3. 🔌 Testing HAProxy Connectivity..."
 write_report "## 3. HAProxy"
 
-if run_mongo $NODE1 --host $HAPROXY_NODE --port $HAPROXY_PORT --eval "db.runCommand({ping:1})" &>/dev/null; then
-    echo "✅ HAProxy ($HAPROXY_PORT) connected"
-    write_report "- ✅ HAProxy ($HAPROXY_PORT): Connected"
+if run_mongo "$NODE1" --host "$HAPROXY_NODE" --port "$HAPROXY_PORT" --eval "db.getSiblingDB('testdb').hap_probe.insertOne({ok:1}); db.getSiblingDB('testdb').hap_probe.deleteMany({});" &>/dev/null; then
+    echo "✅ HAProxy ($HAPROXY_PORT) primary write+read verified"
+    write_report "- ✅ HAProxy ($HAPROXY_PORT): Primary write+read verified"
     PASS=$((PASS + 1))
 else
     echo "❌ HAProxy ($HAPROXY_PORT) FAILED"
