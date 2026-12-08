@@ -98,4 +98,8 @@ func TestBuildClientCommand(t *testing.T) {
 			t.Fatalf("%s missing %q: %+v", tc.o.Engine, tc.w, r)
 		}
 	}
+	cr := BuildClientCommand(opt{Engine: "cockroachdb", Container: "crdb_node1", DefaultDB: "labdb", HostPort: 15481, IsPod: true})
+	if !strings.Contains(strings.Join(cr.ExecArgs, " "), "--certs-dir=/cockroach/certs") || !strings.Contains(cr.DockerExecCmd, "--certs-dir=/cockroach/certs") || !strings.Contains(cr.HostCLICmd, "--certs-dir=ssl/cockroach") || !strings.Contains(cr.DSNURI, "sslmode=verify-ca") || !strings.Contains(cr.DSNURI, "sslrootcert=ssl/cockroach/ca.crt") || !strings.Contains(cr.DSNURI, "sslcert=ssl/cockroach/client.root.crt") || !strings.Contains(cr.DSNURI, "sslkey=ssl/cockroach/client.root.key") {
+		t.Fatalf("cockroach mTLS cmd mismatch: %+v", cr)
+	}
 }

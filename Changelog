@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- feat: switch CockroachDB Go callers (client_cmd, dbclient, ops/backup) from --insecure to --certs-dir and verify-ca DSNs (Closes #1143).
 - feat: enable mTLS, 0600 cert setup, HAProxy HTTPS/CA checks, and verify-ca bootstrap/tests on cockroach (Closes #1141).
 - feat: enable TLS mounts, 0600 key setup, Citus verify-ca libpq env, and catalog certs on citus and yt-cluster (Closes #1139).
 - feat: enable TLS mounts, runuser privilege drop with 0600 key setup, verify-ca Spock mesh DSNs, and catalog certs on pgedge (Closes #1137).

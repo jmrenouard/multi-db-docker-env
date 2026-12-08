@@ -104,7 +104,7 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 			}
 		}
 		res.Binary = "/cockroach/cockroach"
-		cmdArgs = []string{res.Binary, "sql", "--insecure", "--host=" + ctr + ":" + strconv.Itoa(intPort)}
+		cmdArgs = []string{res.Binary, "sql", "--certs-dir=/cockroach/certs", "--host=" + ctr + ":" + strconv.Itoa(intPort)}
 		if opts.Batch {
 			cmdArgs = append(cmdArgs, "--format=tsv")
 		}
@@ -116,10 +116,10 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 			cmdArgs = append(cmdArgs, "-d", opts.DefaultDB)
 		}
 		if opts.HostPort > 0 {
-			res.HostCLICmd = fmt.Sprintf("cockroach sql --insecure --host=%s:%d -d %s", host, opts.HostPort, db)
-			res.DSNURI = fmt.Sprintf("postgresql://root@%s:%d/%s?sslmode=disable", host, opts.HostPort, db)
+			res.HostCLICmd = fmt.Sprintf("cockroach sql --certs-dir=ssl/cockroach --host=%s:%d -d %s", host, opts.HostPort, db)
+			res.DSNURI = fmt.Sprintf("postgresql://root@%s:%d/%s?sslmode=verify-ca&sslrootcert=ssl/cockroach/ca.crt&sslcert=ssl/cockroach/client.root.crt&sslkey=ssl/cockroach/client.root.key", host, opts.HostPort, db)
 		}
-		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s sql --insecure --host=%s:%d -d %s", execCtr, res.Binary, ctr, intPort, db)
+		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s sql --certs-dir=/cockroach/certs --host=%s:%d -d %s", execCtr, res.Binary, ctr, intPort, db)
 
 	case "yugabytedb":
 		if ctr == "" {

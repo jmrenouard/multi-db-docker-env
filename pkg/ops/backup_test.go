@@ -9,13 +9,13 @@ import (
 
 func TestBuildBackupAndRestoreCmd(t *testing.T) {
 	args, stdin, note, err := BuildBackupCmd(mustEnv(t, "cockroach"), "crdb_node1", "appdb", "", false)
-	if err != nil || !strings.Contains(strings.Join(args, " "), "/cockroach/cockroach sql") || !strings.Contains(string(stdin), `USE "appdb";`) || !strings.Contains(string(stdin), "SHOW CREATE ALL TABLES") || !strings.Contains(note, "nodelocal://1/") {
+	if err != nil || !strings.Contains(strings.Join(args, " "), "/cockroach/cockroach sql --certs-dir=/cockroach/certs") || !strings.Contains(string(stdin), `USE "appdb";`) || !strings.Contains(string(stdin), "SHOW CREATE ALL TABLES") || !strings.Contains(note, "nodelocal://1/") {
 		t.Fatalf("cockroach backup mismatch: args=%v stdin=%q note=%q err=%v", args, stdin, note, err)
 	}
 	if _, err := BuildRestoreCmd(mustEnv(t, "cockroach"), "crdb_node1", "", "", "crdb.bin", false); err == nil {
 		t.Fatalf("expected cockroach non-sql restore guard")
 	}
-	if rArgs, err := BuildRestoreCmd(mustEnv(t, "cockroach"), "crdb_node1", "appdb", "", "crdb.sql.gz", false); err != nil || !strings.Contains(strings.Join(rArgs, " "), "-d appdb") {
+	if rArgs, err := BuildRestoreCmd(mustEnv(t, "cockroach"), "crdb_node1", "appdb", "", "crdb.sql.gz", false); err != nil || !strings.Contains(strings.Join(rArgs, " "), "--certs-dir=/cockroach/certs") || !strings.Contains(strings.Join(rArgs, " "), "-d appdb") {
 		t.Fatalf("cockroach restore mismatch: %v %v", rArgs, err)
 	}
 	if _, _, _, err := BuildBackupCmd(mustEnv(t, "cockroach"), "crdb_node1", "bad;db", "", false); err == nil {

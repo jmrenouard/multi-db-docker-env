@@ -200,7 +200,7 @@ func (p *PostgresVerifier) VerifyCluster(ctx context.Context) (*ClusterHealth, e
 	case "pgpool":
 		err = p.verifyPgPool(ctx, h)
 	case "cockroach":
-		err = p.verifyNodeCount(ctx, h, "cockroach", "/cockroach/cockroach", "sql", "--insecure", "--host="+p.cfg.Container+":26257", "--format=tsv", "-e", "SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;")
+		err = p.verifyNodeCount(ctx, h, "cockroach", "/cockroach/cockroach", "sql", "--certs-dir=/cockroach/certs", "--host="+p.cfg.Container+":26257", "--format=tsv", "-e", "SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;")
 	case "yugabyte":
 		err = p.verifyNodeCount(ctx, h, "yugabyte", "/home/yugabyte/bin/ysqlsh", "-h", strings.ReplaceAll(p.cfg.Container, "_", "-"), "-p", "5433", "-U", "yugabyte", "-tAc", "SELECT count(*) FROM yb_servers();")
 	case "yt-cluster":

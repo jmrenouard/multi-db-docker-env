@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-394 -- PR-13c-2b: Update `cockroach` Go Callers to mTLS (`#1143`)
+- **Meta**: `2026-12-08` | `#1143` | `feat/issue-1143-crdb-go-callers` | switched CockroachDB Go callers (`pkg/catalog/client_cmd.go`, `pkg/dbclient/postgres.go`, `pkg/ops/backup.go`) and unit tests from `--insecure` / `sslmode=disable` to `--certs-dir=/cockroach/certs` and `verify-ca` mTLS DSNs (`< 15K`; catalog `TLSDir`/`RequiredCerts` and `admin_test.go` follow in `PR-13c-2c`).
+
 ### ACT-393 -- PR-13c-2a: Enable mTLS on `cockroach` Stack & Scripts (`#1141`)
 - **Meta**: `2026-12-08` | `#1141` | `feat/issue-1141-cockroach-tls` | enabled mTLS (`--certs-dir=/cockroach/certs`, `0600` key copy, HTTPS healthchecks) in `docker-compose-cockroach.yml`, HAProxy SSL/CA backend checks in `conf/haproxy/cockroach.cfg`, and `--certs-dir`/`verify-ca` in `scripts/cockroach/setup_cockroach.sh` and `tests/test_cockroach.sh` (`< 15K`; Go callers and catalog follow in `PR-13c-2b`/`2c`).
 
