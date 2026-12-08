@@ -2,7 +2,6 @@ package webui
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -114,7 +113,7 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 	}
 	env, isInnoDB, ok := s.resolveActiveEnv(r.URL.Query().Get("env"))
 	if !ok {
-		writeCatErr(w, 400, "unknown or EOL env")
+		writeJSONError(w, 400, "unknown or EOL env")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), defaultStatusTimeout)
@@ -130,7 +129,7 @@ func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 	} else if fam := ops.EngineFamily(env.Engine); fam == "mysql" || fam == "postgres" {
 		all, err := s.listDockerContainers(ctx)
 		if err != nil {
-			writeCatErr(w, 502, s.redact(err.Error()))
+			writeJSONError(w, 502, s.redact(err.Error()))
 			return
 		}
 		sup = true
@@ -167,7 +166,7 @@ func (s *Server) runDSJob(w http.ResponseWriter, envID, dsID, log string, run fu
 		return nil
 	}, func(e *jobEntry) { e.Dataset, e.Env, e.Logs = dsID, envID, []string{log} })
 	if err != nil {
-		writeCatErr(w, 409, err.Error())
+		writeJSONError(w, 409, err.Error())
 		return
 	}
 	job := jobToDTO(snap)
@@ -179,15 +178,13 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodPost) {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	var req InjectRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+	if !decodeJSONBody(w, r, 4<<10, &req) {
 		return
 	}
 	env, isInnoDB, ok := s.resolveActiveEnv(req.Env)
 	if !ok {
-		writeCatErr(w, 400, "unknown or EOL env")
+		writeJSONError(w, 400, "unknown or EOL env")
 		return
 	}
 	var spec DatasetSpec
@@ -199,7 +196,7 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 		ok = false
 	}
 	if !ok || !ops.DatasetAvailable(s.cfg.TestDBDir, spec) {
-		writeCatErr(w, 400, "invalid dataset")
+		writeJSONError(w, 400, "invalid dataset")
 		return
 	}
 	if isInnoDB {
@@ -218,7 +215,7 @@ func (s *Server) handleInject(w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(req.Container) != "" {
 			c, m = 400, "invalid container"
 		}
-		writeCatErr(w, c, m)
+		writeJSONError(w, c, m)
 		return
 	}
 	s.runDSJob(w, env.ID, spec.ID, "Queued "+spec.ID, func(j *Job) {
