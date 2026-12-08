@@ -128,7 +128,10 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 				execCtr = ctr
 			}
 		}
-		ybHost := strings.ReplaceAll(ctr, "_", "-")
+		ybHost := ctr
+		if strings.HasPrefix(ctr, "yb_") {
+			ybHost = strings.ReplaceAll(ctr, "_", "-")
+		}
 		res.Binary = "/home/yugabyte/bin/ysqlsh"
 		cmdArgs = []string{res.Binary, "-h", ybHost, "-p", strconv.Itoa(intPort), "-U", "yugabyte"}
 		db := opts.DefaultDB
@@ -139,11 +142,32 @@ func BuildClientCommand(opts ClientCmdOptions) ClientCmdResult {
 		if opts.Batch {
 			cmdArgs = append(cmdArgs, pgFmt...)
 		}
-		if opts.HostPort > 0 {
-			res.HostCLICmd = fmt.Sprintf("psql -h %s -p %d -U yugabyte -d %s", host, opts.HostPort, db)
-			res.DSNURI = fmt.Sprintf("postgresql://yugabyte@%s:%d/%s", host, opts.HostPort, db)
+		if opts.TLS {
+			if opts.CACert != "" {
+				res.ExecEnv = []string{"PGSSLMODE=verify-ca", "PGSSLROOTCERT=/home/yugabyte/certs/ca.crt"}
+			} else {
+				res.ExecEnv = []string{"PGSSLMODE=require"}
+			}
 		}
-		res.DockerExecCmd = fmt.Sprintf("docker exec -it %s %s -h %s -p %d -U yugabyte -d %s", execCtr, res.Binary, ybHost, intPort, db)
+		if opts.HostPort > 0 {
+			pfx, q := "", ""
+			if opts.TLS {
+				if opts.CACert != "" {
+					pfx = fmt.Sprintf("PGSSLMODE=verify-ca PGSSLROOTCERT=%s ", opts.CACert)
+					q = "?sslmode=verify-ca&sslrootcert=" + opts.CACert
+				} else {
+					pfx = "PGSSLMODE=require "
+					q = "?sslmode=require"
+				}
+			}
+			res.HostCLICmd = fmt.Sprintf("%spsql -h %s -p %d -U yugabyte -d %s", pfx, host, opts.HostPort, db)
+			res.DSNURI = fmt.Sprintf("postgresql://yugabyte@%s:%d/%s%s", host, opts.HostPort, db, q)
+		}
+		ybDex := "docker exec -it "
+		for _, e := range res.ExecEnv {
+			ybDex += "-e " + e + " "
+		}
+		res.DockerExecCmd = fmt.Sprintf("%s%s %s -h %s -p %d -U yugabyte -d %s", ybDex, execCtr, res.Binary, ybHost, intPort, db)
 	case "mongodb":
 		tlsFlags := "--tlsCertificateKeyFile /etc/ssl/mongo/mongodb.pem"
 		if opts.TLS && opts.CACert != "" {

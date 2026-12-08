@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-398 -- PR-13c-3c: Update `yugabyte` Go Callers to `verify-ca` TLS (`#1151`)
+- **Meta**: `2026-12-08` | `#1151` | `feat/issue-1151-yugabyte-go-callers` | propagated `PGSSLMODE=verify-ca` / `PGSSLROOTCERT=/home/yugabyte/certs/ca.crt` (plus `sslmode=require` fallback in `client_cmd`) across `pkg/catalog/client_cmd.go`, `pkg/dbclient/postgres.go`, `pkg/ops/backup.go`, and unit tests (`< 15K`).
+
 ### ACT-397 -- PR-13c-3b: Enable `yugabyte` Catalog TLS & Record `APP-022`/`APP-028` Invalidation (`#1149`)
 - **Meta**: `2026-12-08` | `#1149` | `feat/issue-1149-yugabyte-catalog-rca` | configured `TLSDir: "ssl/yugabyte"` and `RequiredCerts` (`ca.crt`, `node.yb-node{1..3}.crt`) in `pkg/catalog/catalog.go` (21/21 TLS dirs), updated `pkg/catalog/catalog_test.go`, and recorded TLS benchmark baseline invalidation in `docs/RCA_REGISTER.md` (`APP-022`/`APP-028`) (`< 15K`; Go callers follow in `PR-13c-3c`).
 

@@ -233,9 +233,12 @@ func matchEnvContainers(env catalog.Environment, all []catContainer) []catContai
 
 // buildEngineExecArgs returns docker exec args with zero shell and zero semicolons.
 func (s *Server) buildEngineExecArgs(engine, container, db string, header, commands bool, workDir string) []string {
-	tls, ca := engineFamily(engine) == "mongodb", ""
-	if tls {
-		ca = "/etc/ssl/mongo/ca.pem"
+	tls, ca := false, ""
+	switch engineFamily(engine) {
+	case "mongodb":
+		tls, ca = true, "/etc/ssl/mongo/ca.pem"
+	case "yugabytedb":
+		tls, ca = true, "/home/yugabyte/certs/ca.crt"
 	}
 	return catalog.BuildClientCommand(catalog.ClientCmdOptions{
 		Engine:    engine,

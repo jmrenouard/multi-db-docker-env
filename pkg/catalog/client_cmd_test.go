@@ -102,4 +102,16 @@ func TestBuildClientCommand(t *testing.T) {
 	if !strings.Contains(strings.Join(cr.ExecArgs, " "), "--certs-dir=/cockroach/certs") || !strings.Contains(cr.DockerExecCmd, "--certs-dir=/cockroach/certs") || !strings.Contains(cr.HostCLICmd, "--certs-dir=ssl/cockroach") || !strings.Contains(cr.DSNURI, "sslmode=verify-ca") || !strings.Contains(cr.DSNURI, "sslrootcert=ssl/cockroach/ca.crt") || !strings.Contains(cr.DSNURI, "sslcert=ssl/cockroach/client.root.crt") || !strings.Contains(cr.DSNURI, "sslkey=ssl/cockroach/client.root.key") {
 		t.Fatalf("cockroach mTLS cmd mismatch: %+v", cr)
 	}
+	ybCA := BuildClientCommand(opt{Engine: "yugabytedb", Container: "yb_node1", HostPort: 15471, TLS: true, CACert: "ssl/yugabyte/ca.crt", IsPod: true})
+	if !strings.Contains(strings.Join(ybCA.ExecArgs, "|"), "-e|PGSSLMODE=verify-ca|-e|PGSSLROOTCERT=/home/yugabyte/certs/ca.crt|yb_node1") || !strings.Contains(ybCA.HostCLICmd, "PGSSLROOTCERT=ssl/yugabyte/ca.crt") || !strings.Contains(ybCA.DSNURI, "?sslmode=verify-ca&sslrootcert=ssl/yugabyte/ca.crt") || !strings.Contains(ybCA.DockerExecCmd, "-e PGSSLROOTCERT=/home/yugabyte/certs/ca.crt") {
+		t.Fatalf("yugabyte TLS+CA cmd mismatch: %+v", ybCA)
+	}
+	ybProxy := BuildClientCommand(opt{Engine: "yugabytedb", Container: "haproxy_yugabyte", ExecCtr: "yb_node1", HostPort: 15470, InternalPort: 5433, TLS: true, CACert: "ssl/yugabyte/ca.crt"})
+	if !strings.Contains(strings.Join(ybProxy.ExecArgs, " "), "-h haproxy_yugabyte -p 5433") || !strings.Contains(ybProxy.DockerExecCmd, "yb_node1 /home/yugabyte/bin/ysqlsh -h haproxy_yugabyte -p 5433") {
+		t.Fatalf("yugabyte proxy host rewrite bug: %+v", ybProxy)
+	}
+	ybReq := BuildClientCommand(opt{Engine: "yugabytedb", Container: "yb_node1", HostPort: 15471, TLS: true, IsPod: true})
+	if !slices.Contains(ybReq.ExecEnv, "PGSSLMODE=require") || !strings.Contains(ybReq.DSNURI, "?sslmode=require") || !strings.Contains(ybReq.DockerExecCmd, "-e PGSSLMODE=require") {
+		t.Fatalf("yugabyte TLS require cmd mismatch: %+v", ybReq)
+	}
 }

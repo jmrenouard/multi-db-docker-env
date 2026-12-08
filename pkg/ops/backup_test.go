@@ -52,10 +52,10 @@ func TestBuildBackupAndRestoreCmd(t *testing.T) {
 		t.Fatalf("expected postgres .archive restore guard")
 	}
 	ybArgs, _, _, err := BuildBackupCmd(mustEnv(t, "yugabyte"), "yb_node1", "", "", false)
-	if err != nil || !strings.Contains(strings.Join(ybArgs, " "), "/home/yugabyte/bin/ysql_dump -h yb-node1 -p 5433 -U yugabyte -d labdb") {
+	if err != nil || !strings.Contains(strings.Join(ybArgs, "|"), "-e|PGSSLMODE=verify-ca|-e|PGSSLROOTCERT=/home/yugabyte/certs/ca.crt|yb_node1") || !strings.Contains(strings.Join(ybArgs, " "), "/home/yugabyte/bin/ysql_dump -h yb-node1 -p 5433 -U yugabyte -d labdb") {
 		t.Fatalf("yugabyte backup mismatch: %v %v", ybArgs, err)
 	}
-	if rYb, err := BuildRestoreCmd(mustEnv(t, "yugabyte"), "yb_node1", "", "", "yb.sql", false); err != nil || !strings.Contains(strings.Join(rYb, " "), "/home/yugabyte/bin/ysqlsh -h yb-node1 -p 5433 -U yugabyte -d labdb") {
+	if rYb, err := BuildRestoreCmd(mustEnv(t, "yugabyte"), "yb_node1", "", "", "yb.sql", false); err != nil || !strings.Contains(strings.Join(rYb, "|"), "-e|PGSSLMODE=verify-ca|-e|PGSSLROOTCERT=/home/yugabyte/certs/ca.crt|yb_node1") || !strings.Contains(strings.Join(rYb, " "), "/home/yugabyte/bin/ysqlsh -h yb-node1 -p 5433 -U yugabyte -d labdb") {
 		t.Fatalf("yugabyte restore mismatch: %v %v", rYb, err)
 	}
 

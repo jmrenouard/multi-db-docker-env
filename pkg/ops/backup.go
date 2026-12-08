@@ -65,7 +65,11 @@ func BuildBackupCmd(env catalog.Environment, ctr, db, password string, fallback 
 		if target == "" {
 			target = "labdb"
 		}
-		return []string{"exec", ctr, "/home/yugabyte/bin/ysql_dump", "-h", strings.ReplaceAll(ctr, "_", "-"), "-p", "5433", "-U", "yugabyte", "-d", target}, nil, "", nil
+		a := []string{"exec"}
+		if env.TLSDir != "" {
+			a = append(a, "-e", "PGSSLMODE=verify-ca", "-e", "PGSSLROOTCERT=/home/yugabyte/certs/ca.crt")
+		}
+		return append(a, ctr, "/home/yugabyte/bin/ysql_dump", "-h", strings.ReplaceAll(ctr, "_", "-"), "-p", "5433", "-U", "yugabyte", "-d", target), nil, "", nil
 	case "cockroachdb":
 		sql := "SHOW CREATE ALL TABLES;\n"
 		if db != "" {
@@ -126,7 +130,11 @@ func BuildRestoreCmd(env catalog.Environment, ctr, db, password, filename string
 		if target == "" {
 			target = "labdb"
 		}
-		return []string{"exec", "-i", ctr, "/home/yugabyte/bin/ysqlsh", "-h", strings.ReplaceAll(ctr, "_", "-"), "-p", "5433", "-U", "yugabyte", "-d", target}, nil
+		a := []string{"exec", "-i"}
+		if env.TLSDir != "" {
+			a = append(a, "-e", "PGSSLMODE=verify-ca", "-e", "PGSSLROOTCERT=/home/yugabyte/certs/ca.crt")
+		}
+		return append(a, ctr, "/home/yugabyte/bin/ysqlsh", "-h", strings.ReplaceAll(ctr, "_", "-"), "-p", "5433", "-U", "yugabyte", "-d", target), nil
 	case "cockroachdb":
 		if !isSQL {
 			return nil, errors.New("cockroachdb restore only supports .sql or .sql.gz schema dumps")

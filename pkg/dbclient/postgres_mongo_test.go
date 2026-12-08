@@ -45,13 +45,19 @@ func TestPostgresVerifier_VerifyCluster(t *testing.T) {
 		})
 	}
 	t.Run("dynamic_container_hosts", func(t *testing.T) {
-		for _, tc := range []struct{ topo, ctr, want string }{
-			{"cockroach", "crdb_node2", "--host=crdb_node2:26257"},
-			{"yugabyte", "yb_node2", "-h yb-node2"},
+		for _, tc := range []struct{ topo, ctr, want, wantEnv string }{
+			{"cockroach", "crdb_node2", "--host=crdb_node2:26257", ""},
+			{"yugabyte", "yb_node2", "-h yb-node2", "PGSSLMODE=verify-ca"},
 		} {
-			exec := &mockExecutor{response: func(_ context.Context, _ string, _ []string, cmd ...string) (string, error) {
+			exec := &mockExecutor{response: func(_ context.Context, _ string, env []string, cmd ...string) (string, error) {
 				if joined := strings.Join(cmd, " "); !strings.Contains(joined, tc.want) {
 					t.Fatalf("%s: got %q, want %q", tc.topo, joined, tc.want)
+				}
+				if tc.wantEnv != "" {
+					joinedEnv := strings.Join(env, " ")
+					if !strings.Contains(joinedEnv, tc.wantEnv) || !strings.Contains(joinedEnv, "PGSSLROOTCERT=/home/yugabyte/certs/ca.crt") {
+						t.Fatalf("%s: got env %v, want %q + PGSSLROOTCERT", tc.topo, env, tc.wantEnv)
+					}
 				}
 				return "3\n", nil
 			}}

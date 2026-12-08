@@ -72,6 +72,9 @@ func TestQueryMultiEnvCatalogAndCrossEnvRouting(t *testing.T) {
 		if strings.Contains(j, "mongosh") {
 			return []byte("{ ok: 1 }\n"), nil, 0, nil
 		}
+		if strings.Contains(j, "ysqlsh") && (!strings.Contains(j, "PGSSLMODE=verify-ca") || !strings.Contains(j, "PGSSLROOTCERT=/home/yugabyte/certs/ca.crt")) {
+			return nil, []byte("missing yugabyte TLS env: " + j), 1, errors.New("missing TLS env")
+		}
 		if strings.Contains(j, "mysql97_node1") {
 			return []byte("__mdb_host\t__mdb_ro\nmysql97_node1\t0\nv\n9.7\n"), nil, 0, nil
 		}
