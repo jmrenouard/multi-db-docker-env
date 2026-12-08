@@ -51,7 +51,8 @@
     tip_quor: 'ONLINE members participating in Group Replication Paxos quorum (majority required for writes)',
     tip_hap: 'Compares HAProxy mysql_primary UP backend set against ONLINE writable GR PRIMARY members',
     tip_sys_db: 'Protected MySQL system schema — cannot be dropped from the Web UI',
-    tip_sys_u: 'Protected MySQL system account — cannot be locked or dropped from the Web UI'
+    tip_sys_u: 'Protected MySQL system account — cannot be locked or dropped from the Web UI',
+    grant: 'Grant', cfm_grant: 'Grant role?', tip_grant: 'Grant role'
   };
 
   // Optional French translations for FR language toggle
@@ -111,7 +112,8 @@
     tip_quor: 'Membres ONLINE participant au quorum Paxos (majorité requise pour écrire)',
     tip_hap: 'Compare les serveurs UP de HAProxy mysql_primary avec les PRIMARY GR ONLINE en écriture',
     tip_sys_db: 'Base système MySQL protégée — suppression bloquée depuis le Web UI',
-    tip_sys_u: 'Compte système MySQL protégé — modification bloquée depuis le Web UI'
+    tip_sys_u: 'Compte système MySQL protégé — modification bloquée depuis le Web UI',
+    grant: 'Accorder', cfm_grant: 'Accorder rôle ?', tip_grant: 'Accorder rôle'
   };
 
   const t = (k) => (lang() === 'fr' && FR[k]) || EN[k] || k;
@@ -125,6 +127,10 @@
   st.isGR = (st.env === 'innodb' || st.env === 'innodb97');
   st.isMySQL = st.isGR;
   const isMySQLFam = (e) => /^(mysql|mariadb|percona)$/i.test(String(e || ''));
+  const isWriteFam = (e) => isMySQLFam(e) || /^(postgres|yugabytedb|cockroachdb|mongodb)$/i.test(String(e || ''));
+  const isVarFam = (e) => isMySQLFam(e) || /^(postgres|yugabytedb|cockroachdb)$/i.test(String(e || ''));
+  const PROT_U = new Set(['root', 'repl_user', 'postgres', 'admin', 'yugabyte', 'yugabyte_fdw', 'cockroach', 'nodeadmin', 'repl', 'monitor']);
+  const isProtUser = (u) => { const x = String(u || '').trim().toLowerCase(); return PROT_U.has(x) || /^(mysql\.|pg_|yb_|crdb_)/.test(x); };
   const envQ = () => 'env=' + encodeURIComponent(st.env || 'innodb');
 
   // Safe DOM builders (textContent and DOM APIs only)
@@ -236,22 +242,26 @@
   }
 
   function syncCapabilities() {
+    const cw = st.isMySQL || isWriteFam(st.engine), cv = st.isMySQL || isVarFam(st.engine);
+    const sh = (id, v) => { if ($(id)) $(id).hidden = !v; };
     const grBtn = root.querySelector('[data-adm-tab="gr"]');
     if (grBtn) grBtn.hidden = !st.isGR;
     const varBtn = root.querySelector('[data-adm-tab="vars"]');
-    if (varBtn) varBtn.hidden = !st.isMySQL;
+    if (varBtn) varBtn.hidden = !cv;
     if (!st.isGR && st.tab === 'gr') switchTab('proc', false);
-    if (!st.isMySQL && st.tab === 'vars') switchTab('proc', false);
-    if ($('adm-sch-form')) $('adm-sch-form').hidden = !st.isMySQL;
-    if ($('adm-usr-card')) $('adm-usr-card').hidden = !st.isMySQL;
+    if (!cv && st.tab === 'vars') switchTab('proc', false);
+    sh('adm-sch-form', cw); sh('adm-sch-cs', st.isMySQL); sh('adm-usr-card', cw);
+    sh('adm-var-split', cv); sh('adm-var-unsup', !cv);
+    if ($('adm-sch-name')) $('adm-sch-name').pattern = /^mongodb$/i.test(st.engine) ? '[A-Za-z0-9_\\-]{1,64}' : '[A-Za-z0-9_]{1,64}';
+    if ($('adm-u-host')) { $('adm-u-host').required = st.isMySQL; if ($('adm-u-host').parentElement) $('adm-u-host').parentElement.hidden = !st.isMySQL; }
+    if ($('adm-u-pass')) $('adm-u-pass').required = !/^cockroachdb$/i.test(st.engine);
     const pre = $('adm-var-pre');
     if (pre) {
-      const grOpt = pre.querySelector('option[value="group_replication"]');
-      if (grOpt) grOpt.hidden = !st.isGR;
-      if (!st.isGR && pre.value === 'group_replication') pre.value = 'innodb';
+      for (const o of pre.options || []) o.hidden = (o.value === 'group_replication') ? !st.isGR : (o.value !== 'all' && !st.isMySQL);
+      if (!st.isMySQL) pre.value = 'all';
+      else if (!st.isGR && pre.value === 'group_replication') pre.value = 'innodb';
     }
-    if ($('adm-var-split')) $('adm-var-split').hidden = !st.isMySQL;
-    if ($('adm-var-unsup')) $('adm-var-unsup').hidden = st.isMySQL;
+    if ($('adm-tune-form') && $('adm-tune-form').parentElement) $('adm-tune-form').parentElement.hidden = !(st.allow && st.allow.length);
   }
 
   // Dynamic cluster profile sync across InnoDB and all 32 catalog environments
@@ -283,9 +293,9 @@
     const changed = next !== st.env;
     if (changed) {
       st.seq++;
-      st.gr = null; st.proc = []; st.schemas = []; st.users = []; st.vars = []; st.nodes = []; st.selSch = ''; st.varsSupported = true;
+      st.gr = null; st.proc = []; st.schemas = []; st.users = []; st.vars = []; st.allow = []; st.nodes = []; st.selSch = ''; st.varsSupported = true;
       for (const sel of root.querySelectorAll('.adm-nsel')) sel.replaceChildren();
-      for (const id of ['adm-gr-pills', 'adm-gr-mode', 'adm-gr-body', 'adm-proc-body', 'adm-sch-body', 'adm-tbl-body', 'adm-usr-body', 'adm-var-body']) {
+      for (const id of ['adm-gr-pills', 'adm-gr-mode', 'adm-gr-body', 'adm-proc-body', 'adm-sch-body', 'adm-tbl-body', 'adm-usr-body', 'adm-var-body', 'adm-tune-name']) {
         if ($(id)) $(id).replaceChildren();
       }
       for (const id of ['adm-gr-cnt', 'adm-proc-cnt', 'adm-sch-cnt', 'adm-usr-cnt', 'adm-var-cnt']) {
@@ -304,7 +314,7 @@
       st.engine = st.isGR ? 'mysql' : '';
     }
     st.isMySQL = status ? isMySQLFam(st.engine) : (st.isGR || isMySQLFam(st.engine));
-    st.supportsKill = (status && typeof status.supports_kill === 'boolean') ? status.supports_kill : (st.isMySQL || /^(postgres|yugabytedb)$/i.test(st.engine));
+    st.supportsKill = (status && typeof status.supports_kill === 'boolean') ? status.supports_kill : (st.isMySQL || /^(postgres|yugabytedb|mongodb)$/i.test(st.engine));
     syncEnv(st.env, status && status.engine_version, status && status.engine);
     const hadNodes = st.nodes.length > 0;
     if (status && Array.isArray(status.nodes) && status.nodes.length) syncNodes(status.nodes);
@@ -589,7 +599,7 @@
       tdN.append(h('span', 'adm-mono', s.name, s.charset ? { 'data-tip': 'Default charset: ' + s.charset } : null));
       if (isSys) tdN.append(' ', h('span', 'badge mut', 'SYS', { 'data-tip': t('tip_sys_db') }));
       const act = document.createElement('td');
-      if (isSys || !st.isMySQL) {
+      if (isSys || !(st.isMySQL || isWriteFam(st.engine))) {
         act.append(h('span', 'badge mut', isSys ? t('locked') : t('ro_only'), isSys ? { 'data-tip': t('tip_sys_db') } : null));
       } else {
         act.append(btn('adm-danger', t('drop'), (ev) => {
@@ -650,18 +660,18 @@
     $('adm-usr-cnt').textContent = String(st.users.length);
     renderRows($('adm-usr-body'), 5, st.users, (u) => {
       const tr = document.createElement('tr');
-      const prot = !!(u.protected || u.user === 'root' || u.user === 'repl_user' || String(u.user || '').startsWith('mysql.'));
+      const prot = !!(u.protected || isProtUser(u.user));
       const act = document.createElement('td');
-      if (prot || !st.isMySQL) {
+      if (prot || !(st.isMySQL || isWriteFam(st.engine))) {
         act.append(h('span', 'badge mut', prot ? t('sys') : t('ro_only'), prot ? { 'data-tip': t('tip_sys_u') } : null));
       } else {
         const nextAct = u.account_locked ? 'unlock' : 'lock';
         const wrap = h('div', 'adm-row');
         wrap.append(
-          btn('', t(nextAct), () => askConfirm({
+          st.isMySQL ? btn('', t(nextAct), () => askConfirm({
             title: t(nextAct) + ' · ' + u.user + '@' + u.host, msg: t('cfm_lock_u'),
             run: () => postAct('/api/admin/users', { env: st.env, target: $('adm-usr-node').value, action: nextAct, user: u.user, host: u.host, confirm: true }, loadUsers)
-          }), t('tip_lock')),
+          }), t('tip_lock')) : btn('', t('grant'), () => askConfirm({ title: t('grant') + ' · ' + u.user, msg: t('cfm_grant'), run: () => postAct('/api/admin/users', { env: st.env, target: $('adm-usr-node').value, action: 'grant', user: u.user, role: $('adm-u-role').value, schema: $('adm-u-sch').value.trim() || '*' }, loadUsers) }), t('tip_grant')),
           btn('adm-danger', t('drop'), () => askConfirm({
             title: t('drop') + ' · ' + u.user + '@' + u.host, msg: t('cfm_drop_u'),
             run: () => postAct('/api/admin/users', { env: st.env, target: $('adm-usr-node').value, action: 'drop', user: u.user, host: u.host, confirm: true }, loadUsers)
@@ -670,7 +680,7 @@
         act.append(wrap);
       }
       tr.append(
-        h('td', 'adm-mono', u.user + '@' + u.host), h('td', 'adm-mono', u.plugin || '-'),
+        h('td', 'adm-mono', u.host ? (u.user + '@' + u.host) : u.user), h('td', 'adm-mono', u.plugin || '-'),
         tdBadge(u.account_locked ? 'amb' : 'grn', u.account_locked ? t('blocked') : t('active'), u.account_locked ? 'Account login is locked' : 'Account is active and permitted to authenticate'),
         h('td', 'adm-mono', u.ssl_type || 'ANY', { 'data-tip': u.ssl_type ? 'Required TLS policy: ' + u.ssl_type : 'No account-level TLS restriction (server TLS may still apply)' }), act
       );
@@ -697,17 +707,18 @@
 
   // Tab 5: Variables & Live Tuning
   function loadVars() {
-    if (!st.isMySQL) { st.varsSupported = false; syncCapabilities(); renderVars(); return Promise.resolve(); }
+    if (!st.isMySQL && !isVarFam(st.engine)) { st.varsSupported = false; st.allow = []; syncCapabilities(); renderVars(); return Promise.resolve(); }
     const target = $('adm-var-node').value;
     const q = '?' + envQ() + '&prefix=' + encodeURIComponent($('adm-var-pre').value) + (target ? '&target=' + encodeURIComponent(target) : '');
     return load('/api/admin/variables' + q, (d) => {
       st.varsSupported = d.supported !== false;
       if (d.engine) syncEnv(d.env, '', d.engine);
-      if (!st.varsSupported) { st.vars = []; renderVars(); return; }
+      if (!st.varsSupported) { st.vars = []; st.allow = []; syncCapabilities(); renderVars(); return; }
       st.vars = d.variables || [];
       if (!st.nodes.length && d.target) syncNodes([d.target]);
-      if (Array.isArray(d.allowlist) && d.allowlist.length) {
-        st.allow = d.allowlist;
+      st.allow = d.allowlist || d.tunable || [];
+      if ($('adm-tune-name')) $('adm-tune-name').replaceChildren();
+      if (st.allow.length) {
         const sel = $('adm-tune-name');
         const prev = sel.value;
         const frag = document.createDocumentFragment();
@@ -715,6 +726,7 @@
         sel.replaceChildren(frag);
         sel.value = st.allow.some((a) => a.name === prev) ? prev : st.allow[0].name;
       }
+      syncCapabilities();
       renderVars();
       renderTuneInput();
     });
@@ -745,7 +757,7 @@
 
   function renderVars() {
     if (st.tab !== 'vars') return;
-    const sup = st.isMySQL && st.varsSupported !== false;
+    const sup = (st.isMySQL || isVarFam(st.engine)) && st.varsSupported !== false;
     if ($('adm-var-split')) $('adm-var-split').hidden = !sup;
     if ($('adm-var-unsup')) $('adm-var-unsup').hidden = sup;
     if (!sup) return;

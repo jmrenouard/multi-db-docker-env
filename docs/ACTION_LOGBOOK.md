@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-363 -- PR-8b (`#1081`)
+- **Meta**: `2026-12-07` | `#1081` | `feat/issue-1081-webui-write-admin-ui` | multi-engine schemas/users/vars UI + `mongodb` kill fallback + Node VM contract (`< 15K`).
+
 ### ACT-362 -- PR-8a-5 (`#1079`)
 - **Meta**: `2026-12-07` | `#1079` | `feat/issue-1079-pgpool-switchover` | `pgpool` switchover (`pg_promote`, slot sync, `standby.signal` rejoin, `docker restart pgpool`, `< 15K`).
 

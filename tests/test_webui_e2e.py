@@ -154,6 +154,23 @@ class TestWebUIStaticContracts(unittest.TestCase):
             if secret and len(secret) >= 6:
                 self.assertNotIn(secret, txt, f"Raw .env password leaked in {asset.name}")
 
+    def test_multi_engine_admin_ui_contracts(self) -> None:
+        self.assertIn("yugabytedb|mongodb", (ASSETS / "admin.js").read_text(encoding="utf-8"))
+        self.assertIn("supports_switchover", (ASSETS / "catalog.js").read_text(encoding="utf-8"))
+        node = shutil.which("node")
+        if not node:
+            return
+        scr = (
+            "const fs=require('fs'),vm=require('vm'),M={},L={},n=()=>{},e=()=>[],mk=(i)=>M[i]||(M[i]=new Proxy({hidden:false,required:true,pattern:'',value:'',textContent:'',options:[],parentElement:{hidden:false},dataset:{},classList:{toggle:n,add:n}},{get:(o,k)=>k in o?o[k]:k==='querySelectorAll'?e:k==='querySelector'?()=>null:n}));"
+            "const c={console,CustomEvent:n,document:{getElementById:mk},addEventListener:(k,f)=>(L[k]=f),dispatchEvent:(x)=>L[x.type]&&L[x.type](x),fetch:()=>Promise.resolve({ok:true,json:()=>Promise.resolve({})}),setTimeout:()=>1};c.window=c;"
+            "vm.runInNewContext(fs.readFileSync(process.argv[1],'utf8'),c);"
+            "const sw=(x,g)=>c.dispatchEvent({type:'mdb:env-change',detail:{env:x,status:{env:x,engine:g,supports_kill:true}}});"
+            "sw('patroni','postgres');if(M['adm-u-host'].required||!M['adm-sch-cs'].hidden||!M['adm-u-pass'].required)throw 1;"
+            "sw('cockroach','cockroachdb');if(M['adm-u-pass'].required||!M['adm-u-host'].parentElement.hidden)throw 2;"
+            "sw('mongo','mongodb');if(!M['adm-sch-name'].pattern.includes('-')||!M['adm-var-split'].hidden||M['adm-sch-form'].hidden)throw 3;"
+        )
+        self.assertEqual(subprocess.run([node, "-e", scr, str(ASSETS / "admin.js")], capture_output=True, text=True, check=False).returncode, 0)
+
 
 class TestWebUILiveClusterE2E(unittest.TestCase):
     """End-to-end HTTP tests against a live mdb ui subprocess and InnoDB Cluster."""
