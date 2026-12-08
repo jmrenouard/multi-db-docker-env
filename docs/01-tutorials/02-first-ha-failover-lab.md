@@ -12,7 +12,7 @@
 
 ## Step 1: Start Patroni HA
 
-Auto-build images if absent, generate `certs_patroni/` mTLS PKI, and start the stack:
+Auto-build images if absent, generate `ssl/patroni/` mTLS PKI, and start the stack:
 
 ```bash
 ./mdb up patroni

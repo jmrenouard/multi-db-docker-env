@@ -37,7 +37,7 @@ For GTID Master/Replica (`repli`), `scripts/setup_repli.sh` runs `STOP SLAVE;` a
 
 The lab isolates three encryption layers:
 
-1. **Transport TLS**: Local OpenSSL/Go PKI (`ssl/`, `certs_patroni/`) protects links with `0600` keys.
+1. **Transport TLS**: Local OpenSSL/Go PKI (`ssl/`, `ssl/patroni/`) protects links with `0600` keys.
 2. **Engine TDE**: Encrypts pages and WAL/redo logs with `DEK`s wrapped by an external `KEK` (`OpenBao`, `KMIP`, cloud KMS).
 3. **Host Block**: OS `dm-crypt`/LUKS or ZFS below Docker volumes.
 

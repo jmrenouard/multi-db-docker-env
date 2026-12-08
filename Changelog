@@ -1,4 +1,5 @@
 2.7.0 2026-12-07
+- doc: update EN Diataxis docs from certs_patroni and generate_certs.sh to ssl/patroni and mdb pki gen patroni (Closes #1099).
 - refactor: remove legacy certs_patroni references from mdb clean, .gitignore, mkdocs, and test_patroni (Closes #1097).
 - refactor: wire Patroni topology, catalog, Compose, Makefile, and gen_ssl_patroni to ssl/patroni PKI (Closes #1095).
 - refactor: add native Patroni mTLS bundle generation and verification to pkg/pki (Refs #1093).
