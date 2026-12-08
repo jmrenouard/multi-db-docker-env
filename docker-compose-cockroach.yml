@@ -7,11 +7,16 @@ x-crdb-node: &crdb-node
   restart: unless-stopped
   mem_limit: ${CRDB_MEM_LIMIT:-3072m}
   healthcheck:
-    test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health?ready=1 >/dev/null || exit 1"]
+    test: ["CMD-SHELL", "curl -fsS --cacert /cockroach/certs/ca.crt https://127.0.0.1:8080/health?ready=1 >/dev/null || exit 1"]
     interval: 5s
     timeout: 3s
     retries: 20
     start_period: 15s
+  entrypoint:
+    - /bin/sh
+    - -c
+    - mkdir -p /cockroach/certs && cp /tmp/ssl-src/ca.crt /tmp/ssl-src/node.crt /tmp/ssl-src/node.key /tmp/ssl-src/client.root.crt /tmp/ssl-src/client.root.key /cockroach/certs/ && chmod 700 /cockroach/certs && chmod 600 /cockroach/certs/*.key && exec /cockroach/cockroach "$$@"
+    - _
   networks:
     - crdb_net
 
@@ -21,7 +26,7 @@ services:
     container_name: crdb_node1
     hostname: crdb_node1
     command: >
-      start --insecure
+      start --certs-dir=/cockroach/certs
       --advertise-addr=crdb_node1:26257
       --listen-addr=0.0.0.0:26257
       --http-addr=0.0.0.0:8080
@@ -34,13 +39,14 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:18081:8080"
     volumes:
       - crdb_data1:/cockroach/cockroach-data
+      - ./ssl/cockroach:/tmp/ssl-src:ro
 
   crdb_node2:
     <<: *crdb-node
     container_name: crdb_node2
     hostname: crdb_node2
     command: >
-      start --insecure
+      start --certs-dir=/cockroach/certs
       --advertise-addr=crdb_node2:26257
       --listen-addr=0.0.0.0:26257
       --http-addr=0.0.0.0:8080
@@ -52,13 +58,14 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:15482:26257"
     volumes:
       - crdb_data2:/cockroach/cockroach-data
+      - ./ssl/cockroach:/tmp/ssl-src:ro
 
   crdb_node3:
     <<: *crdb-node
     container_name: crdb_node3
     hostname: crdb_node3
     command: >
-      start --insecure
+      start --certs-dir=/cockroach/certs
       --advertise-addr=crdb_node3:26257
       --listen-addr=0.0.0.0:26257
       --http-addr=0.0.0.0:8080
@@ -70,6 +77,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:15483:26257"
     volumes:
       - crdb_data3:/cockroach/cockroach-data
+      - ./ssl/cockroach:/tmp/ssl-src:ro
 
   haproxy_cockroach:
     image: haproxy:lts-alpine
@@ -81,6 +89,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:15489:8404"
     volumes:
       - ./conf/haproxy/cockroach.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./ssl/cockroach:/tmp/ssl-src:ro
     depends_on:
       - crdb_node1
       - crdb_node2

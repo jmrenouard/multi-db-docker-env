@@ -23,17 +23,23 @@ rec() {
 }
 
 echo "=== CockroachDB Functional & Empirical Limits Suite ==="
-PY_OUT=$(python3 - "$H1" "$P1" "$H2" "$P2" "$H3" "$P3" "$UI" "$DB" <<'PY'
-import sys, time, random, urllib.request as ur, concurrent.futures as cf, psycopg as pg
-h1, p1, h2, p2, h3, p3, ui, db = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), sys.argv[5], int(sys.argv[6]), sys.argv[7], sys.argv[8]
-cx = lambda h, p, ac=True, tm=5: pg.connect(f"host={h} port={p} dbname={db} user=root sslmode=disable", connect_timeout=tm, autocommit=ac)
+CRDB_CLIENT_KEY="$(mktemp)"
+trap 'rm -f "$CRDB_CLIENT_KEY"' EXIT
+cp ssl/cockroach/client.root.key "$CRDB_CLIENT_KEY"
+chmod 600 "$CRDB_CLIENT_KEY"
+PY_OUT=$(python3 - "$H1" "$P1" "$H2" "$P2" "$H3" "$P3" "$UI" "$DB" "$CRDB_CLIENT_KEY" <<'PY'
+import ssl, sys, time, random, urllib.request as ur, concurrent.futures as cf, psycopg as pg
+h1, p1, h2, p2, h3, p3, ui, db, key_path = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), sys.argv[5], int(sys.argv[6]), sys.argv[7], sys.argv[8], sys.argv[9]
+cx = lambda h, p, ac=True, tm=5: pg.connect(f"host={h} port={p} dbname={db} user=root sslmode=verify-ca sslrootcert=ssl/cockroach/ca.crt sslcert=ssl/cockroach/client.root.crt sslkey={key_path}", connect_timeout=tm, autocommit=ac)
 res = lambda ok, nm, dt: print(f"{'PASS' if ok else 'FAIL'}|{nm}|{dt}")
 
 with cx(h1, p1) as c:
     ver = c.execute("SELECT version();").fetchone()[0].split(" on ")[0]
     live = c.execute("SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;").fetchone()[0]
     rf3 = any("num_replicas = 3" in str(r) for r in c.execute("SHOW ZONE CONFIGURATION FROM RANGE default;").fetchall())
-with ur.urlopen(f"http://{ui}/health?ready=1", timeout=5) as r: uic = r.status
+ctx = ssl.create_default_context(cafile="ssl/cockroach/ca.crt")
+ctx.check_hostname = False
+with ur.urlopen(f"https://{ui}/health?ready=1", context=ctx, timeout=5) as r: uic = r.status
 res(live == 3 and rf3 and uic == 200, "Cluster Health & Raft RF=3", f"{ver} live={live} rf3={rf3} ui={uic}")
 
 with cx(h1, p1) as c1, cx(h2, p2) as c2, cx(h3, p3) as c3:
@@ -130,7 +136,7 @@ PY
 )
 while IFS='|' read -r st nm dt; do [ -n "$st" ] && rec "$st" "$nm" "$dt"; done <<< "$PY_OUT"
 
-run_py() { python3 -c "import sys,time,psycopg as pg; d=lambda h,p: f'host={h} port={p} dbname=$DB user=root sslmode=disable'; $1"; }
+run_py() { python3 -c "import sys,time,psycopg as pg; d=lambda h,p: f'host={h} port={p} dbname=$DB user=root sslmode=verify-ca sslrootcert=ssl/cockroach/ca.crt sslcert=ssl/cockroach/client.root.crt sslkey=$CRDB_CLIENT_KEY'; $1"; }
 
 docker stop crdb_node2 >/dev/null
 Q1_OK=$(run_py "
@@ -150,7 +156,7 @@ except Exception as e: print(f\"HALTED({getattr(e,'sqlstate','TIMEOUT')}:{str(e)
 
 docker start crdb_node2 crdb_node3 >/dev/null
 for _ in $(seq 1 45); do
-    LIVE=$(docker exec crdb_node1 /cockroach/cockroach sql --insecure --host=crdb_node1:26257 \
+    LIVE=$(docker exec crdb_node1 /cockroach/cockroach sql --certs-dir=/cockroach/certs --host=crdb_node1:26257 \
         -e "SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;" --format=tsv 2>/dev/null | tail -n 1 || echo "0")
     [ "${LIVE:-0}" = "3" ] && break; sleep 2
 done
