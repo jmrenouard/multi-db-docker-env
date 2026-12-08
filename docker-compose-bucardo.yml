@@ -90,6 +90,17 @@ services:
     networks:
       - bucardo_net
 
+  haproxy_bucardo:
+    image: haproxy:lts-alpine
+    container_name: haproxy_bucardo
+    restart: unless-stopped
+    mem_limit: ${HAPROXY_MEM_LIMIT:-64m}
+    ports: ["${BIND_ADDR:-127.0.0.1}:15460:5432", "${BIND_ADDR:-127.0.0.1}:15469:8404"]
+    volumes: ["./conf/haproxy/bucardo.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    depends_on: {bucardo_node1: {condition: service_healthy}, bucardo_node2: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8404/stats >/dev/null || exit 1"], interval: 5s, timeout: 3s, retries: 10}
+    networks: [bucardo_net]
+
 volumes:
   bucardo_data1:
   bucardo_data2:

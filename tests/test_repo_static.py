@@ -227,9 +227,13 @@ grep -q "mariadb-dump" "$tmp/force.log"
             ("pg_streaming", "docker-compose-pg-streaming.yml", "option pgsql-check user postgres"),
             ("pg_logical", "docker-compose-pg-logical.yml", "option pgsql-check user postgres"),
             ("pg18_streaming", "docker-compose-pg18-streaming.yml", "option pgsql-check user postgres"),
+            ("pg18_logical", "docker-compose-pg18-logical.yml", "option pgsql-check user postgres"),
             ("pg_birep", "docker-compose-pg-birep.yml", "option pgsql-check user postgres"),
             ("pg18_birep", "docker-compose-pg18-birep.yml", "option pgsql-check user postgres"),
             ("pgedge", "docker-compose-pgedge.yml", "option pgsql-check user postgres"),
+            ("bucardo", "docker-compose-bucardo.yml", "option pgsql-check user postgres"),
+            ("citus", "docker-compose-citus.yml", "option pgsql-check user postgres"),
+            ("yt_cluster", "docker-compose-yt-cluster.yml", "option pgsql-check user postgres"),
             ("yugabyte", "docker-compose-yugabyte.yml", "option pgsql-check user yugabyte"),
             ("cockroach", "docker-compose-cockroach.yml", "option httpchk"),
         )
