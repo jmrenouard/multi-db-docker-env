@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-357 -- PR-7d: Delete `interactive_runner.py` (`#1069`)
+- **Meta**: `2026-12-07` | `#1069` | `chore/issue-1069-remove-interactive-runner` | deleted deprecated `interactive_runner.py` (isolated legacy-file deletion under `APP-031`), completing removal of legacy Python runner scripts.
+
 ### ACT-356 -- PR-7c: Delete `mysql_docker.py` (`#1067`)
 - **Meta**: `2026-12-07` | `#1067` | `chore/issue-1067-remove-mysql-docker` | deleted deprecated `mysql_docker.py` helper ahead of `interactive_runner.py` removal (`< 15K`).
 
