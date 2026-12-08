@@ -23,13 +23,17 @@ func TestParseArgsAndBuildSteps(t *testing.T) {
 	cat := catalog.NewCatalog(true)
 	pgEnv, _ := cat.Lookup("postgres18")
 	pgSteps := BuildSteps(pgEnv, "en", func(context.Context, catalog.Environment) (string, error) { return "ok", nil })
+	pgHasInject := false
 	for _, st := range pgSteps {
-		if st.ID == "inject" {
-			t.Fatalf("postgres18 must skip MySQL-only inject step")
+		if st.ID == "inject" && st.Command == "mdb inject sirene postgres18" {
+			pgHasInject = true
 		}
 		if st.ID == "verify" && strings.Contains(st.Command, "test-config") {
 			t.Fatalf("verify step must use dbclient, not test-config: %s", st.Command)
 		}
+	}
+	if !pgHasInject {
+		t.Fatalf("postgres18 must emit sirene inject step: %+v", pgSteps)
 	}
 
 	for _, id := range []string{"mongo8", "cockroach", "yugabyte"} {

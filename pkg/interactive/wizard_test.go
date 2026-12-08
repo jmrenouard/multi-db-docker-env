@@ -25,8 +25,9 @@ func TestRun_FrenchRetrySinglePromptAndHTMLEscaping(t *testing.T) {
 	// 4) "c\n"            -> continue directly WITHOUT a second confirmation prompt
 	// 5) "o\n"            -> run start -> SUCCEEDS (proves no duplicate prompt consumed 'o')
 	// 6) "n\n"            -> skip status
-	// 7) "o\n"            -> run verify -> SUCCEEDS via VerifyEnvironment
-	in := strings.NewReader("pg-streaming\ni\no\nc\no\nn\no\n")
+	// 7) "n\n"            -> skip inject (sirene)
+	// 8) "o\n"            -> run verify -> SUCCEEDS via VerifyEnvironment
+	in := strings.NewReader("pg-streaming\ni\no\nc\no\nn\nn\no\n")
 	err := Run(context.Background(), Options{
 		Lang:       "fr",
 		ReportPath: rpt,
