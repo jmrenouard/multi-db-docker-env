@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-344 -- PR-6a-2b: Delete Dead Solution Dataset Helpers & Restore Multi-Engine Test Coverage (`#1043`)
+- **Meta**: `2026-12-07` | `#1043` | `refactor/issue-1043-delete-dead-solution-dataset-helpers` | deleted `SolutionDataset`, `listSolutionDatasets`, `injectSolutionDataset` (`engine_exec.go`) and unused `datasets.go` shims, and added `cockroach`/`yugabyte` `POST /api/query` (`query_test.go`) and `GET /api/admin/processlist?env=cockroach` (`admin_test.go`) tests (`< 15K`).
+
 ### ACT-343 -- PR-6a-2a: Remove Unused `/api/solution` Datasets Routes (`#1041`)
 - **Meta**: `2026-12-07` | `#1041` | `refactor/issue-1041-remove-solution-datasets-routes` | deleted `datasets`/`datasets/inject` routes in `catalog_admin.go` and cleaned `catalog_admin_test.go` (404 checks + mock cleanup); queued dead `engine_exec.go`/`datasets.go` helpers and `query_test`/`admin_test` cases for `PR-6a-2b` (`< 15K`).
 

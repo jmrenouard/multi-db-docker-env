@@ -621,7 +621,16 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 		switch {
 		case has(cmd, "ps -a"):
 			return []byte("node1\tpatroni\trunning\tUp 1m\t\tcom.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
-				"galera_node1\tmariadb:11\trunning\tUp 1m\t\tcom.docker.compose.service=galera_node1,com.docker.compose.project.config_files=/repo/docker-compose-galera.yml\n"), nil, 0, nil
+				"galera_node1\tmariadb:11\trunning\tUp 1m\t\tcom.docker.compose.service=galera_node1,com.docker.compose.project.config_files=/repo/docker-compose-galera.yml\n" +
+				"crdb_node1\tcockroach:25.4\trunning\tUp 1m\t\tcom.docker.compose.service=crdb_node1,com.docker.compose.project.config_files=/repo/docker-compose-cockroach.yml\n"), nil, 0, nil
+		case has(in, "SHOW QUERIES"):
+			return []byte("query_id\tuser_name\tclient_address\tcol\tcmd\tsec\tst\tq\n55\troot\t127.0.0.1\t\tactive\t2\t\tSELECT 1\n"), nil, 0, nil
+		case has(in, "FROM [SHOW DATABASES]"):
+			return []byte("database_name\tmb\tt\ndefaultdb\t0\t0\n"), nil, 0, nil
+		case has(in, "SHOW USERS"):
+			return []byte("username\toptions\nroot\tADMIN\n"), nil, 0, nil
+		case has(in, "SHOW DATABASES"):
+			return []byte("version\nCockroachDB v25.4.0\ndatabase_name\towner\ndefaultdb\troot\n"), nil, 0, nil
 		case has(in, "pg_is_in_recovery"):
 			return []byte("16.1\tf\t0\tpostgres\n"), nil, 0, nil
 		case has(in, "SELECT ID, IFNULL(USER"):
@@ -636,6 +645,7 @@ func TestAdminServerMultiEnvProcessKillAndVars(t *testing.T) {
 	h := NewServer(Config{Env: "innodb", Runner: r}).Handler()
 	for _, tc := range [][4]string{
 		{"/api/admin/processlist?env=patroni", `"container":"node1"`, `"id":77`, ""},
+		{"/api/admin/processlist?env=cockroach", `"container":"crdb_node1"`, `"supports_kill":false`, `"supports_kill":true`},
 		{"/api/admin/variables?env=patroni", `"supported":false`, `"tunable":[]`, ""},
 		{"/api/admin/variables?env=galera&target=galera_node1", `"target":"galera_node1"`, `"250"`, "group_replication_"},
 		{"/api/admin/processlist?env=innodb97&target=mysql97_node2", `"target":"mysql97_node2"`, `"id":91`, ""},

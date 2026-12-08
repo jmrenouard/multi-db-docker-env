@@ -62,7 +62,12 @@ func TestQueryMultiEnvCatalogAndCrossEnvRouting(t *testing.T) {
 		if strings.Contains(j, "ps -a") {
 			return []byte("postgres-18\tpostgres:18\trunning\tUp 2m\t\tcom.docker.compose.service=postgres18,com.docker.compose.project.config_files=/repo/docker-compose.yml\n" +
 				"node1\tpatroni\trunning\tUp 2m\t\tcom.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
-				"mongo1\tmongo:7\trunning\tUp 2m\t\tcom.docker.compose.service=mongo1,com.docker.compose.project.config_files=/repo/docker-compose-mongo-rs.yml\n"), nil, 0, nil
+				"mongo1\tmongo:7\trunning\tUp 2m\t\tcom.docker.compose.service=mongo1,com.docker.compose.project.config_files=/repo/docker-compose-mongo-rs.yml\n" +
+				"crdb_node1\tcockroach:25.4\trunning\tUp 2m\t\tcom.docker.compose.service=crdb_node1,com.docker.compose.project.config_files=/repo/docker-compose-cockroach.yml\n" +
+				"yb_node1\tyugabyte:2026.1\trunning\tUp 2m\t\tcom.docker.compose.service=yb_node1,com.docker.compose.project.config_files=/repo/docker-compose-yugabyte.yml\n"), nil, 0, nil
+		}
+		if strings.Contains(j, "/cockroach/cockroach") {
+			return []byte("val\n42\n"), nil, 0, nil
 		}
 		if strings.Contains(j, "mongosh") {
 			return []byte("{ ok: 1 }\n"), nil, 0, nil
@@ -86,6 +91,8 @@ func TestQueryMultiEnvCatalogAndCrossEnvRouting(t *testing.T) {
 		{`{"target":"node1","sql":"SELECT 1"}`, "postgres", "node1", 200},
 		{`{"env":"postgres18","target":"postgres-18","sql":"SELECT 1"}`, "postgres", "postgres-18", 200},
 		{`{"env":"mongo","target":"mongo1","sql":"db.runCommand({ping:1})"}`, "mongodb", "mongo1", 200},
+		{`{"env":"cockroach","target":"crdb_node1","sql":"SELECT 1"}`, "cockroachdb", "crdb_node1", 200},
+		{`{"env":"yugabyte","target":"yb_node1","sql":"SELECT 1"}`, "yugabytedb", "yb_node1", 200},
 		{`{"env":"innodb97","target":"mysql97_node1","sql":"SELECT @@version"}`, "mysql", "mysql97_node1", 200},
 		{`{"env":"innodb","target":"haproxy_rw","sql":"SELECT @@version"}`, "mysql", "haproxy_rw", 200},
 		{`{"env":"postgres18","target":"mongo1","sql":"SELECT 1"}`, "", "", 400},
