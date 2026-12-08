@@ -16,7 +16,7 @@ Source: [catalog.go](../../../pkg/catalog/catalog.go).
 
 | ID | Subnet | Containers & Static IPs | LB / Entry Ports | Node Ports | TLS Dir |
 |---|---|---|---|---|---|
-| `galera` | `10.6.0.0/24` | `galera_01`–`03` (`.11`–`.13`), `haproxy_galera` (`.100`) | `3306`, `8404` | `3511`–`3513` (SSH `24001`–`24003`, sync `4567`/`4568`/`4444`) | `ssl/` |
+| `galera` | `10.6.0.0/24` | `galera_01`–`03` (`.11`–`.13`), `haproxy_galera` (`.100`) | `3307`, `8404` | `3511`–`3513` (SSH `24001`–`24003`, sync `4567`/`4568`/`4444`) | `ssl/` |
 | `repli` | `10.5.0.0/24` | `mariadb_01` (primary), `mariadb_02`–`03` (replicas) (`.11`–`.13`), `haproxy_repli` (`.100`) | `3406`, `3407`, `8405` | `3411`–`3413` (SSH `23001`–`23003`) | `ssl/` |
 | `innodb` | `10.9.0.0/24` | `mysql_node1`–`3` (`.11`–`.13`), `haproxy_innodb` (`.20`), `gr_healthcheck_innodb` (`.21:9200`) | `6446`, `6447`, `8407` | `4411`–`4413` | `ssl/innodb/` |
 | `innodb97` | `10.12.0.0/24` | `mysql97_node1`–`3` (`.11`–`.13`), `haproxy_innodb97` (`.20`), `gr_healthcheck_innodb97` (`.21:9200`) | `6946`, `6947`, `8410` | `4911`–`4913` | `ssl/innodb97/` |

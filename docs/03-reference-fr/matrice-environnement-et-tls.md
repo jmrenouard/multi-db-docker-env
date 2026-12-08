@@ -11,7 +11,7 @@ Clés de configuration chargées depuis [config.go](../../pkg/config/config.go) 
 | `TRAEFIK_MYSQL_PORT` | `3306` | `docker-compose.yml` | Port hôte MySQL/MariaDB/Percona autonome. |
 | `TRAEFIK_PG_PORT` | `5432` | `docker-compose.yml` | Port hôte PostgreSQL 15–18 autonome. |
 | `TRAEFIK_DASHBOARD_PORT` | `8088` | `docker-compose.yml` | Port hôte de l'interface Traefik v3. |
-| `GALERA_LB_PORT` | `3306` | `docker-compose-galera.yml` | Port hôte HAProxy pour Galera. |
+| `GALERA_LB_PORT` | `3307` | `docker-compose-galera.yml` | Port hôte HAProxy pour Galera. |
 | `HAPROXY_STATS_AUTH` | `admin:adminpass` | `docker-compose-patroni.yml` | Identifiants HTTPS des stats HAProxy Patroni. |
 | `SSL_DIR` / `REPORTS_DIR` | `ssl` / `reports` | `./mdb` | Dossiers locaux PKI et rapports. |
 | `EXTRA_SANS` | `""` | `./mdb pki gen patroni` | Entrées SAN DNS/IP supplémentaires. |

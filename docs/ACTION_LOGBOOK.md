@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-376 -- PR-12a-docs: Update Galera HAProxy Port to `3307` in Docs (`#1107`)
+- **Meta**: `2026-12-08` | `#1107` | `docs/issue-1107-galera-port-3307-docs` | updated Galera LB default host port `3306` -> `3307` in `README.md`, `README_fr.md`, and EN/FR reference matrices (`< 15K`).
+
 ### ACT-375 -- PR-12a: Standardize Galera & Repli Compose Files (`#1105`)
 - **Meta**: `2026-12-08` | `#1105` | `fix/issue-1105-standardize-galera-repli` | standardized `docker-compose-{galera,repli}.yml`, `Makefile` `clean-%` (`down -v`), catalog/tests/profiles (`< 15K`; docs `:3307` follow-up).
 

@@ -29,7 +29,7 @@ Traefik avoids port sprawl across 11 standalone profiles (`mysql84`–`postgres1
 
 ```mermaid
 graph TD
-    Client["Client / App"] -->|Port 3306| LB["HAProxy LB 10.6.0.100"]
+    Client["Client / App"] -->|Port 3307| LB["HAProxy LB 10.6.0.100"]
     subgraph Galera_Cluster ["Galera Cluster 10.6.0.0/24"]
         LB -->|"LB / Check"| G1["galera_01 10.6.0.11:3306"]
         LB -->|"LB / Check"| G2["galera_02 10.6.0.12:3306"]

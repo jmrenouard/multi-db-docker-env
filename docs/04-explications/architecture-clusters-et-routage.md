@@ -8,7 +8,7 @@ Traefik v3 (`traefik:v3`) expose un seul profil autonome à la fois sur `3306` (
 
 ```mermaid
 graph TD
-    Client["Client / App"] -->|Port 3306| LB["HAProxy LB 10.6.0.100"]
+    Client["Client / App"] -->|Port 3307| LB["HAProxy LB 10.6.0.100"]
     subgraph Galera_Cluster ["Cluster Galera 10.6.0.0/24"]
         LB -->|"LB / Sonde"| G1["galera_01 10.6.0.11:3306"]
         LB -->|"LB / Sonde"| G2["galera_02 10.6.0.12:3306"]
