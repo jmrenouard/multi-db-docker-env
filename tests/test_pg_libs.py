@@ -673,9 +673,10 @@ class TestBenchResourceHygiene(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(calls[0], (["docker", "rm", "-f", "bench_client"], False))
         run_s = " ".join(calls[1][0])
-        for tok in ("--cap-add NET_ADMIN", "/tmp/ssl-src:ro", "PGSSLMODE=verify-ca", "PGSSLCERT=/tmp/crdb-certs/client.root.crt", "PGSSLKEY=/tmp/crdb-certs/client.root.key"):
+        for tok in ("--cap-add NET_ADMIN", "/tmp/ssl-src:ro", "PGSSLMODE=verify-ca", "PGSSLROOTCERT=/tmp/crdb-certs/ca.crt", "PGSSLCERT=/tmp/crdb-certs/client.root.crt", "PGSSLKEY=/tmp/crdb-certs/client.root.key"):
             self.assertIn(tok, run_s)
         self.assertIn("chown -R postgres:postgres /tmp/crdb-certs", calls[2][0][-1])
+        self.assertIn("chmod 700 /tmp/crdb-certs && chmod 600 /tmp/crdb-certs/*.key", calls[2][0][-1])
 
         calls.clear()
         b1.launch_bench_client("net1", "img1", Path("/repo"), "pg17-standalone", sh_fn=rec)
@@ -692,6 +693,20 @@ class TestBenchResourceHygiene(unittest.TestCase):
         calls.clear()
         ext.launch_ext_client("net2", Path("/repo"), "single", sh_fn=rec)
         self.assertEqual(len(calls), 2)
+
+    def test_crdb_mtls_runner_wiring_and_rc_root(self):
+        sdir = Path(__file__).resolve().parent.parent / "scripts"
+        opt_txt = (sdir / "bench_pg_optimized_runner.sh").read_text(encoding="utf-8")
+        self.assertIn("opt.launch_bench_client(net, IMG, R, t)", opt_txt)
+        self.assertIn('"cockroach-rc": ("cockroach", "scripts/cockroach/setup_cockroach.sh", ["crdb_node1", "crdb_node2", "crdb_node3"], 26257, "root"', opt_txt)
+        self.assertIn("ALTER ROLE root SET default_transaction_isolation = 'read committed';", opt_txt)
+        self.assertNotIn("CREATE USER IF NOT EXISTS bench", opt_txt)
+        for fn, tok in (
+            ("bench_pg_multimaster.sh", "launch_bench_client(net, IMG, R, t)"),
+            ("bench_pg_v2_runner.sh", "launch_bench_client(net, IMG, R, t)"),
+            ("test_pg_extended_matrix.sh", "launch_ext_client(net, ROOT, kind)"),
+        ):
+            self.assertIn(tok, (sdir / fn).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

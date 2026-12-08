@@ -19,7 +19,7 @@ from pathlib import Path
 
 R = Path(os.environ["BENCH_ROOT"])
 sys.path.insert(0, str(R / "scripts"))
-from bench_pg_lib import B, COLS, bc, conv_chk, de, init_ds, mk_scripts, pb_run, pq, reset_ds, row, run_sb, sh, wlog
+from bench_pg_lib import B, COLS, bc, conv_chk, de, init_ds, launch_bench_client, mk_scripts, pb_run, pq, reset_ds, row, run_sb, sh, wlog
 
 SC = int(os.environ["PG_SCALE"])
 NA, HF = 100000 * SC, 50000 * SC
@@ -72,8 +72,7 @@ def run_topo(t):
                             break
                         time.sleep(1)
             net = sh(["docker", "inspect", "-f", "{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}", nc]).stdout.strip()
-            sh(["docker", "rm", "-f", "bench_client"], False)
-            sh(["docker", "run", "-d", "--name", "bench_client", "--network", net, "--cap-add", "NET_ADMIN", IMG])
+            launch_bench_client(net, IMG, R, t)
             mk_scripts()
             init_ds(t, hs, pt, u, pw, SC, NA)
             bc(["pgbench", "-h", hs[0], "-p", str(pt), "-U", u, "-d", "labdb", "-n", "-c", "4", "-j", "2", "-T", "4", "-q"], pw, False)
