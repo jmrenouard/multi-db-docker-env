@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-348 -- PR-6c-2a: Delete `catJobStore` Wrapper (`#1051`)
+- **Meta**: `2026-12-07` | `#1051` | `refactor/issue-1051-unify-jobstore-livectr` | deleted `catJobStore` (`catalog_admin.go`) and updated `catalog_admin_test.go` to call `s.jobStore()` directly; queued `opsLiveCtr` unification (+ `opsEnvPods`/`matchEnvContainers` tests), `opsJobStore`, and error/JSON helpers for `PR-6c-2b+` (`< 15K`).
+
 ### ACT-347 -- PR-6c-1: Unify Active Env Resolvers (`#1049`)
 - **Meta**: `2026-12-07` | `#1049` | `refactor/issue-1049-consolidate-webui-helpers` | unified `resolveEnv`, `resolveAdminEnv`, and `opsLookupEnv` into `Server.resolveActiveEnv` (`server.go`) with explicit-`env` guard on backup/restore (`< 15K`).
 

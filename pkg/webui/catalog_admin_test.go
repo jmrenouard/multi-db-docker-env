@@ -451,11 +451,13 @@ func TestCatalogJobStoreIsolationPerServer(t *testing.T) {
 	}
 
 	zero := &Server{}
-	_, snap, err := zero.catJobs().start("mysql84", "stop", "init")
+	snap, err := zero.jobStore().create("catjob", nil, func(cur *jobEntry) {
+		cur.Env, cur.Action, cur.Logs = "mysql84", "stop", []string{"init"}
+	})
 	if err != nil {
-		t.Fatalf("zero-constructed Server catJobs fallback failed: %v", err)
+		t.Fatalf("zero-constructed Server jobStore fallback failed: %v", err)
 	}
-	if got := zero.catJobs().snapshot(); len(got) != 1 || got[0].ID != snap.ID {
-		t.Fatalf("zero-constructed Server catJobs persistence failed: %+v", got)
+	if got := zero.jobStore().list("catjob"); len(got) != 1 || got[0].ID != snap.ID {
+		t.Fatalf("zero-constructed Server jobStore persistence failed: %+v", got)
 	}
 }
