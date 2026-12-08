@@ -353,6 +353,7 @@ func TestTopology_CatalogCertAndComposeParity(t *testing.T) {
 }
 
 func TestPGStacks_UpRunsComposeAndSetupWithBucardoBuild(t *testing.T) {
+	withTempDir(t)
 	ctx := context.Background()
 	cat := catalog.DefaultCatalog()
 	stacks := []string{

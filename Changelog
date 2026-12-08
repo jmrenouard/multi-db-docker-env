@@ -1,4 +1,5 @@
 2.7.0 2026-12-08
+- feat: enable TLS mounts, 0600 key setup, verify-ca replication, and catalog certs on pg17-baseline (Closes #1127).
 - feat: enable TLS mounts, container-side 0600 key setup, auto-PKI provisioning, and client verification across all standalone MySQL/MariaDB/Percona/PostgreSQL services (Closes #1125).
 - feat: extend pkg/pki with standalone, PG, CockroachDB, and YugabyteDB mTLS certs and dual-EKU checks (Closes #1123).
 - chore: standardize rootpass fallback across PG benchmark/matrix runners and add global pg_poc_ephemeral regression guard (Closes #1121).
