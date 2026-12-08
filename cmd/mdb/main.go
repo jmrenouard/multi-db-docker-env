@@ -114,9 +114,9 @@ func main() {
 	case "inject":
 		runOrExit(runInjectCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:]))
 	case "backup":
-		runOrExit(runBackupRestore(ctx, false, os.Args[2:]))
+		runOrExit(runBackupCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:], os.Stdout, os.Stderr))
 	case "restore":
-		runOrExit(runBackupRestore(ctx, true, os.Args[2:]))
+		runOrExit(runRestoreCmd(ctx, docker.NewClient(), activeCatalog(), os.Args[2:], os.Stdout, os.Stderr))
 	case "audit":
 		runOrExit(runAuditCmd(ctx, os.Args[2:]))
 	case "clean":

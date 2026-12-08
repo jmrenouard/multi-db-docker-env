@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-335 -- PR-4b-1b: Wire `cmd/mdb` Backup & Restore to `pkg/ops` (`#1025`)
+- **Meta**: `2026-12-07` | `#1025` | `refactor/issue-1025-wire-mdb-backup-restore-ops` | wired `runBackupCmd` & `runRestoreCmd` (`cmd/mdb/commands_admin.go`, `cmd/mdb/main.go`) to `pkg/ops` (`PickPrimaryContainer`, `BuildBackupCmd`, `BuildRestoreCmd`, `NeedMariaFallback`) with `.gz` compression/decompression and CockroachDB SQL schema warning, added tests in `cmd/mdb/main_test.go`; verified Go and Python suites (`< 15,000` bytes).
+
 ### ACT-334 -- PR-4b-1a: Wire `cmd/mdb` Inject to `pkg/ops` (`#1023`)
 - **Meta**: `2026-12-07` | `#1023` | `refactor/issue-1023-wire-mdb-interactive-ops` | wired `runInjectCmd` (`cmd/mdb/commands_admin.go`) to `pkg/ops` (`PickPrimaryContainer`, `EngineFamily`, `LookupDataset`, `DatasetAvailable`, `InjectDataset`) supporting MySQL and PostgreSQL datasets, updated `test_python_audit_fixes.py` for `/var/tmp/` check across `pkg/ops/datasets.go`, queued `runBackupCmd`/`runRestoreCmd` and `pkg/interactive/steps.go` for `PR-4b-1b` (`< 15K`); verified Go, Python, and WSL suites.
 
