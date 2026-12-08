@@ -5,7 +5,7 @@ set -euo pipefail
 [ -f .env ] && { set -a; . ./.env; set +a; }
 U="${PG_USER:-postgres}"
 D="${PG_DB:-labdb}"
-P="${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}"
+P="${DB_ROOT_PASSWORD:-rootpass}"
 PUB="pg18_logical_pub"
 SUB="pg18_logical_sub"
 mkdir -p reports

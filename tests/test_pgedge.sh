@@ -4,7 +4,7 @@ set -euo pipefail
 
 [ -f .env ] && { set -a; . ./.env; set +a; }
 U="${PG_USER:-postgres}"; D="${PG_DB:-labdb}"
-P="${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}"
+P="${DB_ROOT_PASSWORD:-rootpass}"
 N1="pgedge_node1"; N2="pgedge_node2"; N3="pgedge_node3"; HAP="haproxy_pgedge"
 mkdir -p reports; REP="reports/test_pgedge_$(date +%Y%m%d_%H%M%S).md"
 PASS=0; FAIL=0; LIMIT=0

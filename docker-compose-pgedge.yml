@@ -24,10 +24,10 @@ services:
     hostname: pgedge_node1
     environment:
       POSTGRES_USER: ${PG_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       POSTGRES_DB: ${PG_DB:-labdb}
       SNOWFLAKE_NODE: "1"
-    ports: ["127.0.0.1:15451:5432"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:15451:5432"]
     volumes: ["pgedge_data1:/var/lib/pgsql/17/data"]
 
   pgedge_node2:
@@ -36,10 +36,10 @@ services:
     hostname: pgedge_node2
     environment:
       POSTGRES_USER: ${PG_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       POSTGRES_DB: ${PG_DB:-labdb}
       SNOWFLAKE_NODE: "2"
-    ports: ["127.0.0.1:15452:5432"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:15452:5432"]
     volumes: ["pgedge_data2:/var/lib/pgsql/17/data"]
 
   pgedge_node3:
@@ -48,10 +48,10 @@ services:
     hostname: pgedge_node3
     environment:
       POSTGRES_USER: ${PG_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       POSTGRES_DB: ${PG_DB:-labdb}
       SNOWFLAKE_NODE: "3"
-    ports: ["127.0.0.1:15453:5432"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:15453:5432"]
     volumes: ["pgedge_data3:/var/lib/pgsql/17/data"]
 
   haproxy_pgedge:
@@ -59,7 +59,7 @@ services:
     container_name: haproxy_pgedge
     hostname: haproxy_pgedge
     restart: unless-stopped
-    ports: ["127.0.0.1:15450:5432", "127.0.0.1:15459:8404"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:15450:5432", "${BIND_ADDR:-127.0.0.1}:15459:8404"]
     volumes: ["./conf/haproxy/pgedge.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
     depends_on:
       pgedge_node1: {condition: service_healthy}

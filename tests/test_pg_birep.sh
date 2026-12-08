@@ -4,7 +4,7 @@ set -euo pipefail
 
 [ -f .env ] && { set -a; . ./.env; set +a; }
 U="${PG_USER:-postgres}"; D="${PG_DB:-labdb}"
-P="${DB_ROOT_PASSWORD:-${PG_LAB_PASSWORD:-pg_poc_ephemeral}}"
+P="${DB_ROOT_PASSWORD:-rootpass}"
 N1="pg_birep_node1"; N2="pg_birep_node2"; HAP="haproxy_pg_birep"
 mkdir -p reports; REP="reports/test_pg_birep_$(date +%Y%m%d_%H%M%S).md"
 PASS=0; FAIL=0; LIMIT=0
@@ -50,7 +50,7 @@ for _ in 1 2 3 4 5 6; do
 done
 uip="$(printf "%b" "$ips" | grep -v '^$' | sort -u | wc -l)"
 sok="$(docker exec "$HAP" wget -qO- -T 3 http://127.0.0.1:8404/stats 2>/dev/null | grep -c "pg_birep_nodes" || true)"
-pok="$(docker port "$HAP" | grep -c "127.0.0.1:1544" || true)"
+pok="$(docker port "$HAP" | grep -c "${BIND_ADDR:-127.0.0.1}:1544" || true)"
 [ "$uip" -ge 2 ] && [ "$sok" -ge 1 ] && [ "$pok" -ge 2 ] \
     && ok "HAProxy round-robin hit $uip nodes, stats up, localhost bound" || bad "HAProxy: $uip $sok $pok"
 
