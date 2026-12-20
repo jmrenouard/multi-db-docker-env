@@ -1300,6 +1300,13 @@
 - **Applied Change / Fix**: Added `launch_client_container`, `launch_bench_client`, and `launch_ext_client` with unit tests in `tests/test_pg_libs.py`; `#1162` completed all 4 runner wirings (`bench_pg_{optimized_runner,multimaster,v2_runner}.sh`, `test_pg_extended_matrix.sh`), switched `cockroach-rc` to `root` with `PGOPTIONS=-c default_transaction_isolation=read\ committed` (per `RCA-083`, replacing blocked `ALTER ROLE root`), and added `shlex.quote(owner)`.
 - **Result & Non-Regression Test**: `bash -n`, `go test -count=1 ./...`, and `python -m unittest discover -s tests -v` pass.
 
+### RCA-176 -- GitHub Secret Scanning Alert #1 on Historical PAT Exposure (`#1165`)
+- **Date / Linked Action**: `2026-12-20` (`ACT-405` / `#1165`)
+- **Observed Symptom**: GitHub Secret Scanning alert `#1` (`github_personal_access_token`) remained `open` for a PAT historically introduced in commit `7671c199e0` (`scripts/fix_issue.sh` and `documentation/sourcery_ai_audit.md`) and quoted in Sourcery AI review comments on PR `#25` and PR `#26`.
+- **Root Cause Analysis**: Legacy cleanup scripts hardcoded a GitHub PAT instead of reading an environment variable (`IMP-002`), and although the files were later deleted from `main`, the revoked token remained flagged in commit history and unminimized PR review comments without an automated tracked-file regression guard.
+- **Applied Change / Fix**: Confirmed HTTP `401` PAT revocation, absence of both legacy files and `ghp_` matches on `main`, and `isMinimized=true` on PR `#25` (`PRR_kwDOO686vM8AAAABIAMzpw`) and PR `#26` (`PRR_kwDOO686vM8AAAABIAU9VQ`) reviews; resolved Secret Scanning alert `#1` (`state="resolved"`, `resolution="revoked"`); added `test_no_github_pat_or_legacy_audit_leaks` to `tests/test_repo_static.py` scanning all `git ls-files -z` readable files against GitHub token patterns.
+- **Result & Non-Regression Test**: `GET /repos/jmrenouard/multi-db-docker-env/secret-scanning/alerts?state=open` returns `0` open alerts; `python -W error::ResourceWarning -m unittest discover -s tests -v` and `go test -count=1 ./...` pass 100%.
+
 ---
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)

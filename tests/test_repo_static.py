@@ -526,6 +526,38 @@ grep -q "PositionalDir" "$tmp/out/custom.html"
         self.assertTrue(all(f"repli_data_0{i}:/var/lib/mysql" in repli for i in (1, 2, 3)) and "./datadir_0" not in repli)
         self.assertIn("${GALERA_LB_PORT:-3307}:3306", (ROOT / "docker-compose-galera.yml").read_text(encoding="utf-8"))
 
+    def test_no_github_pat_or_legacy_audit_leaks(self):
+        """Verify legacy secret-exposing files stay absent and tracked files contain no GitHub tokens."""
+        for rel in ("scripts/fix_issue.sh", "documentation/sourcery_ai_audit.md"):
+            self.assertFalse(
+                (ROOT / rel).exists(),
+                f"Legacy secret-exposing file must remain absent: {rel}",
+            )
+
+        token_patterns = (
+            re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b"),
+            re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+        )
+        raw = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+        tracked = [p.decode("utf-8") for p in raw.split(b"\x00") if p]
+        self.assertGreater(len(tracked), 0)
+
+        hits = []
+        for rel in tracked:
+            path = ROOT / rel
+            if not path.is_file():
+                continue
+            data = path.read_bytes()
+            # Skip binary assets (e.g. PNG screenshots) containing NUL bytes.
+            if b"\x00" in data:
+                continue
+            text = data.decode("utf-8", errors="ignore")
+            if any(pat.search(text) for pat in token_patterns):
+                # Record paths only so failure messages never echo secret material.
+                hits.append(rel)
+
+        self.assertEqual(hits, [], f"GitHub token pattern matched tracked files: {hits}")
+
 
 if __name__ == "__main__":
     unittest.main()
