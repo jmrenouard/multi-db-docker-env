@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-405 -- Resolve Secret Scanning Alert #1 & Add Static GitHub Token Leak Guard (`#1165`)
+- **Meta**: `2026-12-20` | `#1165` | `fix/issue-1165-secret-scanning-guard` | resolved Secret Scanning alert `#1` (`state=resolved`, `resolution=revoked`) after verifying HTTP `401` token revocation, `main` removal of `scripts/fix_issue.sh` and `documentation/sourcery_ai_audit.md`, and minimized PR `#25`/`#26` Sourcery AI comments (`PRR_kwDOO686vM8AAAABIAMzpw`, `PRR_kwDOO686vM8AAAABIAU9VQ`); added `test_no_github_pat_or_legacy_audit_leaks` in `tests/test_repo_static.py` and logged `RCA-176` (`< 15K`).
+
 ### ACT-404 -- Wire CockroachDB mTLS Client Launchers & `cockroach-rc` Root Auth (`#1162`)
 - **Meta**: `2026-12-08` | `#1162` | `fix/issue-1162-crdb-runner-wiring` | wired `launch_bench_client` / `launch_ext_client` across all 4 PG benchmark/matrix `.sh` runners, switched `cockroach-rc` to `root` + `PGOPTIONS=-c default_transaction_isolation=read\ committed` (avoiding `ALTER ROLE root` per `RCA-083`), hardened `shlex.quote(owner)` in `bench_pg_lib.py`, expanded `tests/test_pg_libs.py`, and updated `RCA-175` (`< 15K`).
 
