@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-408 -- Subpage `hreflang` & Root FR Sitemap Index (`#1171`)
+- **Meta**: `2026-12-21` | `#1171` | `fix/issue-1171-subpage-hreflang-fr-sitemap` | scoped `hreflang` to each subpage's URL + existing counterpart (`scripts/mkdocs_hooks.py`), added `/fr/sitemap.xml` to root index (`scripts/build_versioned_docs.py`), added E2E assertions, logged `RCA-178`.
+
 ### ACT-407 -- Head SEO, Absolute `hreflang` & CF Beacon (`#1169`)
 - **Meta**: `2026-12-21` | `#1169` | `feat/issue-1169-seo-head-cf-beacon` | added `overrides/main.html`, `on_page_context()` (`scripts/mkdocs_hooks.py`) fixing 85-char duplicate `<title>`, absolute EN/FR/`x-default` `hreflang`, OG/Twitter/JSON-LD, and Cloudflare beacon `384b21e91c354d0c9758b0694abf2e0c`; updated workflows and `tests/test_mkdocs_publishing.py` (`< 15K`).
 

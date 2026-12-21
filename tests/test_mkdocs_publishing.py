@@ -219,6 +219,18 @@ class TestMkdocsPublishing(unittest.TestCase):
             self.assertIn("384b21e91c354d0c9758b0694abf2e0c", v264_h)
             self.assertIn("Disallow: /main/", (dist / "robots.txt").read_text(encoding="utf-8"))
             self.assertIn("<loc>https://multi-db-docker-env.lightpath.fr/v2.6.4/sitemap.xml</loc>", (dist / "sitemap.xml").read_text(encoding="utf-8"))
+            self.assertIn("<loc>https://multi-db-docker-env.lightpath.fr/v2.6.4/fr/sitemap.xml</loc>", (dist / "sitemap.xml").read_text(encoding="utf-8"))
+            v264_log_head = (dist / "v2.6.4/ACTION_LOGBOOK/index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
+            self.assertIn('href="https://multi-db-docker-env.lightpath.fr/v2.6.4/ACTION_LOGBOOK/" hreflang="en"', v264_log_head)
+            self.assertNotIn('hreflang="fr"', v264_log_head)
+            v264_inno_en = (dist / "v2.6.4/documentation/innodb_cluster/index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
+            v264_inno_fr = (dist / "v2.6.4/fr/documentation/innodb_cluster_fr/index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
+            for doc in (v264_inno_en, v264_inno_fr):
+                self.assertIn('href="https://multi-db-docker-env.lightpath.fr/v2.6.4/documentation/innodb_cluster/" hreflang="en"', doc)
+                self.assertIn('href="https://multi-db-docker-env.lightpath.fr/v2.6.4/fr/documentation/innodb_cluster_fr/" hreflang="fr"', doc)
+                self.assertIn('href="https://multi-db-docker-env.lightpath.fr/v2.6.4/documentation/innodb_cluster/" hreflang="x-default"', doc)
+            main_tut_en = (dist / "main/01-tutorials/01-local-sandbox-setup/index.html").read_text(encoding="utf-8")
+            self.assertIn('href="https://multi-db-docker-env.lightpath.fr/main/fr/01-tutoriels/01-bac-a-sable-local/" hreflang="fr"', main_tut_en)
             self.assertIn("26999CE6D22B64092F4F3CB9159AC386", (dist / "BingSiteAuth.xml").read_text(encoding="utf-8"))
             self.assertIn('X-Robots-Tag "noindex, follow"', (dist / ".htaccess").read_text(encoding="utf-8"))
             bvd.assert_no_private_files(dist)
