@@ -15,6 +15,33 @@ DEFAULT_REPO_URL = "https://github.com/jmrenouard/multi-db-docker-env"
 DEFAULT_CF_BEACON_TOKEN = "384b21e91c354d0c9758b0694abf2e0c"
 HOMEPAGE_SEO_TITLES = {"en": "Multi-DB Docker Environment — MySQL, PG & HA Lab", "fr": "Multi-DB Docker Environment — Lab Docker & HA"}
 OG_IMAGE_REL = "assets/social-preview.png"
+_EN_TO_FR_DOCS: dict[str, str] = {
+    "overview-en.md": "overview-fr.md",
+    **{f"01-tutorials/{e}": f"01-tutoriels/{f}" for e, f in (
+        ("index.md", "index.md"), ("01-local-sandbox-setup.md", "01-bac-a-sable-local.md"), ("02-first-ha-failover-lab.md", "02-premier-lab-bascule-ha.md"),
+        ("03-postgres-multimaster-lab.md", "03-lab-postgres-multimaster.md"), ("04-webui-and-mysql97-gr-lab.md", "04-lab-webui-et-mysql97-gr.md"),
+    )},
+    **{f"02-how-to-guides/{e}": f"02-guides-pratiques/{f}" for e, f in (
+        ("index.md", "index.md"), ("deployment/deploy-standalone-and-clusters.md", "deploiement/deployer-standalone-et-clusters.md"),
+        ("deployment/deploy-pg-distributed-and-nosql.md", "deploiement/deployer-pg-distribue-et-nosql.md"), ("operations/administer-clusters-with-webui.md", "exploitation/administrer-clusters-avec-webui.md"),
+        ("operations/backup-restore-and-switch-engines.md", "exploitation/sauvegarder-restaurer-et-changer-moteur.md"),
+        ("incident-response/remediate-cluster-failover-and-quorum.md", "gestion-incidents/remedier-bascule-et-quorum.md"),
+        ("security/configure-tls-pki-and-tde-boundaries.md", "securite/configurer-tls-pki-et-limites-tde.md"),
+    )},
+    **{f"03-reference/{e}": f"03-reference-fr/{f}" for e, f in (
+        ("index.md", "index.md"), ("architecture-specs/topology-and-port-matrix.md", "matrice-topologies-et-ports.md"),
+        ("architecture-specs/supported-products-and-eol-matrix.md", "produits-supportes-et-eol.md"), ("architecture-specs/pg-multimaster-and-benchmarks-reference.md", "pg-multimaster-et-benchmarks.md"),
+        ("configuration/environment-and-tls-matrix.md", "matrice-environnement-et-tls.md"), ("configuration/tde-and-encryption-reference.md", "tde-et-chiffrement.md"),
+        ("cli-and-scripts/mdb-cli-and-makefile-reference.md", "cli-mdb-et-makefile.md"), ("cli-and-scripts/utility-scripts-reference.md", "scripts-utilitaires.md"),
+        ("cli-and-scripts/test-suites-reference.md", "suites-de-tests.md"), ("cli-and-scripts/release-pipeline-reference.md", "reference-pipeline-release.md"),
+        ("cli-and-scripts/webui-api-and-admin-reference.md", "reference-api-webui-et-admin.md"), ("troubleshooting-codes/error-and-alert-matrix.md", "matrice-erreurs-et-alertes.md"),
+    )},
+    **{f"04-explanation/{e}": f"04-explications/{f}" for e, f in (
+        ("index.md", "index.md"), ("architecture-overview/global-topology-and-routing.md", "architecture-clusters-et-routage.md"),
+        ("architecture-overview/eight-infrastructure-families.md", "huit-familles-infrastructure.md"), ("design-decisions/adr-003-go-webui-and-gr-healthchecks.md", "architecture-webui-et-healthchecks-gr.md"),
+    )},
+}
+_FR_TO_EN_DOCS: dict[str, str] = {v: k for k, v in _EN_TO_FR_DOCS.items()}
 _CF_TOKEN_RE = re.compile(r"^[0-9a-fA-F]{32}$")
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 VIRTUAL_DOCS = {"overview-en.md": ("README.md", ""), "overview-fr.md": ("README_fr.md", ""), "CHANGELOG.md": ("Changelog", "")}
@@ -292,6 +319,28 @@ def _txt(raw: Any) -> str:
     return " ".join(_HTML_TAG_RE.sub("", str(raw)).split()) if raw else ""
 
 
+def _src_to_url(src_uri: str, use_dir: bool = True) -> str:
+    u = src_uri.replace("\\", "/").lstrip("/")
+    return (f"{u[:-3]}.html" if u.endswith(".md") else u) if not use_dir else ("" if u == "index.md" else (u[:-8] if u.endswith("/index.md") else (f"{u[:-3]}/" if u.endswith(".md") else u)))
+
+
+def _counterpart_uri(src_uri: str, lang: str, dd: Path | None) -> str | None:
+    if dd is None or not src_uri:
+        return None
+    src, root = src_uri.replace("\\", "/").lstrip("/"), dd.parent
+    if src == "index.md":
+        return "index.md" if (dd / "index.md").is_file() and ((dd / "index_fr.md").is_file() or (root / "README_fr.md").is_file()) else None
+    if src in {"overview-en.md", "overview-fr.md"}:
+        return ("overview-fr.md" if (root / "README_fr.md").is_file() else None) if lang == "en" and src == "overview-en.md" else ("overview-en.md" if lang == "fr" and src == "overview-fr.md" and (root / "README.md").is_file() else None)
+    if src.startswith("documentation/") and not (dd / "03-reference-fr").is_dir():
+        nm = src[14:]
+        if lang == "en" and nm.endswith(".md") and not nm.endswith(("_fr.md", "-fr.md")):
+            return next((f"documentation/{c}" for c in (f"{nm[:-3]}_fr.md", f"{nm[:-3]}-fr.md") if (root / "documentation" / c).is_file()), None)
+        return next((f"documentation/{nm[:-len(s)]}.md" for s in ("_fr.md", "-fr.md") if lang == "fr" and nm.endswith(s) and (root / "documentation" / f"{nm[:-len(s)]}.md").is_file()), None)
+    cand = (_EN_TO_FR_DOCS if lang == "en" else _FR_TO_EN_DOCS).get(src)
+    return cand if cand and (dd / cand).is_file() else None
+
+
 def on_page_context(context: dict[str, Any], page: Any, config: Any, nav: Any) -> dict[str, Any]:
     """Attach concise title, absolute hreflang, OpenGraph, Twitter, JSON-LD, and CF beacon."""
     del nav
@@ -311,6 +360,18 @@ def on_page_context(context: dict[str, Any], page: Any, config: Any, nav: Any) -
     if og_img:
         ld["image"] = og_img
     en_root = ((surl.rstrip("/")[:-3] if surl.rstrip("/").endswith("/fr") else surl.rstrip("/")) + "/") if surl else ""
-    alts = [{"hreflang": "en", "href": en_root}, {"hreflang": "fr", "href": f"{en_root}fr/"}, {"hreflang": "x-default", "href": en_root}] if en_root else []
+    fr_root = f"{en_root}fr/" if en_root else ""
+    use_dir = bool(getattr(config, "use_directory_urls", True))
+    pf = getattr(page, "file", None)
+    src = (getattr(pf, "src_uri", None) or str(getattr(pf, "src_path", "") or "")).replace("\\", "/").lstrip("/")
+    self_url = canon or (f"{fr_root if lang == 'fr' else en_root}{str(getattr(page, 'url', '') or _src_to_url(src, use_dir)).lstrip('/')}" if en_root else "")
+    dd = Path(rd) if (rd := getattr(config, "docs_dir", None)) else None
+    cp = _counterpart_uri(src, lang, dd) if src else None
+    if cp is not None and en_root:
+        cp_url = f"{fr_root if lang == 'en' else en_root}{_src_to_url(cp, use_dir)}"
+        en_url, fr_url = (self_url, cp_url) if lang == "en" else (cp_url, self_url)
+        alts = [{"hreflang": "en", "href": en_url}, {"hreflang": "fr", "href": fr_url}, {"hreflang": "x-default", "href": en_url}]
+    else:
+        alts = [{"hreflang": lang, "href": self_url}, {"hreflang": "x-default", "href": self_url}] if self_url else []
     context["seo"] = {"html_title": htitle, "og_title": otitle, "description": desc, "canonical_url": canon, "og_type": "website" if home else "article", "og_locale": "fr_FR" if lang == "fr" else "en_US", "og_image": og_img, "cf_beacon_token": _cf_token(), "alternates": alts, "json_ld": json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")}
     return context

@@ -1315,6 +1315,10 @@
 - **Root Cause**: Material `site_meta` ran `alt.link | url`, `docs/index.md` title matched `site_name`, and the CF beacon was injected post-deploy on IONOS instead of source templates.
 - **Fix / Test**: Added `overrides/main.html`, `on_page_context`/`seo_alternates` (`mkdocs_hooks.py`), root crawl manifests + Apache `X-Robots-Tag` (`build_versioned_docs.py`), and E2E assertions (`tests/test_mkdocs_publishing.py`).
 
+### RCA-178 -- Subpage `hreflang` Root Fallback & Missing FR Sitemap (`#1171`)
+- **Date / Action**: `2026-12-21` (`ACT-408` / `#1171`) | **Root Cause**: `on_page_context()` emitted `en_root`; `render_root_sitemap_xml()` omitted `/fr/sitemap.xml`.
+- **Fix / Test**: Added `_counterpart_uri()` + `_src_to_url()` (`mkdocs_hooks.py`), added FR sitemap entry (`build_versioned_docs.py`), verified via `test_mkdocs_publishing.py`.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

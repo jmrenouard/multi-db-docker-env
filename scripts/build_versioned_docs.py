@@ -71,10 +71,12 @@ def render_robots_txt(base_url: str) -> str:
     return f"User-agent: *\nAllow: /\nDisallow: /main/\nDisallow: /dev/\nDisallow: /master/\n\nSitemap: {base_url.rstrip('/')}/sitemap.xml\n"
 
 
-def render_root_sitemap_xml(base_url: str, latest_version: str) -> str:
-    """Render root `<sitemapindex>` referencing the canonical latest-version `sitemap.xml`."""
-    loc = html.escape(f"{base_url.rstrip('/')}/{latest_version.strip('/')}/sitemap.xml", quote=False)
-    return f'<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <sitemap>\n    <loc>{loc}</loc>\n  </sitemap>\n</sitemapindex>\n'
+def render_root_sitemap_xml(base_url: str, latest_version: str, include_fr: bool = True) -> str:
+    """Render root `<sitemapindex>` referencing canonical latest-version EN and FR `sitemap.xml`."""
+    cb, lv = base_url.rstrip("/"), latest_version.strip("/")
+    locs = [f"{cb}/{lv}/sitemap.xml"] + ([f"{cb}/{lv}/fr/sitemap.xml"] if include_fr else [])
+    items = "".join(f"  <sitemap>\n    <loc>{html.escape(u, quote=False)}</loc>\n  </sitemap>\n" for u in locs)
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{items}</sitemapindex>\n'
 
 
 def render_bing_site_auth(token: str = BING_SITE_AUTH_TOKEN) -> str:
@@ -212,7 +214,8 @@ def build_versioned_site(repo_root: Path, output_dir: Path, base_url: str = "htt
     bt = "Multi-DB Docker Environment Documentation"
     (r_out / ".htaccess").write_text(render_htaccess(lat, "main", enforce_https=enforce_https), encoding="utf-8")
     (r_out / "robots.txt").write_text(render_robots_txt(base_url), encoding="utf-8")
-    (r_out / "sitemap.xml").write_text(render_root_sitemap_xml(base_url, lat), encoding="utf-8")
+    has_fr = (r_out / lat / "fr" / "sitemap.xml").is_file()
+    (r_out / "sitemap.xml").write_text(render_root_sitemap_xml(base_url, lat, include_fr=has_fr), encoding="utf-8")
     (r_out / "llms.txt").write_text(render_llms_txt(base_url, lat), encoding="utf-8")
     (r_out / "BingSiteAuth.xml").write_text(render_bing_site_auth(), encoding="utf-8")
     for sub, tgt, ttl in ((".", f"./{lat}/", bt), ("latest", f"../{lat}/", f"{bt} ({lat})"), ("dev", "../main/", f"{bt} (main / dev)")):
