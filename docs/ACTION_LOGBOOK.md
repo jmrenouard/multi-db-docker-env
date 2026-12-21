@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-407 -- Head SEO, Absolute `hreflang` & CF Beacon (`#1169`)
+- **Meta**: `2026-12-21` | `#1169` | `feat/issue-1169-seo-head-cf-beacon` | added `overrides/main.html`, `on_page_context()` (`scripts/mkdocs_hooks.py`) fixing 85-char duplicate `<title>`, absolute EN/FR/`x-default` `hreflang`, OG/Twitter/JSON-LD, and Cloudflare beacon `384b21e91c354d0c9758b0694abf2e0c`; updated workflows and `tests/test_mkdocs_publishing.py` (`< 15K`).
+
 ### ACT-406 -- Root SEO Crawl Manifests & Apache `X-Robots-Tag` (`#1167`)
 - **Meta**: `2026-12-21` | `#1167` | `feat/issue-1167-seo-portal-remediation` | added root `robots.txt`, `sitemap.xml` (`<sitemapindex>`), `llms.txt`, `BingSiteAuth.xml`, and Apache `X-Robots-Tag: noindex, follow` / `Cache-Control` in `scripts/build_versioned_docs.py`, updated `docs-publish.yml` and `tests/test_mkdocs_publishing.py`, and logged `RCA-177` (`< 15K`).
 

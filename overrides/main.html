@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block site_meta %}
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{% if page.meta and page.meta.description %}<meta name="description" content="{{ page.meta.description }}">{% elif config.site_description %}<meta name="description" content="{{ config.site_description }}">{% endif %}
+{% if page.canonical_url %}<link rel="canonical" href="{{ page.canonical_url }}">{% endif %}
+{% if page.previous_page %}<link rel="prev" href="{{ page.previous_page.url | url }}">{% endif %}
+{% if page.next_page %}<link rel="next" href="{{ page.next_page.url | url }}">{% endif %}
+{% if seo and seo.alternates %}{% for alt in seo.alternates %}<link rel="alternate" href="{{ alt.href }}" hreflang="{{ alt.hreflang }}">{% endfor %}{% endif %}
+<link rel="icon" href="{{ config.theme.favicon | url }}"><meta name="generator" content="mkdocs-{{ mkdocs_version }}, mkdocs-material">
+{% endblock %}
+{% block htmltitle %}
+<title>{{ seo.html_title if seo and seo.html_title else config.site_name }}</title>
+{% endblock %}
+{% block extrahead %}
+{% if seo %}
+<meta property="og:type" content="{{ seo.og_type }}"><meta property="og:site_name" content="{{ config.site_name }}"><meta property="og:title" content="{{ seo.og_title }}">
+{% if seo.description %}<meta property="og:description" content="{{ seo.description }}">{% endif %}
+{% if seo.canonical_url %}<meta property="og:url" content="{{ seo.canonical_url }}">{% endif %}
+<meta property="og:locale" content="{{ seo.og_locale }}">
+{% if seo.og_image %}<meta property="og:image" content="{{ seo.og_image }}"><meta name="twitter:image" content="{{ seo.og_image }}">{% endif %}
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{{ seo.og_title }}">
+{% if seo.description %}<meta name="twitter:description" content="{{ seo.description }}">{% endif %}
+{% if seo.json_ld %}<script type="application/ld+json">{{ seo.json_ld | safe }}</script>{% endif %}
+{% if seo.cf_beacon_token %}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ seo.cf_beacon_token }}"}'></script>{% endif %}
+{% endif %}
+{% endblock %}
