@@ -196,7 +196,7 @@ class TestMkdocsPublishing(unittest.TestCase):
             subprocess.run([sys.executable, str(BUILD_PATH), "--output", str(dist), "--main-ref", "WORKTREE", "--tags", "v2.6.4", "v2.3.0"], cwd=str(ROOT), capture_output=True, text=True, check=True)
             man = json.loads((dist / "versions.json").read_text(encoding="utf-8"))
             self.assertEqual([e["version"] for e in man], ["v2.6.4", "v2.3.0", "main"])
-            for rel in ("versions.json", "index.html", ".htaccess", "latest/index.html", "dev/index.html", "main/index.html", "v2.6.4/index.html", "v2.3.0/index.html", "main/03-reference/architecture-specs/supported-products-and-eol-matrix/index.html"):
+            for rel in ("versions.json", "index.html", ".htaccess", "robots.txt", "sitemap.xml", "llms.txt", "BingSiteAuth.xml", "latest/index.html", "dev/index.html", "main/index.html", "v2.6.4/index.html", "v2.3.0/index.html", "main/03-reference/architecture-specs/supported-products-and-eol-matrix/index.html"):
                 self.assertTrue((dist / rel).is_file(), rel)
             for rel in ("main/fr/index.html", "v2.6.4/fr/index.html", "v2.3.0/fr/index.html", "main/fr/03-reference-fr/produits-supportes-et-eol/index.html"):
                 self.assertTrue((dist / rel).is_file(), rel)
@@ -208,6 +208,10 @@ class TestMkdocsPublishing(unittest.TestCase):
             self.assertIn('href="fr/" hreflang="fr"', en_h)
             self.assertIn('<html lang="fr"', fr_h)
             self.assertIn('hreflang="en"', fr_h)
+            self.assertIn("Disallow: /main/", (dist / "robots.txt").read_text(encoding="utf-8"))
+            self.assertIn("<loc>https://multi-db-docker-env.lightpath.fr/v2.6.4/sitemap.xml</loc>", (dist / "sitemap.xml").read_text(encoding="utf-8"))
+            self.assertIn("26999CE6D22B64092F4F3CB9159AC386", (dist / "BingSiteAuth.xml").read_text(encoding="utf-8"))
+            self.assertIn('X-Robots-Tag "noindex, follow"', (dist / ".htaccess").read_text(encoding="utf-8"))
             bvd.assert_no_private_files(dist)
 
     def test_docs_ci_and_publish_workflows(self):
