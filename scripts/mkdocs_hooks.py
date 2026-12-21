@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import posixpath
 import re
@@ -11,6 +12,11 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 DEFAULT_REPO_URL = "https://github.com/jmrenouard/multi-db-docker-env"
+DEFAULT_CF_BEACON_TOKEN = "384b21e91c354d0c9758b0694abf2e0c"
+HOMEPAGE_SEO_TITLES = {"en": "Multi-DB Docker Environment — MySQL, PG & HA Lab", "fr": "Multi-DB Docker Environment — Lab Docker & HA"}
+OG_IMAGE_REL = "assets/social-preview.png"
+_CF_TOKEN_RE = re.compile(r"^[0-9a-fA-F]{32}$")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
 VIRTUAL_DOCS = {"overview-en.md": ("README.md", ""), "overview-fr.md": ("README_fr.md", ""), "CHANGELOG.md": ("Changelog", "")}
 _REPO_TO_VIRTUAL = {s: u for u, (s, _) in VIRTUAL_DOCS.items()}
 QUADRANT_HISTORICAL_FALLBACKS = {"01-tutorials": "overview-en.md", "02-how-to-guides": "documentation/INDEX.md", "03-reference": "documentation/supported_products.md", "04-explanation": "documentation/architecture.md", "01-tutoriels": "overview-fr.md", "02-guides-pratiques": "documentation/INDEX_fr.md"}
@@ -213,13 +219,15 @@ def on_config(config: Any) -> Any:
     if url := os.environ.get("MDB_DOCS_SITE_URL", "").strip():
         config.site_url = url.rstrip("/") + "/"
     config.edit_uri = "edit/main/docs/" if _ref() == "main" else ""
-    if isinstance(ex := getattr(config, "extra", None), dict) and isinstance(alt := ex.get("alternate"), list):
-        bp = urlsplit(str(getattr(config, "site_url", "") or "")).path.rstrip("/")
-        bp = bp[:-3] if bp.endswith("/fr") else bp
-        if bp:
-            for item in alt:
-                if isinstance(item, dict) and item.get("lang") in {"en", "fr"}:
-                    item["link"] = f"{bp}/fr/" if item["lang"] == "fr" else f"{bp}/"
+    if isinstance(ex := getattr(config, "extra", None), dict):
+        if isinstance(alt := ex.get("alternate"), list):
+            bp = urlsplit(str(getattr(config, "site_url", "") or "")).path.rstrip("/")
+            bp = bp[:-3] if bp.endswith("/fr") else bp
+            if bp:
+                for item in alt:
+                    if isinstance(item, dict) and item.get("lang") in {"en", "fr"}:
+                        item["link"] = f"{bp}/fr/" if item["lang"] == "fr" else f"{bp}/"
+        ex["cf_beacon_token"] = _cf_token()
     if isinstance(mdx := getattr(config, "mdx_configs", None), dict) and isinstance(toc := mdx.setdefault("toc", {}), dict) and not toc.get("slugify"):
         toc["slugify"] = gfm_slugify
     if getattr(config, "nav", None):
@@ -272,3 +280,37 @@ def on_page_markdown(markdown: str, page: Any, config: Any, files: Any) -> str:
     avail = [k for k in VIRTUAL_DOCS if files.get_file_from_path(k) is not None] if files is not None else None
     inc = [f.src_uri for f in files if getattr(f.inclusion, "is_included", lambda: True)()] if files is not None else None
     return rewrite_relative_links(convert_github_alerts(markdown), src, rf, repo, dd, bool(getattr(config, "use_directory_urls", True)), avail, inc, lang)
+
+
+def _cf_token() -> str:
+    """Return validated 32-hex Cloudflare Web Analytics token from env or default."""
+    raw = os.environ.get("CF_BEACON_TOKEN", DEFAULT_CF_BEACON_TOKEN).strip()
+    return raw if _CF_TOKEN_RE.fullmatch(raw) else ""
+
+
+def _txt(raw: Any) -> str:
+    return " ".join(_HTML_TAG_RE.sub("", str(raw)).split()) if raw else ""
+
+
+def on_page_context(context: dict[str, Any], page: Any, config: Any, nav: Any) -> dict[str, Any]:
+    """Attach concise title, absolute hreflang, OpenGraph, Twitter, JSON-LD, and CF beacon."""
+    del nav
+    lang, sname = _lang(config), _txt(getattr(config, "site_name", "") or "Multi-DB Docker Environment Documentation")
+    sdesc, surl = _txt(getattr(config, "site_description", "")), str(getattr(config, "site_url", "") or "").strip()
+    repo = str(getattr(config, "repo_url", "") or DEFAULT_REPO_URL).strip()
+    home, meta = bool(getattr(page, "is_homepage", False)), (getattr(page, "meta", None) or {})
+    rtitle = (_txt(meta.get("title")) if isinstance(meta, dict) else "") or _txt(getattr(page, "title", ""))
+    htitle = HOMEPAGE_SEO_TITLES.get(lang, HOMEPAGE_SEO_TITLES["en"]) if home else (sname if not rtitle or rtitle == sname else f"{rtitle} - {sname}")
+    otitle = htitle if home else (rtitle or sname)
+    desc = (_txt(meta.get("description")) if isinstance(meta, dict) else "") or sdesc
+    canon = str(getattr(page, "canonical_url", "") or surl).strip()
+    og_img = f"{surl.rstrip('/')}/{OG_IMAGE_REL}" if surl else ""
+    pub = {"@type": "Organization", "name": "LightPath SARL", "url": "https://www.lightpath.fr"}
+    aut = {"@type": "Person", "name": "Jean-Marie Renouard", "url": "https://www.jmrenouard.fr"}
+    ld: dict[str, Any] = ({"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Multi-DB Docker Environment", "description": desc, "url": canon or surl, "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows", "codeRepository": repo, "license": "https://opensource.org/licenses/MIT", "author": aut, "publisher": pub} if home else {"@context": "https://schema.org", "@type": "TechArticle", "headline": otitle, "description": desc, "url": canon, "inLanguage": lang, "author": aut, "publisher": pub, "isPartOf": {"@type": "WebSite", "name": sname, "url": surl}})
+    if og_img:
+        ld["image"] = og_img
+    en_root = ((surl.rstrip("/")[:-3] if surl.rstrip("/").endswith("/fr") else surl.rstrip("/")) + "/") if surl else ""
+    alts = [{"hreflang": "en", "href": en_root}, {"hreflang": "fr", "href": f"{en_root}fr/"}, {"hreflang": "x-default", "href": en_root}] if en_root else []
+    context["seo"] = {"html_title": htitle, "og_title": otitle, "description": desc, "canonical_url": canon, "og_type": "website" if home else "article", "og_locale": "fr_FR" if lang == "fr" else "en_US", "og_image": og_img, "cf_beacon_token": _cf_token(), "alternates": alts, "json_ld": json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")}
+    return context

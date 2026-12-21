@@ -33,6 +33,7 @@ exclude_docs: |
 hooks: [scripts/mkdocs_hooks.py]
 theme:
   name: material
+  custom_dir: overrides
   language: fr
   logo: assets/logo.svg
   favicon: assets/logo.svg

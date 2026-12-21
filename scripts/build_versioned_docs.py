@@ -20,7 +20,7 @@ _PRIVATE_RE = re.compile(r"(?i)(?:^|/)(?:\.env[^/]*|id_rsa[^/]*)$|\.(?:kdbx|keyx
 _PROTECTED = (".git", ".github", ".agent", ".agents", "docs", "documentation", "scripts", "tests", "pkg", "cmd", "conf", "initdb")
 
 BING_SITE_AUTH_TOKEN = "26999CE6D22B64092F4F3CB9159AC386"
-ALWAYS_OVERLAY_FILES: tuple[str, ...] = ("mkdocs.yml", "mkdocs.fr.yml", "scripts/mkdocs_hooks.py", "docs/stylesheets/extra.css", "docs/javascripts/katex.js")
+ALWAYS_OVERLAY_FILES: tuple[str, ...] = ("mkdocs.yml", "mkdocs.fr.yml", "overrides/main.html", "scripts/mkdocs_hooks.py", "docs/stylesheets/extra.css", "docs/javascripts/katex.js")
 FALLBACK_OVERLAY_FILES: tuple[str, ...] = ("docs/index.md", "docs/index_fr.md", "docs/assets/logo.svg", "docs/assets/header-banner.svg", "docs/assets/header-banner-light.svg", "docs/assets/social-preview.png")
 
 
