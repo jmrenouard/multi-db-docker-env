@@ -19,6 +19,7 @@ _SAFE_REF_RE = re.compile(r"^[A-Za-z0-9._/\-]+$")
 _PRIVATE_RE = re.compile(r"(?i)(?:^|/)(?:\.env[^/]*|id_rsa[^/]*)$|\.(?:kdbx|keyx|pem|key)$")
 _PROTECTED = (".git", ".github", ".agent", ".agents", "docs", "documentation", "scripts", "tests", "pkg", "cmd", "conf", "initdb")
 
+BING_SITE_AUTH_TOKEN = "26999CE6D22B64092F4F3CB9159AC386"
 ALWAYS_OVERLAY_FILES: tuple[str, ...] = ("mkdocs.yml", "mkdocs.fr.yml", "scripts/mkdocs_hooks.py", "docs/stylesheets/extra.css", "docs/javascripts/katex.js")
 FALLBACK_OVERLAY_FILES: tuple[str, ...] = ("docs/index.md", "docs/index_fr.md", "docs/assets/logo.svg", "docs/assets/header-banner.svg", "docs/assets/header-banner-light.svg", "docs/assets/social-preview.png")
 
@@ -65,9 +66,42 @@ def render_redirect_html(target_url: str, title: str = "Multi-DB Docker Environm
     )
 
 
+def render_robots_txt(base_url: str) -> str:
+    """Render root `robots.txt` disallowing dev branches and pointing to root `sitemap.xml`."""
+    return f"User-agent: *\nAllow: /\nDisallow: /main/\nDisallow: /dev/\nDisallow: /master/\n\nSitemap: {base_url.rstrip('/')}/sitemap.xml\n"
+
+
+def render_root_sitemap_xml(base_url: str, latest_version: str) -> str:
+    """Render root `<sitemapindex>` referencing the canonical latest-version `sitemap.xml`."""
+    loc = html.escape(f"{base_url.rstrip('/')}/{latest_version.strip('/')}/sitemap.xml", quote=False)
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <sitemap>\n    <loc>{loc}</loc>\n  </sitemap>\n</sitemapindex>\n'
+
+
+def render_bing_site_auth(token: str = BING_SITE_AUTH_TOKEN) -> str:
+    """Render `BingSiteAuth.xml` ownership verification file."""
+    return f'<?xml version="1.0"?>\n<users>\n\t<user>{html.escape(token.strip(), quote=False)}</user>\n</users>\n'
+
+
+def render_llms_txt(base_url: str, latest_version: str) -> str:
+    """Render curated `/llms.txt` documentation guide for AI crawlers and LLMs."""
+    cb, root = base_url.rstrip("/"), f"{base_url.rstrip('/')}/{latest_version.strip('/')}"
+    return (
+        "# Multi-DB Docker Environment Documentation\n\n"
+        "> Modular Docker DB lab for MySQL, MariaDB, Percona, PostgreSQL, MongoDB, CockroachDB, and YugabyteDB with Go CLI (`./mdb`) and Web UI.\n\n"
+        f"- Canonical Portal (EN): {root}/\n- French Portal (FR): {root}/fr/\n- Sitemap: {cb}/sitemap.xml\n"
+        "- Source Repository: https://github.com/jmrenouard/multi-db-docker-env\n- Organization: LightPath SARL (https://www.lightpath.fr)\n\n"
+        "## Core Documentation Sections\n"
+        f"- [Tutorials (EN)]({root}/01-tutorials/) | [Tutoriels (FR)]({root}/fr/01-tutoriels/)\n"
+        f"- [How-To Guides (EN)]({root}/02-how-to-guides/) | [Guides pratiques (FR)]({root}/fr/02-guides-pratiques/)\n"
+        f"- [Reference (EN)]({root}/03-reference/) | [Référence (FR)]({root}/fr/03-reference-fr/)\n"
+        f"- [Explanation (EN)]({root}/04-explanation/) | [Explications (FR)]({root}/fr/04-explications/)\n"
+    )
+
+
 def render_htaccess(latest_version: str, main_version: str = "main", enforce_https: bool = True) -> str:
-    """Render Apache `.htaccess` with security headers and version rewrites."""
+    """Render Apache `.htaccess` with security headers, noindex on legacy trees, and version rewrites."""
     lat, mv = latest_version.strip("/"), main_version.strip("/")
+    esc_lat = re.escape(lat)
     https = "  RewriteCond %{HTTPS} !=on\n  RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]\n  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n\n" if enforce_https else ""
     return (
         f"# Multi-DB Versioned Docs\nOptions -Indexes -MultiViews\nDirectoryIndex index.html\nErrorDocument 404 /{lat}/404.html\n\n"
@@ -76,6 +110,9 @@ def render_htaccess(latest_version: str, main_version: str = "main", enforce_htt
         "  Header always set Referrer-Policy \"strict-origin-when-cross-origin\"\n"
         "  Header always set Permissions-Policy \"geolocation=(), microphone=(), camera=()\"\n"
         "  Header always set X-Frame-Options \"SAMEORIGIN\"\n"
+        "  <If \"%{REQUEST_URI} == '/'\">\n    Header always set Cache-Control \"no-cache, no-store, must-revalidate\"\n  </If>\n"
+        f"  <If \"%{{REQUEST_URI}} =~ m#^/(?:main|dev|master|v?\\d+\\.\\d+\\.\\d+)(?:/|$)# && %{{REQUEST_URI}} !~ m#^/{esc_lat}(?:/|$)#\">\n"
+        "    Header always set X-Robots-Tag \"noindex, follow\"\n  </If>\n"
         "  <FilesMatch \"versions\\.json$\">\n    Header set Cache-Control \"public, max-age=300, must-revalidate\"\n  </FilesMatch>\n</IfModule>\n\n"
         f"<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteBase /\n{https}"
         f"  RewriteRule ^$ /{lat}/ [R=302,L]\n  RewriteRule ^latest(?:/(.*))?$ /{lat}/$1 [R=302,L]\n  RewriteRule ^dev(?:/(.*))?$ /{mv}/$1 [R=302,L]\n</IfModule>\n"
@@ -174,6 +211,10 @@ def build_versioned_site(repo_root: Path, output_dir: Path, base_url: str = "htt
     lat = rel_tags[0] if rel_tags else "main"
     bt = "Multi-DB Docker Environment Documentation"
     (r_out / ".htaccess").write_text(render_htaccess(lat, "main", enforce_https=enforce_https), encoding="utf-8")
+    (r_out / "robots.txt").write_text(render_robots_txt(base_url), encoding="utf-8")
+    (r_out / "sitemap.xml").write_text(render_root_sitemap_xml(base_url, lat), encoding="utf-8")
+    (r_out / "llms.txt").write_text(render_llms_txt(base_url, lat), encoding="utf-8")
+    (r_out / "BingSiteAuth.xml").write_text(render_bing_site_auth(), encoding="utf-8")
     for sub, tgt, ttl in ((".", f"./{lat}/", bt), ("latest", f"../{lat}/", f"{bt} ({lat})"), ("dev", "../main/", f"{bt} (main / dev)")):
         d = r_out / sub
         d.mkdir(parents=True, exist_ok=True)

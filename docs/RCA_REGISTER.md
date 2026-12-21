@@ -1309,6 +1309,12 @@
 
 ---
 
+### RCA-177 -- Relative `hreflang`, 85-Char Duplicate Title & Wiped CF Beacon (`#1167`)
+- **Date / Action**: `2026-12-21` (`ACT-406` / `#1167`)
+- **Symptom**: `multi-db-docker-env.lightpath.fr` lacked root `robots.txt`/`sitemap.xml`/`llms.txt`, emitted relative `./`/`fr/` `hreflang` and 85-char duplicate `<title>`, had no OG/Twitter/JSON-LD or `X-Robots-Tag`, and CI wiped the live CF beacon (`384b21e91c354d0c9758b0694abf2e0c`) on `v2.6.4`.
+- **Root Cause**: Material `site_meta` ran `alt.link | url`, `docs/index.md` title matched `site_name`, and the CF beacon was injected post-deploy on IONOS instead of source templates.
+- **Fix / Test**: Added `overrides/main.html`, `on_page_context`/`seo_alternates` (`mkdocs_hooks.py`), root crawl manifests + Apache `X-Robots-Tag` (`build_versioned_docs.py`), and E2E assertions (`tests/test_mkdocs_publishing.py`).
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

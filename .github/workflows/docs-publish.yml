@@ -71,7 +71,7 @@ jobs:
           python scripts/build_versioned_docs.py --output site_dist --base-url https://multi-db-docker-env.lightpath.fr --main-ref "$MAIN_REF" "$HTTPS_FLAG"
       - name: Verify site files and privacy exclusions
         run: |
-          for f in site_dist/versions.json site_dist/index.html site_dist/.htaccess site_dist/main/index.html site_dist/latest/index.html; do
+          for f in site_dist/versions.json site_dist/index.html site_dist/.htaccess site_dist/robots.txt site_dist/sitemap.xml site_dist/llms.txt site_dist/BingSiteAuth.xml site_dist/main/index.html site_dist/latest/index.html; do
             [ -f "$f" ] || { echo "Missing $f" >&2; exit 1; }
           done
           LEAKED=$(find site_dist \( -iname ".env*" -o -iname "*.kdbx" -o -iname "*.keyx" -o -iname "*.pem" -o -iname "*.key" -o -iname "id_rsa*" \) -print)

@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-406 -- Root SEO Crawl Manifests & Apache `X-Robots-Tag` (`#1167`)
+- **Meta**: `2026-12-21` | `#1167` | `feat/issue-1167-seo-portal-remediation` | added root `robots.txt`, `sitemap.xml` (`<sitemapindex>`), `llms.txt`, `BingSiteAuth.xml`, and Apache `X-Robots-Tag: noindex, follow` / `Cache-Control` in `scripts/build_versioned_docs.py`, updated `docs-publish.yml` and `tests/test_mkdocs_publishing.py`, and logged `RCA-177` (`< 15K`).
+
 ### ACT-405 -- Resolve Secret Scanning Alert #1 & Add Static GitHub Token Leak Guard (`#1165`)
 - **Meta**: `2026-12-20` | `#1165` | `fix/issue-1165-secret-scanning-guard` | resolved Secret Scanning alert `#1` (`state=resolved`, `resolution=revoked`) after verifying HTTP `401` token revocation, `main` removal of `scripts/fix_issue.sh` and `documentation/sourcery_ai_audit.md`, and minimized PR `#25`/`#26` Sourcery AI comments (`PRR_kwDOO686vM8AAAABIAMzpw`, `PRR_kwDOO686vM8AAAABIAU9VQ`); added `test_no_github_pat_or_legacy_audit_leaks` in `tests/test_repo_static.py` and logged `RCA-176` (`< 15K`).
 
