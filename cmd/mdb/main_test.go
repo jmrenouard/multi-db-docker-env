@@ -29,6 +29,8 @@ func TestDefaultAndResolveContainer(t *testing.T) {
 		"pg17-baseline": "pg17_standalone", "pg-streaming": "pg_stream_primary", "pg-logical": "pg_logical_pub",
 		"pg-birep": "pg_birep_node1", "pg18-streaming": "pg18_stream_primary",
 		"pg18-logical": "pg18_logical_pub", "pg18-birep": "pg18_birep_node1",
+		"pg19-streaming": "pg19_stream_primary", "pg19-logical": "pg19_logical_pub",
+		"pg19-birep": "pg19_birep_node1", "postgres19": "postgres-19",
 		"pgedge": "pgedge_node1", "bucardo": "bucardo_node1",
 		"citus": "citus_coord", "cockroach": "crdb_node1", "yugabyte": "yb_node1",
 		"yt-cluster": "yt1", "mysql97": "mysql-9.7",
@@ -813,7 +815,11 @@ func TestBenchRouting(t *testing.T) {
 		{"postgres17", "pg-optimized-script", "pg17-standalone", ""},
 		{"pg-birep", "pg-optimized-script", "pg-birep", ""},
 		{"pg18-streaming", "pg-optimized-script", "pg18-async-streaming", ""},
+		{"pg19-streaming", "pg-optimized-script", "pg19-async-streaming", ""},
+		{"pg19-logical", "pg-optimized-script", "pg19-logical", ""},
+		{"pg19-birep", "pg-optimized-script", "pg19-birep", ""},
 		{"yt-cluster", "pg-optimized-script", "yt-cluster,yt-cluster-async", ""},
+		{"postgres19", "pgbench", "", ""},
 		{"postgres18", "pgbench", "", ""},
 		{"pg17-baseline", "pgbench", "", ""},
 		{"postgres15", "pgbench", "", ""},
@@ -846,12 +852,12 @@ func TestBenchRouting(t *testing.T) {
 		return nil
 	}
 	var out, eb bytes.Buffer
-	for _, id := range []string{"yt-cluster", "pg18-streaming"} {
+	for _, id := range []string{"yt-cluster", "pg18-streaming", "pg19-streaming"} {
 		if err := runBenchCmd(ctx, client, cat, []string{id}, &out, &eb); err != nil {
 			t.Fatalf("runBenchCmd %s: %v", id, err)
 		}
 	}
-	if len(benchCalls) != 2 || benchCalls[0] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies yt-cluster,yt-cluster-async" || benchCalls[1] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies pg18-async-streaming" {
+	if len(benchCalls) != 3 || benchCalls[0] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies yt-cluster,yt-cluster-async" || benchCalls[1] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies pg18-async-streaming" || benchCalls[2] != "bash ./scripts/bench_pg_optimized_runner.sh --topologies pg19-async-streaming" {
 		t.Fatalf("unexpected benchCalls: %v", benchCalls)
 	}
 	if err := runBenchCmd(ctx, client, cat, []string{"mysql80"}, &out, &eb); err == nil || !strings.Contains(err.Error(), "2026-04-30") {
@@ -914,6 +920,7 @@ func TestBenchRouting(t *testing.T) {
 	}{
 		{"mysql97", "sysbench", "OK", 50, 0, true},
 		{"postgres18", "pgbench", "OK", 400, 0, true},
+		{"postgres19", "pgbench", "OK", 400, 0, true},
 		{"postgres17", "pg-optimized-script", "PASS_SINGLE_PRIMARY", 950.5, 0, true},
 		{"mongo", "mongo-script", "OK", 600, 1, false},
 	} {

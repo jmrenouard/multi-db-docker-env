@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-426 -- Wire PG 19 CLI Bench, Makefile, WebUI E2E & SSL/DBClient Guards (`#1203`)
+- **Meta**: `2026-12-24` | `#1203` | `feat/issue-1203-pg19-cli-makefile` | COMPLETED across PR `#1204` (`commands_bench.go`, `commands_images.go`, `commands_ui_test.go`, `main_test.go`, `Makefile` `bench-pg19`/`clean-pg19`/`23 PG topologies`/`18.7`/`1.21.23`, `bench_pg_optimized_runner.sh` `SPEC`, `test_repo_static.py`) and PR `#1205` (`TestWebUILivePostgres19E2E`, `>= 24` TLS dirs in `test_security_ssl.sh`, `allow_unsafe_internals = true` in `postgres_mongo_test.go`); `make test-config`, `go test ./...`, and `unittest` pass (`Closes #1203`).
+
 ### ACT-425 -- Register `pg19-birep` in Catalog & Topology (`#1195`)
 - **Meta**: `2026-12-24` | `#1195` | `feat/issue-1195-pg19-catalog-birep` | registered `pg19-birep` (`36` active envs, `24` clusters, `24` TLS dirs) in `catalog*.go`, `topology_test.go` (`25`), `main_test.go`, `ops_test.go`, `test_catalog_makefile_docs_parity.py`; `make test-config` & `go test` pass (`Closes #1195`).
 

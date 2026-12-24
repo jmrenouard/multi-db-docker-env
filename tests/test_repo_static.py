@@ -525,7 +525,7 @@ grep -q "PositionalDir" "$tmp/out/custom.html"
         self.assertIsNotNone(spec_m)
         spec_keys = set(re.findall(r'^    "([^"]+)":', spec_m.group(1), re.M))
         mk = (ROOT / "Makefile").read_text(encoding="utf-8")
-        for target in ("bench-pg-multimaster", "bench-pg-v2", "bench-pg18", "bench-yt-cluster"):
+        for target in ("bench-pg-multimaster", "bench-pg-v2", "bench-pg18", "bench-pg19", "bench-yt-cluster"):
             m = re.search(rf"(?m)^{target}:.*\n\t@bash \./scripts/bench_pg_optimized_runner\.sh --topologies ([A-Za-z0-9_,-]+)$", mk)
             self.assertIsNotNone(m, f"{target} must route to bench_pg_optimized_runner.sh --topologies")
             topos = [t for t in m.group(1).split(",") if t]
@@ -558,7 +558,7 @@ grep -q "PositionalDir" "$tmp/out/custom.html"
             self.assertNotIn(fixed_sleep, mk)
         self.assertNotIn('if [ -f "$(YT_CLUSTER_COMPOSE)" ]', mk)
         self.assertIn("PG_STACKS =", mk)
-        for st in ("pg17-baseline", "pg-streaming", "pg-logical", "pg-birep", "pgedge", "bucardo", "citus", "cockroach", "yugabyte", "pg18-streaming", "pg18-logical", "pg18-birep", "yt-cluster"):
+        for st in ("pg17-baseline", "pg-streaming", "pg-logical", "pg-birep", "pgedge", "bucardo", "citus", "cockroach", "yugabyte", "pg18-streaming", "pg18-logical", "pg18-birep", "pg19-streaming", "pg19-logical", "pg19-birep", "yt-cluster"):
             self.assertIn(st, mk)
         self.assertIn("test: test-config", mk)
         self.assertIn(".my.cnf.bak", mk)

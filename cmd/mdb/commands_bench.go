@@ -26,7 +26,8 @@ type benchPlan struct {
 var pgOptimizedBenchMap = map[string]string{
 	"postgres17": "pg17-standalone", "pg-streaming": "pg17-async-streaming", "pg-logical": "pg17-logical",
 	"pg-birep": "pg-birep", "pg18-streaming": "pg18-async-streaming", "pg18-logical": "pg18-logical",
-	"pg18-birep": "pg18-birep", "pgedge": "pgedge", "bucardo": "bucardo", "citus": "citus",
+	"pg18-birep": "pg18-birep", "pg19-streaming": "pg19-async-streaming", "pg19-logical": "pg19-logical",
+	"pg19-birep": "pg19-birep", "pgedge": "pgedge", "bucardo": "bucardo", "citus": "citus",
 	"cockroach": "cockroach", "yugabyte": "yugabyte", "yt-cluster": "yt-cluster,yt-cluster-async",
 }
 
