@@ -1,11 +1,11 @@
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/header-banner-light.svg">
-  <img src="docs/assets/header-banner.svg" alt="Multi-DB Docker Environment — 32 Topologies, Unified ./mdb CLI & Web UI">
+  <img src="docs/assets/header-banner.svg" alt="Multi-DB Docker Environment — 36 Topologies, Unified ./mdb CLI & Web UI">
 </picture>
 
 # Multi-DB Docker Environment
 
-Deploy 32 database topologies with one Go CLI (`./mdb`) and one live Web UI (`./mdb ui`).
+Deploy 36 database topologies with one Go CLI (`./mdb`) and one live Web UI (`./mdb ui`).
 Run standalone engines, HA clusters, and distributed SQL stacks with pure Go, Traefik/HAProxy routing, TLS PKI, and E2E tests.
 
 | MariaDB | MySQL | Percona | PostgreSQL | MongoDB | Traefik | Docker |
@@ -25,9 +25,9 @@ The **Traefik reverse proxy** routes traffic to active standalone containers on 
 
 | Tier | Tier Name | Last Verified | Status |
 | :--- | :--- | :--- | :--- |
-| **T2** | **Standalone Matrix** | 2026-12-06 | ✅ 11/11 Active Profiles Verified Live E2E |
-| **T3** | **Cluster, HA & Multi-Master (`v2.6.4`)** | 2026-12-06 | ✅ 21/21 Active Clusters Verified Live E2E (32 Active + 5 EOL = 37 Total) |
-| **IMG** | **E2E Docker Image Inventory** | 2026-12-06 | ✅ 31/31 Images (`7` Custom + `24` Upstream) with `./mdb images check` |
+| **T2** | **Standalone Matrix** | 2026-12-24 | ✅ 12/12 Active Profiles Verified Live E2E |
+| **T3** | **Cluster, HA & Multi-Master (`v2.8.0`)** | 2026-12-24 | ✅ 24/24 Active Clusters Verified Live E2E (36 Active + 5 EOL = 41 Total) |
+| **IMG** | **E2E Docker Image Inventory** | 2026-12-24 | ✅ 32/32 Images (`8` Custom + `24` Upstream) with `./mdb images check` |
 
 ## ⚡ 60-Second Quick Start
 
@@ -45,7 +45,7 @@ cp .env.example .env
 
 ## 🖥️ Live Web UI (`./mdb ui`)
 
-Switch active environments, run multi-engine SQL queries, inject sample datasets, and manage Group Replication or all 32 solutions.
+Switch active environments, run multi-engine SQL queries, inject sample datasets, and manage Group Replication or all 36 solutions.
 
 | View | Live Screenshot | Capabilities |
 | :--- | :--- | :--- |
@@ -53,7 +53,7 @@ Switch active environments, run multi-engine SQL queries, inject sample datasets
 | **Multi-Engine Workbench** | ![Web UI Multi-Engine](docs/assets/screenshots/webui-multi-engine.png) | Switch seamlessly from MySQL to PostgreSQL 18, MariaDB, or MongoDB. |
 | **SQL Workbench** | ![Web UI SQL Workbench](docs/assets/screenshots/webui-workbench.png) | Execute SQL against node or proxy endpoints with host and read-only badges. |
 | **GR Admin & Server** | ![Web UI GR Admin](docs/assets/screenshots/webui-gr-admin.png) | Promote primary nodes, switch GR modes, kill sessions, and edit `SET GLOBAL`. |
-| **Solutions Control Center** | ![Web UI Solutions](docs/assets/screenshots/webui-solutions.png) | Start, stop, restart, test, delete, and inspect all 32 catalog solutions. |
+| **Solutions Control Center** | ![Web UI Solutions](docs/assets/screenshots/webui-solutions.png) | Start, stop, restart, test, delete, and inspect all 36 catalog solutions. |
 
 ## 📋 Prerequisites
 
@@ -74,7 +74,7 @@ Run `./mdb doctor` (`mdb.cmd doctor` on Windows) to verify workstation prerequis
 | Command | Description | Example |
 | :--- | :--- | :--- |
 | `./mdb help` | Shows CLI usage (`--help`, `-h`). | `./mdb help` |
-| `./mdb catalog` | Lists 32 active + 5 EOL envs (`--category`, `--engine`, `--all`, `--json`). | `./mdb catalog --all` |
+| `./mdb catalog` | Lists 36 active + 5 EOL envs (`--category`, `--engine`, `--all`, `--json`). | `./mdb catalog --all` |
 | `./mdb up <env>` | Starts standalone or cluster stack (auto-PKI, rejects EOL). | `./mdb up mysql84` |
 | `./mdb ui [env]` | Starts 6-view multi-env Web UI on `127.0.0.1` (`--port 8090`). | `./mdb ui innodb --port 8090` |
 | `./mdb setup <env>` | Runs topology setup script on demand. | `./mdb setup yt-cluster` |
@@ -89,7 +89,7 @@ Run `./mdb doctor` (`mdb.cmd doctor` on Windows) to verify workstation prerequis
 | `./mdb lint` / `test` | Lints `.sh` + compose YAML; runs Go/suite tests (`--suite`). | `./mdb lint` |
 | `./mdb bench` / `doctor` | Runs multi-engine benchmarks and host diagnostics. | `./mdb doctor` |
 | `./mdb pki` / `report` | Generates/verifies x509 certs and HTML/JSON reports. | `./mdb pki verify all` |
-| `./mdb images` | Lists, builds, pulls, and checks all 31 E2E images. | `./mdb images check` |
+| `./mdb images` | Lists, builds, pulls, and checks all 32 E2E images. | `./mdb images check` |
 
 > **Wrappers**: `make help|catalog|status|info|stop|client|mycnf|doctor|interactive|lint` and `make build-images|pull-images|check-images` delegate directly to `./mdb`.
 
@@ -136,6 +136,7 @@ Run `make <database_version>` to start a database instance. The Makefile stops a
 
 | Command           | Icon | Description            |
 | :---------------- | :--- | :--------------------- |
+| `make postgres19` | 🐘   | Starts PostgreSQL 19   |
 | `make postgres18` | 🐘   | Starts PostgreSQL 18   |
 | `make postgres17` | 🐘   | Starts PostgreSQL 17   |
 | `make postgres16` | 🐘   | Starts PostgreSQL 16   |
@@ -144,23 +145,23 @@ Run `make <database_version>` to start a database instance. The Makefile stops a
 > [!NOTE]
 > **End-of-Life (EOL) Decommissioning**: MySQL 5.7, MySQL 8.0, MySQL 9.6, MariaDB 10.6, Percona Server 8.0, Traefik v2.11, and HAProxy 2.9 have reached official community EOL and have been decommissioned. See the full [Supported Products & Decommissioned EOL Matrix](docs/03-reference/architecture-specs/supported-products-and-eol-matrix.md#decommissioned-versions-end-of-life) for official EOL dates and recommended replacements.
 
-## 🗂️ 8 Infrastructure Families (32 Active Topologies)
+## 🗂️ 8 Infrastructure Families (36 Active Topologies)
 
-All 32 active topologies (11 standalone and 21 HA clusters, plus 5 EOL = 37 total) organize into 8 families:
+All 36 active topologies (12 standalone and 24 HA clusters, plus 5 EOL = 41 total) organize into 8 families:
 
 | Family | Scope | Topologies (`./mdb up <env>`) | Routing & TLS |
 | :--- | :--- | :--- | :--- |
-| **1. Standalone** | 11 profiles | `mysql97`, `mysql84`, `mariadb123`, `mariadb118`, `mariadb114`, `mariadb1011`, `percona84`, `postgres18`, `postgres17`, `postgres16`, `postgres15` | `traefik:v3` (`:3306`, `:5432`, `:8088`) |
+| **1. Standalone** | 12 profiles | `mysql97`, `mysql84`, `mariadb123`, `mariadb118`, `mariadb114`, `mariadb1011`, `percona84`, `postgres19`, `postgres18`, `postgres17`, `postgres16`, `postgres15` | `traefik:v3` (`:3306`, `:5432`, `:8088`) |
 | **2. MariaDB HA** | 2 clusters | `galera` (`10.6.0.0/24`), `repli` (`10.5.0.0/24`) | `haproxy_galera :3307`, `haproxy_repli :3406`, TLS |
 | **3. MySQL InnoDB** | 2 clusters | `innodb` (`8.4`, `10.9.0.0/24`), `innodb97` (`9.7`, `10.12.0.0/24`) | HAProxy `:6446`/`:6946`, sidecar `:9200`, TLS |
-| **4. PG HA & Pool** | 2 clusters | `patroni` (PG 17 + etcd mTLS), `pgpool` (`10.8.0.0/24`) | HAProxy `:5000`/`:5100`, PgPool `:9999`, mTLS |
-| **5. PG Replication** | 7 stacks | `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep` | Host ports `:15431`–`:15549` |
-| **6. PG Multi-Master** | 6 stacks | `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, `yt-cluster` | Distributed SQL + `make bench-pg*` |
+| **4. PG HA & Pool** | 2 clusters | `patroni` (PG 19 + etcd mTLS), `pgpool` (PG 19 + `4.7.4`) | HAProxy `:5000`/`:5100`, PgPool `:9999`, mTLS |
+| **5. PG Replication** | 10 stacks | `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `pg19-streaming`, `pg19-logical`, `pg19-birep` | Host ports `:15431`–`:15649` |
+| **6. PG Multi-Master** | 6 stacks | `pgedge` (Spock `5.0.15`/PG 19), `bucardo` (PG 18), `citus` (`15.0`/PG 19), `cockroach` (`v26.4`), `yugabyte` (`2026.1.3.3`), `yt-cluster` (`1.21.23`) | Distributed SQL + `make bench-pg*` |
 | **7. MongoDB NoSQL** | 2 clusters | `mongo` (`7.0`, `10.10.0.0/24`), `mongo8` (`8.0`, `10.11.0.0/24`) | HAProxy `:27100`/`:27200`, `requireTLS` |
-| **8. Control Plane** | Unified CLI | `./mdb` (`12` Go pkgs), `./mdb ui`, `./mdb pki`, `./mdb images` (`31` imgs), `./mdb backup`/`restore`/`audit`/`bench` | Localhost `127.0.0.1` + CI gates |
+| **8. Control Plane** | Unified CLI | `./mdb` (`12` Go pkgs), `./mdb ui`, `./mdb pki`, `./mdb images` (`32` imgs), `./mdb backup`/`restore`/`audit`/`bench` | Localhost `127.0.0.1` + CI gates |
 
 > [!NOTE]
-> Default credentials live in `.env` (`DB_ROOT_PASSWORD`, user `root`, database `employees`). For `yt-cluster` ([`dbinvent/yt:1.21.3`](https://hub.docker.com/r/dbinvent/yt)), note the MIT (`DBinvent/yt-cluster-lite`) vs PolyForm/Commercial license split. See [Eight Infrastructure Families](docs/04-explanation/architecture-overview/eight-infrastructure-families.md) and [PostgreSQL Multi-Master & Benchmarks](docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md).
+> Default credentials live in `.env` (`DB_ROOT_PASSWORD`, user `root`, database `employees`). For `yt-cluster` ([`dbinvent/yt:1.21.23`](https://hub.docker.com/r/dbinvent/yt)), note the MIT (`DBinvent/yt-cluster-lite`) vs PolyForm/Commercial license split. See [Eight Infrastructure Families](docs/04-explanation/architecture-overview/eight-infrastructure-families.md) and [PostgreSQL Multi-Master & Benchmarks](docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md).
 
 **Example: Switch Databases**
 
@@ -242,7 +243,7 @@ Use these targeted guides for specific components:
 * **[MDB CLI & Makefile Reference](docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md)**: Unified `./mdb` commands and `Makefile` wrapper targets.
 * **[Utility Scripts Reference](docs/03-reference/cli-and-scripts/utility-scripts-reference.md)**: Backup, restore, and PKI helper script details.
 * **[Deploy Standalone & Clusters](docs/02-how-to-guides/deployment/deploy-standalone-and-clusters.md)**: Standalone engines, Patroni HA, PgPool-II, InnoDB Cluster, and MongoDB ReplicaSet procedures.
-* **[PostgreSQL Multi-Master & Benchmarks](docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md)**: 13 PostgreSQL stacks, `T11`–`T18` matrix, and `PG_SCALE=2` benchmarks.
+* **[PostgreSQL Multi-Master & Benchmarks](docs/03-reference/architecture-specs/pg-multimaster-and-benchmarks-reference.md)**: 16 PostgreSQL stacks, `T11`–`T18` matrix, and `PG_SCALE=2` benchmarks.
 * **[Quorum, Replication & TLS Deep Dive](docs/04-explanation/deep-dives/quorum-replication-and-tls.md)**: Consensus trade-offs, Galera/Patroni failover, and replication internals.
 * **[Test Suites Reference](docs/03-reference/cli-and-scripts/test-suites-reference.md)**: Automated test tiers, functional checks, and report generation.
 * **[Failover & Quorum Remediation](docs/02-how-to-guides/incident-response/remediate-cluster-failover-and-quorum.md)**: Galera bootstrap recovery, Patroni switchover, and replication repair.
@@ -310,7 +311,7 @@ graph TD
     ./mdb down
     ```
 
-## 🚀 Go `mdb` CLI Build & Testing (`v2.6.4`)
+## 🚀 Go `mdb` CLI Build & Testing (`v2.8.0`)
 
 A native CLI (`./mdb`, `mdb.cmd`, `cmd/mdb`, `bin/mdb`) written in pure Go (zero external dependencies). See [General Commands](#general-commands) above for the full subcommand matrix.
 
