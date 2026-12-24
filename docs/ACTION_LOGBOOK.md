@@ -34,6 +34,7 @@
 | **Phase 18** | Transparent Data Encryption (TDE) Documentation Parity & `v2.6.4` Release | EN/FR `tde_encryption*.md` guides, `TDE` product matrices, TLS layer note, `INDEX*` & `pg_multimaster*` links, `APP-032`/`IDEA-015`, release `v2.6.4` | Complete | `ste_check.py --no-vocab`, `python -W error::ResourceWarning -m unittest discover -s tests -v`, `release_notes.py --tag v2.6.4 --check` |
 | **Phase 19** | Diataxis Documentation Portal, Versioned MkDocs Material & IONOS CI/CD | MkDocs Material config/hooks, `v2.3.0+` builder, 4-quadrant Diataxis docs (`docs/index.md` + 01..04), 2 unittest suites (`95` tests), `docs-ci`/`docs-publish` workflows, `RCA-143` | Complete | `unittest discover`, `diataxis_check.py --strict --check-ste`, `mkdocs build --strict`, `docs-ci.yml` |
 | **Phase 20** | Architecture Unification & `v2.7.0` Release | Wrapper staleness & CI Go baseline, `pkg/catalog` SSOT, `pkg/ops`, Web UI multi-engine admin, HAProxy + TLS across all stacks | ✅ Complete | `go test ./...`, `python -m unittest discover -s tests -v`, `make test-config` |
+| **Phase 21** | PG 19.0 GA, Third-Party Upgrades & `v2.8.0` | PG 19 stacks (`36` active, `24` TLS), Spock `5.0.15`, Citus `15.0.0`, CRDB `v26.4`, YB `2026.1.3.3`, YT `1.21.23`, Patroni/PgPool PG 19, Bucardo PG 18 | 🔄 In Progress | `make test-config`, `go test ./...`, `unittest`, `build_versioned_docs.py` |
 
 ---
 
@@ -83,7 +84,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| *None* | - | - | - | No active ongoing actions; `#1206` (M3c `ACT-427..435`) completed below. |
+| `ACT-436` | `2026-12-24` | `#1216` / `docs/issue-1216-v2.8.0-release-docs` | `IN PROGRESS` | **Request**: M4 `v2.8.0` EN/FR docs alignment, registers, `VERSION`/`Changelog` sync. **Ongoing**: PR 1a updates `README.md`, `ROADMAP.md`, and `ACTION_LOGBOOK.md`. |
 
 ## 2. Completed Actions (`COMPLETED`)
 
