@@ -1,0 +1,134 @@
+networks:
+  pg19_birep_net:
+    driver: bridge
+
+x-pg19-birep-common: &pg19-birep-common
+  image: postgres:19
+  restart: unless-stopped
+  environment:
+    POSTGRES_USER: ${PG_USER:-postgres}
+    POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+    POSTGRES_DB: ${PG_DB:-labdb}
+  entrypoint:
+    - sh
+    - -c
+    - mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key && exec docker-entrypoint.sh "$$@"
+    - _
+  command:
+    - postgres
+    - -c
+    - wal_level=logical
+    - -c
+    - track_commit_timestamp=on
+    - -c
+    - max_wal_senders=10
+    - -c
+    - max_replication_slots=10
+    - -c
+    - max_logical_replication_workers=${PG_MAX_LOGICAL_REPLICATION_WORKERS:-8}
+    - -c
+    - max_worker_processes=${PG_MAX_WORKER_PROCESSES:-16}
+    - -c
+    - logical_decoding_work_mem=${PG_LOGICAL_DECODING_WORK_MEM:-256MB}
+    - -c
+    - max_parallel_apply_workers_per_subscription=${PG_MAX_PARALLEL_APPLY_WORKERS:-4}
+    - -c
+    - wal_keep_size=${PG_WAL_KEEP_SIZE:-256MB}
+    - -c
+    - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+    - -c
+    - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB}
+    - -c
+    - work_mem=${PG_WORK_MEM:-16MB}
+    - -c
+    - maintenance_work_mem=${PG_MAINT_WORK_MEM:-128MB}
+    - -c
+    - max_connections=${PG_MAX_CONNECTIONS:-200}
+    - -c
+    - wal_compression=${PG_WAL_COMPRESSION:-lz4}
+    - -c
+    - wal_buffers=${PG_WAL_BUFFERS:-16MB}
+    - -c
+    - max_wal_size=${PG_MAX_WAL_SIZE:-2GB}
+    - -c
+    - min_wal_size=${PG_MIN_WAL_SIZE:-512MB}
+    - -c
+    - checkpoint_completion_target=${PG_CHECKPOINT_COMPLETION_TARGET:-0.9}
+    - -c
+    - random_page_cost=${PG_RANDOM_PAGE_COST:-1.1}
+    - -c
+    - effective_io_concurrency=${PG_EFFECTIVE_IO_CONCURRENCY:-16}
+    - -c
+    - jit=${PG_JIT:-off}
+    - -c
+    - io_method=${PG19_IO_METHOD:-worker}
+    - -c
+    - io_min_workers=${PG19_IO_MIN_WORKERS:-2}
+    - -c
+    - io_max_workers=${PG19_IO_MAX_WORKERS:-4}
+    - -c
+    - log_error_verbosity=verbose
+    - -c
+    - ssl=on
+    - -c
+    - ssl_cert_file=/var/lib/postgresql/ssl/server.crt
+    - -c
+    - ssl_key_file=/var/lib/postgresql/ssl/server.key
+    - -c
+    - ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 3s
+    timeout: 3s
+    retries: 15
+  networks:
+    - pg19_birep_net
+
+services:
+  pg19_birep_node1:
+    <<: *pg19-birep-common
+    container_name: pg19_birep_node1
+    hostname: pg19_birep_node1
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:15641:5432"
+    volumes:
+      - pg19_birep_data1:/var/lib/postgresql
+      - ./ssl/pg19-birep:/tmp/ssl-src:ro
+
+  pg19_birep_node2:
+    <<: *pg19-birep-common
+    container_name: pg19_birep_node2
+    hostname: pg19_birep_node2
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:15642:5432"
+    volumes:
+      - pg19_birep_data2:/var/lib/postgresql
+      - ./ssl/pg19-birep:/tmp/ssl-src:ro
+
+  haproxy_pg19_birep:
+    image: haproxy:lts-alpine
+    container_name: haproxy_pg19_birep
+    hostname: haproxy_pg19_birep
+    restart: unless-stopped
+    mem_limit: ${HAPROXY_MEM_LIMIT:-64m}
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:15640:5432"
+      - "${BIND_ADDR:-127.0.0.1}:15649:8404"
+    volumes:
+      - ./conf/haproxy/pg19_birep.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      pg19_birep_node1:
+        condition: service_healthy
+      pg19_birep_node2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8404/stats >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - pg19_birep_net
+
+volumes:
+  pg19_birep_data1:
+  pg19_birep_data2:
