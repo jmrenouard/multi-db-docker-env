@@ -23,7 +23,7 @@ import (
 	"github.com/jmrenouard/multi-db-docker-env/pkg/runner"
 )
 
-var version = "2.7.0"
+var version = "2.8.0"
 
 func resolveVersion() string {
 	if data, err := os.ReadFile("VERSION"); err == nil {
