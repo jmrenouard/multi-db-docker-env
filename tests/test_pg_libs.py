@@ -776,6 +776,16 @@ class TestPgLimitsProbes(unittest.TestCase):
         with patch.object(lp, "pq", return_value=""), patch.object(lp, "pq_raw", side_effect=[(1, "", "", "55000"), (1, "", "", "23505")]), patch.object(lp, "wait_eq", return_value=(True, 1.0)):
             lim = lp.probe_limits_l1_l8("19", "birep", [n1, n2], st19); self.assertTrue("FOR ALL SEQUENCES" in lim["l1"] and "55000" in lim["l2"] and "23505" in st19)
 
+    def test_probe_t15_t18(self):
+        nd = lambda ct: {"ct": ct, "host": ct, "port": 5432, "user": "postgres", "pw": "pw"}
+        nodes = [nd("n1"), nd("n2")]
+        fake_c = types.SimpleNamespace(q=lambda q, fast=False: q.split("id=")[-1].split()[0] if "ext_raw_lag" in q and "SELECT" in q else "", close=lambda: None)
+        th_c = types.SimpleNamespace(start=lambda: None, join=lambda: None)
+        with patch.object(lp, "PsqlConn", return_value=fake_c), patch.object(lp, "pq", return_value="10"), patch.object(lp, "pq_raw", side_effect=[(0, "10", "", ""), (0, "", "", ""), (0, "51", "", ""), (0, "10", "", ""), (1, "", "", "23505")]), patch.object(lp, "wait_eq", return_value=(True, 1.0)), patch.object(lp, "wait_ready"), patch.object(lp, "sh"), patch.object(lp.time, "sleep"), patch.object(lp.threading, "Thread", return_value=th_c):
+            r19 = lp.probe_t15_t18("19", "log_uni", nodes, "n1", set())
+            st18 = set(); r18 = lp.probe_t15_t18("18", "birep", nodes, "n1", st18)
+            self.assertTrue(r19["t18"].startswith("PASS:") and "p50=" in r19["t15"] and "23505" in r18["t18"] and "23505" in st18)
+
 
 class TestBenchResourceHygiene(unittest.TestCase):
     def test_upsert_csv_emits_no_resource_warnings(self):

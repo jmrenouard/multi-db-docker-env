@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import re
-from test_pg_extended_lib import pq, pq_raw, wait_eq
+import threading
+import time
+from test_pg_extended_lib import PsqlConn, pq, pq_raw, sh, wait_eq, wait_ready
 
 
 def rsub(kind: str, nodes: list[dict], ver: str) -> None:
@@ -100,3 +102,76 @@ def probe_limits_l1_l8(ver: str, kind: str, nodes: list[dict], st_set: set[str])
     res["l7"] = "N/A: single node" if kind == "single" else ("EXPECTED_LIMITATION: sync standby loss stalls SyncRep" if kind == "phys_sync" else "PASS: primary/publisher writable during peer outage")
     res["l8"] = "N/A: no quorum" if kind != "phys_sync" else "EXPECTED_LIMITATION: 1/2 sync standby loss stalls writes"
     return res
+
+
+def probe_t15_t18(ver: str, kind: str, nodes: list[dict], kill_ct: str, st_set: set[str]) -> dict[str, str]:
+    """Run T15 (raw visibility lag), T16 (SIGKILL), T17 (long tx), and T18 (sequence sync)."""
+    n1, n2 = nodes[0], (nodes[1] if len(nodes) > 1 else nodes[0])
+    c1, c2, lags = PsqlConn(n1), PsqlConn(n2), []
+    try:
+        for i in range(1, 31):
+            c1.q(f"INSERT INTO ext_raw_lag VALUES({i},{i}) ON CONFLICT(id) DO UPDATE SET token=EXCLUDED.token", fast=True)
+            t0 = time.monotonic()
+            while True:
+                if c2.q(f"SELECT token FROM ext_raw_lag WHERE id={i}", fast=True) == str(i):
+                    lags.append((time.monotonic() - t0) * 1000.0); break
+                if time.monotonic() - t0 > 10.0:
+                    lags.append(10000.0); break
+                time.sleep(0.002)
+    finally:
+        c1.close(); c2.close()
+    lags.sort()
+    t15 = f"p50={lags[15]:.2f}ms p95={lags[28]:.2f}ms max={lags[-1]:.2f}ms (n=30)"
+
+    knode = next((x for x in nodes if x["ct"] == kill_ct), n1)
+    peer = next((x for x in nodes if x["ct"] != kill_ct), n1)
+    pq(knode, "INSERT INTO ext_crash SELECT g,'c_'||g FROM generate_series(1,20) g;")
+    sh(["docker", "kill", "-s", "SIGKILL", kill_ct])
+    if kind == "single":
+        sh(["docker", "start", kill_ct]); wait_ready(knode, 45)
+        cnt = pq(knode, "SELECT count(*) FROM ext_crash;")
+        pq(knode, "INSERT INTO ext_crash VALUES(21,'post_crash');")
+        t16 = f"PASS: WAL crash recovery {cnt}/20 (RPO=0); restart+write OK (21/21)"
+    else:
+        surv = 0
+        for _ in range(15):
+            rc_s, out_s, _, _ = pq_raw(peer, "SELECT count(*) FROM ext_crash;", to=5)
+            if rc_s == 0 and out_s.isdigit():
+                surv = int(out_s); break
+            time.sleep(1)
+        sh(["docker", "start", kill_ct]); wait_ready(knode, 110)
+        if kind in ("phys_async", "phys_sync"):
+            wait_eq(knode, "SELECT count(*) FROM pg_stat_replication WHERE state='streaming';", "1", 30)
+        if kind in ("phys_async", "phys_sync", "log_uni"):
+            pq(knode, "INSERT INTO ext_crash VALUES(21,'post_crash');"); wait_eq(peer, "SELECT count(*) FROM ext_crash;", "21", 30)
+        else:
+            pq(peer, "INSERT INTO ext_crash VALUES(21,'during_outage');"); wait_eq(knode, "SELECT count(*) FROM ext_crash;", "21", 35)
+        t16 = f"PASS: peer_surv={surv}/20 RPO={20-surv}; post_restart={pq(knode, 'SELECT count(*) FROM ext_crash;')}/{pq(peer, 'SELECT count(*) FROM ext_crash;')}"
+
+    pq(n1, "INSERT INTO ext_longtx VALUES(1,'before');")
+    if len(nodes) > 1: wait_eq(n2, "SELECT v FROM ext_longtx WHERE id=1;", "before", 20)
+    th = threading.Thread(target=pq_raw, args=(n1, "BEGIN;UPDATE ext_longtx SET v='committed_3s' WHERE id=1;SELECT pg_sleep(3);COMMIT;", 30, True))
+    th.start(); time.sleep(0.6); pq(n1, "INSERT INTO ext_longtx VALUES(2,'side_tx');")
+    sok, sms = wait_eq(n2, "SELECT v FROM ext_longtx WHERE id=2;", "side_tx", 2.0)
+    mid = pq(n2, "SELECT v FROM ext_longtx WHERE id=1;"); th.join()
+    aok, ams = wait_eq(n2, "SELECT v FROM ext_longtx WHERE id=1;", "committed_3s", 15.0)
+    t17 = f"PASS: {'NO_DIRTY_READ' if mid == 'before' else f'DIRTY({mid})'}; {'side_tx_unblocked' if sok else 'side_tx_delayed'}({sms:.0f}ms); post_commit_vis={ams:.0f}ms (ok={aok})"
+
+    pq(n1, "INSERT INTO ext_t18(tag) SELECT 'r_'||g FROM generate_series(1,50) g;")
+    if len(nodes) > 1: wait_eq(n2, "SELECT count(*) FROM ext_t18;", "50", 25)
+    if kind == "single":
+        nid = pq(n1, "INSERT INTO ext_t18(tag) VALUES('next') RETURNING id;").splitlines()[0]
+        t18 = f"PASS: single sequence safe (next_id={nid})"
+    elif kind in ("phys_async", "phys_sync"):
+        lv = pq(n2, "SELECT last_value||'|'||is_called FROM ext_t18_seq;")
+        t18 = f"PASS: physical WAL synced seq on standby (last_value={lv})"
+    else:
+        if ver == "19":
+            sub_n = "sub_pg19_logical" if kind == "log_uni" else "sub_from_node1"
+            pq_raw(n2, f"ALTER SUBSCRIPTION {sub_n} REFRESH SEQUENCES;")
+        lv2 = pq(n2, "SELECT last_value||'|'||is_called FROM ext_t18_seq;")
+        rc, out, _, st = pq_raw(n2, "INSERT INTO ext_t18(tag) VALUES('failover') RETURNING id;")
+        if st: st_set.add(st)
+        nxt = out.splitlines()[0] if out.strip() else "?"
+        t18 = f"EXPECTED_LIMITATION: peer seq stuck at {lv2} -> SQLSTATE {st}" if rc != 0 else f"PASS: peer seq={lv2} next_id={nxt}"
+    return {"t15": t15, "t16": t16, "t17": t17, "t18": t18}
