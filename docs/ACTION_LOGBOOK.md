@@ -89,6 +89,7 @@
 | **ACT-430** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-runner-pki`) | `IN PROGRESS` | Add `scripts/bench_pg19_runner.sh`, wire `ensure_pki` & `launch_bench_client` in `bench_pg18_runner.sh` and `bench_pg19_runner.sh`, and update `tests/test_pg_libs.py` (M3c PR 2c). |
 | **ACT-431** | `2026-12-24` | `#1206` (`feat/issue-1206-pg-runners-pki-wiring`) | `IN PROGRESS` | Wire `ensure_pki` across `bench_pg_optimized_runner.sh`, `bench_pg_v2_runner.sh`, `bench_pg_multimaster.sh`, `bench_yt_runner.sh` (`1.21.23`), and `test_pg_extended_matrix.sh` with unit assertions (M3c PR 2d). |
 | **ACT-432** | `2026-12-24` | `#1206` (`feat/issue-1206-pg-limits-runner`) | `IN PROGRESS` | Add `scripts/test_pg_limits_probes.py` (PG 18/19 feature & L1-L8 probes) and `TestPgLimitsProbes` unit tests in `tests/test_pg_libs.py` (M3c PR 3a). |
+| **ACT-433** | `2026-12-24` | `#1206` (`feat/issue-1206-pg-limits-runner-cli`) | `IN PROGRESS` | Add `probe_t15_t18` (T15-T18 + `REFRESH SEQUENCES`) to `scripts/test_pg_limits_probes.py` and unit tests in `tests/test_pg_libs.py` (M3c PR 3b1). |
 
 ## 2. Completed Actions (`COMPLETED`)
 
