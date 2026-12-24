@@ -83,7 +83,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| *None* | — | — | — | All current actions are completed and archived below. |
+| `ACT-416` | `2026-12-24` | `#1183` / `feat/issue-1183-pg19-streaming` | `IN PROGRESS` | Add `postgres19` standalone service and `pg19-streaming` native cluster stack (PR 1: Compose/HAProxy/setup `Refs #1183`; PR 2: `tests/test_pg19_streaming.sh` + `test_repo_static.py` `Closes #1183`). |
 
 ## 2. Completed Actions (`COMPLETED`)
 

@@ -60,6 +60,7 @@ services:
         "mariadb114",
         "mariadb1011",
         "percona84",
+        "postgres19",
         "postgres18",
         "postgres17",
         "postgres16",
@@ -247,6 +248,25 @@ services:
       - db-network
 
   # --- PostgreSQL Matrix ---
+  postgres19:
+    <<: *pg-tls
+    image: postgres:19
+    container_name: postgres-19
+    profiles: ["postgres19"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+    healthcheck: *pg-healthcheck
+    volumes:
+      - postgres_19_data:/var/lib/postgresql
+      - ./ssl/postgres:/tmp/ssl-src:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.tcp.routers.postgres-router.rule=HostSNI(`*`)"
+      - "traefik.tcp.routers.postgres-router.entrypoints=postgres"
+    networks:
+      - db-network
+
   postgres18:
     <<: *pg-tls
     image: postgres:18
@@ -335,6 +355,7 @@ volumes:
   mariadb_11_4_data:
   mariadb_10_11_data:
   percona_8_4_data:
+  postgres_19_data:
   postgres_18_data:
   postgres_17_data:
   postgres_16_data:
