@@ -10,7 +10,7 @@ import (
 
 func TestCatalog_EntriesAndEOL(t *testing.T) {
 	c := DefaultCatalog()
-	if len(c.All()) != 38 || len(NewCatalog(false).All()) != 38 {
+	if len(c.All()) != 39 || len(NewCatalog(false).All()) != 39 {
 		t.Fatalf("counts: %d", len(c.All()))
 	}
 	if yt, ok := c.Lookup("yt-cluster"); !ok || yt.DefaultPort != 5491 {
@@ -19,7 +19,7 @@ func TestCatalog_EntriesAndEOL(t *testing.T) {
 	if pb, ok := c.Lookup("pg17-baseline"); !ok || pb.Container != "pg17_standalone" || pb.DefaultPort != 15431 || pb.ComposeFiles[0] != "docker-compose-pg17-baseline.yml" {
 		t.Fatalf("pg17-baseline: %v %+v", ok, pb)
 	}
-	if len(c.Filter(CategoryStandalone, "", true, false)) != 12 || len(c.Filter(CategoryCluster, "", true, false)) != 21 || len(c.Filter("", "", false, true)) != 5 {
+	if len(c.Filter(CategoryStandalone, "", true, false)) != 12 || len(c.Filter(CategoryCluster, "", true, false)) != 22 || len(c.Filter("", "", false, true)) != 5 {
 		t.Fatal("counts mismatch")
 	}
 	for _, id := range strings.Fields("mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres19 postgres18 postgres17 postgres16 postgres15") {
@@ -27,7 +27,7 @@ func TestCatalog_EntriesAndEOL(t *testing.T) {
 			t.Fatalf("standalone %s", id)
 		}
 	}
-	for _, id := range strings.Fields("galera repli innodb innodb97 patroni pgpool mongo mongo8 pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pgedge bucardo citus cockroach yugabyte yt-cluster") {
+	for _, id := range strings.Fields("galera repli innodb innodb97 patroni pgpool mongo mongo8 pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pg19-streaming pgedge bucardo citus cockroach yugabyte yt-cluster") {
 		if e, ok := c.Lookup(id); !ok || len(e.ComposeFiles) == 0 || e.Container == "" || e.DefaultPort <= 0 {
 			t.Fatalf("cluster %s", id)
 		}
@@ -64,7 +64,7 @@ func TestDefaultCatalog_FilterLookupRender(t *testing.T) {
 		act, eol bool
 		want     int
 	}{
-		{"", "postgresql", true, false, 18}, {CategoryStandalone, "pg", true, false, 5},
+		{"", "postgresql", true, false, 19}, {CategoryStandalone, "pg", true, false, 5},
 		{CategoryCluster, "mongo", true, false, 2}, {"", "mysql", true, true, 7}, {"", "", false, false, 0},
 	} {
 		if got := len(c.Filter(tc.cat, tc.eng, tc.act, tc.eol)); got != tc.want {
@@ -97,7 +97,7 @@ func TestDefaultCatalog_FilterLookupRender(t *testing.T) {
 	if !ok || i97.Version != "9.7" || i97.DefaultPort != 6946 || !slices.Equal(i97.SetupArgs, wantI97Args) || !slices.Equal(i97.SetupEnv, wantI97Env) {
 		t.Fatalf("innodb97 setup: %+v", i97)
 	}
-	for _, id := range strings.Fields("pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pgedge bucardo citus yt-cluster") {
+	for _, id := range strings.Fields("pg17-baseline pg-streaming pg-logical pg-birep pg18-streaming pg18-logical pg18-birep pg19-streaming pgedge bucardo citus yt-cluster") {
 		if e, ok := c.Lookup(id); !ok || e.DefaultDB != "labdb" {
 			t.Fatalf("%s DefaultDB=%q", id, e.DefaultDB)
 		}
@@ -147,6 +147,7 @@ func TestCatalog_ClusterComposeAndCerts(t *testing.T) {
 		"pg18-streaming": {"ssl/pg18-streaming/ca-cert.pem", "ssl/pg18-streaming/server.crt"},
 		"pg18-logical":   {"ssl/pg18-logical/ca-cert.pem", "ssl/pg18-logical/server.crt"},
 		"pg18-birep":     {"ssl/pg18-birep/ca-cert.pem", "ssl/pg18-birep/server.crt"},
+		"pg19-streaming": {"ssl/pg19-streaming/ca-cert.pem", "ssl/pg19-streaming/server.crt"},
 		"bucardo":        {"ssl/bucardo/ca-cert.pem", "ssl/bucardo/server.crt"},
 		"pgedge":         {"ssl/pgedge/ca-cert.pem", "ssl/pgedge/server.crt"},
 		"citus":          {"ssl/citus/ca-cert.pem", "ssl/citus/server.crt"},
@@ -175,7 +176,7 @@ func TestCatalog_ClusterComposeAndCerts(t *testing.T) {
 }
 
 func TestCatalog_MetadataAndHelpers(t *testing.T) {
-	c, want := DefaultCatalog(), []string{"ssl", "ssl/postgres", "ssl/innodb", "ssl/innodb97", "ssl/patroni", "ssl/pgpool", "ssl/mongo", "ssl/mongo8", "ssl/pg17-baseline", "ssl/pg-streaming", "ssl/pg-logical", "ssl/pg-birep", "ssl/pg18-streaming", "ssl/pg18-logical", "ssl/pg18-birep", "ssl/pgedge", "ssl/bucardo", "ssl/citus", "ssl/cockroach", "ssl/yugabyte", "ssl/yt-cluster"}
+	c, want := DefaultCatalog(), []string{"ssl", "ssl/postgres", "ssl/innodb", "ssl/innodb97", "ssl/patroni", "ssl/pgpool", "ssl/mongo", "ssl/mongo8", "ssl/pg17-baseline", "ssl/pg-streaming", "ssl/pg-logical", "ssl/pg-birep", "ssl/pg18-streaming", "ssl/pg18-logical", "ssl/pg18-birep", "ssl/pg19-streaming", "ssl/pgedge", "ssl/bucardo", "ssl/citus", "ssl/cockroach", "ssl/yugabyte", "ssl/yt-cluster"}
 	if got := c.TLSDirs(); !slices.Equal(got, want) || !slices.Equal(TLSDirs(), want) {
 		t.Fatalf("TLSDirs=%v", got)
 	}
@@ -223,7 +224,7 @@ func TestCatalog_MetadataAndHelpers(t *testing.T) {
 			t.Fatalf("%s proxy: %+v", id, px)
 		}
 	}
-	for _, id := range strings.Fields("pg17-baseline pg-streaming pg-logical pg18-streaming pg18-logical bucardo citus yt-cluster") {
+	for _, id := range strings.Fields("pg17-baseline pg-streaming pg-logical pg18-streaming pg18-logical pg19-streaming bucardo citus yt-cluster") {
 		e, _ := c.Lookup(id)
 		px, ok := PrimaryProxy(e)
 		raw, err := os.ReadFile("../../conf/haproxy/" + strings.ReplaceAll(id, "-", "_") + ".cfg")
