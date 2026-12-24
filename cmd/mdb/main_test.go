@@ -158,7 +158,7 @@ func TestMain_InProcessSubcommands(t *testing.T) {
 	}
 
 	topoOut := captureMain(t, "topologies")
-	for _, want := range []string{"galera", "patroni", "pg17-baseline", "pg-streaming", "pg18-streaming", "pg18-logical", "pg18-birep", "yt-cluster", "yugabyte"} {
+	for _, want := range []string{"galera", "patroni", "pg17-baseline", "pg-streaming", "pg18-streaming", "pg18-logical", "pg18-birep", "pg19-streaming", "yt-cluster", "yugabyte"} {
 		if !strings.Contains(topoOut, want) {
 			t.Errorf("topologies output missing %q", want)
 		}
@@ -865,7 +865,7 @@ func TestBenchRouting(t *testing.T) {
 	}
 	repTgts := defaultReportTargets(cat)
 	joinedRep := " " + strings.Join(repTgts, " ") + " "
-	if len(repTgts) != 33 || !strings.Contains(joinedRep, " mysql97 ") || !strings.Contains(joinedRep, " postgres19 ") || !strings.Contains(joinedRep, " yt-cluster ") || strings.Contains(joinedRep, " mysql80 ") {
+	if len(repTgts) != 34 || !strings.Contains(joinedRep, " mysql97 ") || !strings.Contains(joinedRep, " postgres19 ") || !strings.Contains(joinedRep, " pg19-streaming ") || !strings.Contains(joinedRep, " yt-cluster ") || strings.Contains(joinedRep, " mysql80 ") {
 		t.Fatalf("defaultReportTargets mismatch: len=%d %v", len(repTgts), repTgts)
 	}
 	if vt, ctr, err := resolveVerifierTarget(ctx, client, cat, "standalone"); err != nil || vt != "standalone" || ctr == "" {

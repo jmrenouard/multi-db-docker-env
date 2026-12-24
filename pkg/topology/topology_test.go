@@ -23,7 +23,7 @@ func withTempDir(t *testing.T) {
 
 func TestRegistry_Default(t *testing.T) {
 	r := DefaultRegistry()
-	expected := []string{"bucardo", "citus", "cockroach", "galera", "innodb", "innodb97", "mongo", "mongo8", "patroni", "pg-birep", "pg-logical", "pg-streaming", "pg17-baseline", "pg18-birep", "pg18-logical", "pg18-streaming", "pgedge", "pgpool", "repli", "standalone", "yt-cluster", "yugabyte"}
+	expected := []string{"bucardo", "citus", "cockroach", "galera", "innodb", "innodb97", "mongo", "mongo8", "patroni", "pg-birep", "pg-logical", "pg-streaming", "pg17-baseline", "pg18-birep", "pg18-logical", "pg18-streaming", "pg19-streaming", "pgedge", "pgpool", "repli", "standalone", "yt-cluster", "yugabyte"}
 	list := r.List()
 	if len(list) != len(expected) {
 		t.Fatalf("expected %d, got %d", len(expected), len(list))
@@ -44,8 +44,8 @@ func TestRegistry_Default(t *testing.T) {
 		t.Fatal("expected err")
 	}
 	withTempDir(t)
-	if r2 := DefaultRegistry(); len(r2.List()) != 22 {
-		t.Fatalf("expected 22 unconditionally, got %d", len(r2.List()))
+	if r2 := DefaultRegistry(); len(r2.List()) != 23 {
+		t.Fatalf("expected 23 unconditionally, got %d", len(r2.List()))
 	}
 }
 
@@ -363,7 +363,7 @@ func TestPGStacks_UpRunsComposeAndSetupWithBucardoBuild(t *testing.T) {
 	stacks := []string{
 		"pg17-baseline", "pg-streaming", "pg-logical", "pg-birep",
 		"pgedge", "bucardo", "citus", "cockroach", "yugabyte",
-		"pg18-streaming", "pg18-logical", "pg18-birep", "yt-cluster",
+		"pg18-streaming", "pg18-logical", "pg18-birep", "pg19-streaming", "yt-cluster",
 	}
 	for _, name := range stacks {
 		t.Run(name, func(t *testing.T) {

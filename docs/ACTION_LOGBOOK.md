@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-423 -- Register `pg19-streaming` in Catalog & Topology (`#1195`)
+- **Meta**: `2026-12-24` | `#1195` | `feat/issue-1195-pg19-catalog-part2` | registered `pg19-streaming` (`33 -> 34` active envs, `21 -> 22` clusters, `22` catalog TLS dirs) in `pkg/catalog/catalog*.go`, `topology_test.go` (`23`), `main_test.go`, `ops_test.go`, and `test_catalog_makefile_docs_parity.py`; `make build-go`, `./mdb pki gen/verify all`, `make test-config`, `go test ./...`, and `unittest` pass (`< 15K`; `pg19-logical` & `pg19-birep` follow).
+
 ### ACT-422 -- Add PG 19 Multi-Master Docs & Register Standalone `postgres19` in Catalog (`#1195`)
 - **Meta**: `2026-12-24` | `#1195` | `feat/issue-1195-pg19-catalog-part1` | updated EN/FR `pg-multimaster` reference docs for 16 PG stacks (`pg19-streaming`, `pg19-logical`, `pg19-birep`), registered standalone `postgres19` in `pkg/catalog/catalog*.go` (`32 -> 33` active envs), and updated `main_test.go`, `ops_test.go`, and `test_catalog_makefile_docs_parity.py`; `make test-config` and Diataxis/hygiene/MkDocs tests pass (`< 15K`; PG 19 cluster catalog registration follows in PR 4).
 
