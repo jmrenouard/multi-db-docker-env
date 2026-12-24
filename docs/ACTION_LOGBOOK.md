@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-409 -- Upgrade pgEdge (Spock 5 / PG 19) & Citus (15.0.0 / PG 19) (`#1173`)
+- **Meta**: `2026-12-24` | `#1173` | `feat/issue-1173-upgrade-pgedge-citus` | upgraded `pgedge` (`19-spock5-minimal`, `/var/lib/pgsql/19/data`, `$PGDATA` in `setup_pgedge.sh`) & `citus` (`15.0.0-pg19`, `/var/lib/postgresql`), fixed `EXP_W2_BAL` in `test_citus.sh`, updated `commands_images.go`, `catalog.go`, `test_pg_extended_matrix.sh`, `test_pgedge.sh`, and `test_repo_static.py`; verified `test_pgedge.sh` (`11/0/6`), `test_citus.sh` (`9/0`), PG 18 smokes (`18.7` + `5.0.15`/`15.0.0`), and `make test-config` (`< 15K`).
+
 ### ACT-408 -- Subpage `hreflang` & Root FR Sitemap Index (`#1171`)
 - **Meta**: `2026-12-21` | `#1171` | `fix/issue-1171-subpage-hreflang-fr-sitemap` | scoped `hreflang` to each subpage's URL + existing counterpart (`scripts/mkdocs_hooks.py`), added `/fr/sitemap.xml` to root index (`scripts/build_versioned_docs.py`), added E2E assertions, logged `RCA-178`.
 

@@ -3,7 +3,7 @@ networks:
     driver: bridge
 
 x-citus-node: &citus-node
-  image: citusdata/citus:14.2.0-pg17
+  image: citusdata/citus:15.0.0-pg19
   restart: unless-stopped
   mem_limit: ${CITUS_MEM_LIMIT:-2048m}
   environment:
@@ -80,7 +80,7 @@ services:
     ports:
       - "${BIND_ADDR:-127.0.0.1}:15490:5432"
     volumes:
-      - citus_coord_data:/var/lib/postgresql/data
+      - citus_coord_data:/var/lib/postgresql
       - ./ssl/citus:/tmp/ssl-src:ro
     depends_on:
       citus_worker1:
@@ -95,7 +95,7 @@ services:
     ports:
       - "${BIND_ADDR:-127.0.0.1}:15491:5432"
     volumes:
-      - citus_worker1_data:/var/lib/postgresql/data
+      - citus_worker1_data:/var/lib/postgresql
       - ./ssl/citus:/tmp/ssl-src:ro
 
   citus_worker2:
@@ -105,7 +105,7 @@ services:
     ports:
       - "${BIND_ADDR:-127.0.0.1}:15492:5432"
     volumes:
-      - citus_worker2_data:/var/lib/postgresql/data
+      - citus_worker2_data:/var/lib/postgresql
       - ./ssl/citus:/tmp/ssl-src:ro
 
   haproxy_citus:

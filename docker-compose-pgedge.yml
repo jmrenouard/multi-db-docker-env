@@ -3,7 +3,7 @@ networks:
     driver: bridge
 
 x-pgedge-common: &pgedge-common
-  image: ghcr.io/pgedge/pgedge-postgres:17-spock5-minimal
+  image: ghcr.io/pgedge/pgedge-postgres:19-spock5-minimal
   user: "0:0"
   restart: unless-stopped
   entrypoint:
@@ -29,7 +29,7 @@ services:
       POSTGRES_DB: ${PG_DB:-labdb}
       SNOWFLAKE_NODE: "1"
     ports: ["${BIND_ADDR:-127.0.0.1}:15451:5432"]
-    volumes: ["pgedge_data1:/var/lib/pgsql/17/data", "./ssl/pgedge:/tmp/ssl-src:ro"]
+    volumes: ["pgedge_data1:/var/lib/pgsql/19/data", "./ssl/pgedge:/tmp/ssl-src:ro"]
 
   pgedge_node2:
     <<: *pgedge-common
@@ -41,7 +41,7 @@ services:
       POSTGRES_DB: ${PG_DB:-labdb}
       SNOWFLAKE_NODE: "2"
     ports: ["${BIND_ADDR:-127.0.0.1}:15452:5432"]
-    volumes: ["pgedge_data2:/var/lib/pgsql/17/data", "./ssl/pgedge:/tmp/ssl-src:ro"]
+    volumes: ["pgedge_data2:/var/lib/pgsql/19/data", "./ssl/pgedge:/tmp/ssl-src:ro"]
 
   pgedge_node3:
     <<: *pgedge-common
@@ -53,7 +53,7 @@ services:
       POSTGRES_DB: ${PG_DB:-labdb}
       SNOWFLAKE_NODE: "3"
     ports: ["${BIND_ADDR:-127.0.0.1}:15453:5432"]
-    volumes: ["pgedge_data3:/var/lib/pgsql/17/data", "./ssl/pgedge:/tmp/ssl-src:ro"]
+    volumes: ["pgedge_data3:/var/lib/pgsql/19/data", "./ssl/pgedge:/tmp/ssl-src:ro"]
 
   haproxy_pgedge:
     image: haproxy:lts-alpine

@@ -1319,6 +1319,11 @@
 - **Date / Action**: `2026-12-21` (`ACT-408` / `#1171`) | **Root Cause**: `on_page_context()` emitted `en_root`; `render_root_sitemap_xml()` omitted `/fr/sitemap.xml`.
 - **Fix / Test**: Added `_counterpart_uri()` + `_src_to_url()` (`mkdocs_hooks.py`), added FR sitemap entry (`build_versioned_docs.py`), verified via `test_mkdocs_publishing.py`.
 
+### RCA-179 -- Citus 15.0.0 Shard Placement Drift & PG 19 PGDATA Shifts (`#1173`)
+- **Date / Action**: `2026-12-24` (`ACT-409` / `#1173`)
+- **Root Cause**: PG 18+ Citus moved `PGDATA` to `/var/lib/postgresql/<major>/docker` (`VOLUME /var/lib/postgresql`), pgEdge uses `/var/lib/pgsql/<major>/data`, and Citus 15.0.0 hashed `tenant_id=1` (`balance=1105`) onto `citus_worker2` while `test_citus.sh` hardcoded `REC_BAL="1000"`.
+- **Fix / Test**: Updated volume mounts (`citus`, `pgedge`), parameterized `$PGDATA` in `setup_pgedge.sh`, captured `EXP_W2_BAL` pre-outage in `test_citus.sh`, and added static mount guards in `test_repo_static.py`. Live `test_pgedge.sh` (`11/0/6`, PG `19.0`/`spock 5.0.15`), `test_citus.sh` (`9/0`, PG `19.0`/`Citus 15.0.0`), PG 18 smokes (`18-spock5-minimal` PG `18.7`/`5.0.15`, `15.0.0-pg18` PG `18.7`/`15.0.0`), and `make test-config` pass.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
