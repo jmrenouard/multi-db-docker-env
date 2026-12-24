@@ -83,7 +83,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| *None* | — | — | — | All current actions are completed and archived below. |
+| `ACT-417` | `2026-12-24` | `#1187` / `feat/issue-1187-pg19-logical` | `IN PROGRESS` | Add `pg19-logical` native cluster stack (PR 1: Compose/HAProxy/setup `Refs #1187`; PR 2: `tests/test_pg19_logical.sh` + `test_repo_static.py` + `RCA-185` `Closes #1187`). |
 
 ## 2. Completed Actions (`COMPLETED`)
 
