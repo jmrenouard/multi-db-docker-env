@@ -37,7 +37,7 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 | `SQL Workbench` | `view-workbench` | Independent per-node and proxy tabs across SQL/NoSQL engines, database picker, presets, `Ctrl+Enter`, history. |
 | `Test DBs` | `view-datasets` | `test_db` availability, primary injection, and node check for MySQL, MariaDB, Percona, PostgreSQL. |
 | `Admin` (`GR Admin`) | `view-admin` | 5 sub-tabs (`GR Cluster` for InnoDB GR, `Processlist`, `Schemas`, `Users`, `Variables`) adapted per engine. |
-| `Solutions` | `view-catalog` | 32 active solutions, KPI bar, filters, lifecycle jobs, and 2-tab workspace (`Nodes & Containers`, `Live Logs`). |
+| `Solutions` | `view-catalog` | 36 active solutions, KPI bar, filters, lifecycle jobs, and 2-tab workspace (`Nodes & Containers`, `Live Logs`). |
 | `Ops & Proxies` | `view-ops` | 3 sub-tabs: `Backup & Restore`, `Client Access`, `Proxies Inspector` (plus `/api/ops/proxies/{ctr}/raw`). |
 | `Auto 5s` / `Refresh` | `#btn-auto`, `#btn-ref` | Toggle 5-second polling or trigger immediate refresh. |
 | `Help: ON` / `OFF` | `#btn-help-toggle` | Show or hide inline `.help-desc` text and floating `#mdb-tooltip` overlays. |
@@ -84,11 +84,11 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 | `group_replication_member_weight` | `int` | `0`–`100` |
 | `max_connections` | `int` | `10`–`10000` |
 
-### Solutions Control Center (32 Environments) and 2-Tab Workspace
+### Solutions Control Center (36 Environments) and 2-Tab Workspace
 
 | Method | Path | Request / Query | Response / Codes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/catalog/solutions` | None | 32 active solutions, engine list, container counts (`200`). |
+| `GET` | `/api/catalog/solutions` | None | 36 active solutions, engine list, container counts (`200`). |
 | `POST` | `/api/catalog/lifecycle` | `{"env","action","confirm"}` | Async `up`, `stop`, `restart`, `down`, `delete`, `test` (`202`, `400`, `409`). |
 | `GET` | `/api/catalog/jobs` | None | Recent catalog lifecycle and dataset jobs (`200`). |
 | `GET` | `/api/catalog/jobs/{id}` | Path `{id}` | Single catalog job status and streamed logs (`200`, `404`). |
@@ -127,15 +127,15 @@ Source: [commands_ui.go](../../../cmd/mdb/commands_ui.go) and
 
 | Proxy / Stack | Proxy Container | RW / Entry Port | RO Port | Stats / API Port & URI | Direct Node Ports |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Standalone (11 envs) | `traefik-db-proxy` | `3306` / `5432` | — | `8088` (`/api/overview`) | Container internal |
+| Standalone (12 envs) | `traefik-db-proxy` | `3306` / `5432` | — | `8088` (`/api/overview`) | Container internal |
 | `innodb` (MySQL 8.4) | `haproxy_innodb` | `6446` | `6447` | `8407` (`/`) | `4411`–`4413` |
 | `innodb97` (MySQL 9.7) | `haproxy_innodb97` | `6946` | `6947` | `8410` (`/`) | `4911`–`4913` |
 | `galera` (MariaDB) | `haproxy_galera` | `3307` | — | `8404` (`/stats`) | `3511`–`3513` |
 | `repli` (MariaDB) | `haproxy_repli` | `3406` | `3407` | `8405` (`/stats`) | `3411`–`3413` |
-| `patroni` (PG 17) | `haproxy-patroni` | `5000` | `5001` | `7000` (`/` HTTPS) | Container internal |
-| `pgpool` (PG 17) | `pgpool`, `haproxy_pgpool` | `9999`, `5100` | `5101` | `8406` (`/stats`) | `5611`–`5613` |
+| `patroni` (PG 19) | `haproxy-patroni` | `5000` | `5001` | `7000` (`/` HTTPS) | Container internal |
+| `pgpool` (PG 19) | `pgpool`, `haproxy_pgpool` | `9999`, `5100` | `5101` | `8406` (`/stats`) | `5611`–`5613` |
 | `mongo` / `mongo8` | `haproxy_mongo` / `haproxy_mongo8` | `27100` / `27200` | — | `8408` / `8409` (`/`) | `27411`–`27413` / `27511`–`27513` |
-| `pg-birep` / `pg18-birep` | `haproxy_pg_birep` / `haproxy_pg18_birep` | `15440` / `15540` | — | `15449` / `15549` (`/stats`) | `15441`–`15442` / `15541`–`15542` |
+| `pg-birep` / `pg18-birep` / `pg19-birep` | `haproxy_pg_birep` / `haproxy_pg18_birep` / `haproxy_pg19_birep` | `15440` / `15540` / `15640` | — | `15449` / `15549` / `15649` (`/stats`) | `15441`–`15442` / `15541`–`15542` / `15641`–`15642` |
 | `pgedge` / `cockroach` / `yugabyte` | `haproxy_pgedge` / `haproxy_cockroach` / `haproxy_yugabyte` | `15450` / `15480` / `15470` | — | `15459` / `15489` / `15479` (`/stats`) | `15451`–`15453` / `15481`–`15483` / `15471`–`15473` |
 
 ## Group Replication Layer-7 HAProxy Health Checks

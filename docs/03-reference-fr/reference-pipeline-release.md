@@ -36,8 +36,8 @@ flowchart LR
 
 | Sortie `validate` | Source | Exemple |
 | :--- | :--- | :--- |
-| `tag` | Tag normalisé préfixé `v` | `v2.6.4` |
-| `version` | Version sémantique sans `v` | `2.6.4` |
+| `tag` | Tag normalisé préfixé `v` | `v2.8.0` |
+| `version` | Version sémantique sans `v` | `2.8.0` |
 | `prerelease` | `true` si `-` présent dans la version | `false` |
 
 ### Actifs empaquetés

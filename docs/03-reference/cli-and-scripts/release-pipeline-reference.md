@@ -38,8 +38,8 @@ flowchart LR
 
 | `validate` Output | Source | Example |
 | :--- | :--- | :--- |
-| `tag` | Normalized `v`-prefixed tag | `v2.6.4` |
-| `version` | Semantic version without `v` | `2.6.4` |
+| `tag` | Normalized `v`-prefixed tag | `v2.8.0` |
+| `version` | Semantic version without `v` | `2.8.0` |
 | `prerelease` | `true` if `-` exists in version | `false` |
 
 ### Packaged Release Assets
