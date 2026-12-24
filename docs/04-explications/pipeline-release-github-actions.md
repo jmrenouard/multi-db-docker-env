@@ -39,8 +39,8 @@ flowchart LR
 
 | Sortie `validate` | Origine | Exemple |
 | :--- | :--- | :--- |
-| `tag` | Tag normalisé avec préfixe `v` | `v2.6.4` |
-| `version` | Version sémantique sans `v` | `2.6.4` |
+| `tag` | Tag normalisé avec préfixe `v` | `v2.8.0` |
+| `version` | Version sémantique sans `v` | `2.8.0` |
 | `prerelease` | `true` si la version inclut `-` | `false` |
 
 ### Actifs produits

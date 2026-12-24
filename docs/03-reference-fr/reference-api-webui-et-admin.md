@@ -36,7 +36,7 @@ Source : [commands_ui.go](../../cmd/mdb/commands_ui.go) et [server.go](../../pkg
 | `Workbench SQL` | `view-workbench` | Onglets par nœud et proxy, base cible, modèles, `Ctrl+Enter`, historique. |
 | `Bases test_db` | `view-datasets` | Disponibilité `test_db`, injection et contrôle sur MySQL, MariaDB, Percona, PG. |
 | `Admin` (`Admin GR`) | `view-admin` | 5 onglets (`GR Cluster`, `Processlist`, `Schemas`, `Users`, `Variables`) selon moteur. |
-| `Solutions` | `view-catalog` | 32 solutions, filtres, jobs et espace à 2 onglets (`Nœuds`, `Logs Direct`). |
+| `Solutions` | `view-catalog` | 36 solutions, filtres, jobs et espace à 2 onglets (`Nœuds`, `Logs Direct`). |
 | `Ops & Proxies` | `view-ops` | `Sauvegarde`, `Accès client`, `Inspecteur Proxies` et `/api/ops/proxies/{ctr}/raw`. |
 | `Auto 5s` / `Actualiser` | `#btn-auto`, `#btn-ref` | Active le rafraîchissement 5s ou lance un appel immédiat. |
 | `Aide: ON` / `OFF` | `#btn-help-toggle` | Affiche ou masque les aides `.help-desc` et infobulles `#mdb-tooltip`. |
@@ -83,11 +83,11 @@ Source : [commands_ui.go](../../cmd/mdb/commands_ui.go) et [server.go](../../pkg
 | `group_replication_member_weight` | `int` | `0`–`100` |
 | `max_connections` | `int` | `10`–`10000` |
 
-### Centre Solutions (32 environnements) et espace à 2 onglets
+### Centre Solutions (36 environnements) et espace à 2 onglets
 
 | Méthode | Chemin | Requête / Paramètre | Réponse / Codes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/catalog/solutions` | `Aucun` | 32 solutions actives, moteurs, compteurs conteneurs (`200`). |
+| `GET` | `/api/catalog/solutions` | `Aucun` | 36 solutions actives, moteurs, compteurs conteneurs (`200`). |
 | `POST` | `/api/catalog/lifecycle` | `{"env","action","confirm"}` | Actions `up`, `stop`, `restart`, `down`, `delete`, `test` (`202`, `400`, `409`). |
 | `GET` | `/api/catalog/jobs` | `Aucun` | Jobs récents du catalogue (`200`). |
 | `GET` | `/api/catalog/jobs/{id}` | `{id}` | État et journaux d'un job catalogue (`200`, `404`). |
