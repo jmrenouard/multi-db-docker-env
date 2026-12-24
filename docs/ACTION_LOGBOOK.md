@@ -83,9 +83,12 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| `ACT-417` | `2026-12-24` | `#1187` / `feat/issue-1187-pg19-logical` | `IN PROGRESS` | Add `pg19-logical` native cluster stack (PR 1: Compose/HAProxy/setup `Refs #1187`; PR 2: `tests/test_pg19_logical.sh` + `test_repo_static.py` + `RCA-185` `Closes #1187`). |
+| *None* | — | — | — | All current actions are completed and archived below. |
 
 ## 2. Completed Actions (`COMPLETED`)
+
+### ACT-417 -- Add `pg19-logical` Native Logical Replication Stack (`#1187`)
+- **Meta**: `2026-12-24` | `#1187` | `test/issue-1187-pg19-logical-guards` | PR `#1188` added `docker-compose-pg19-logical.yml`, `conf/haproxy/pg19_logical.cfg`, and `scripts/pg19_logical/setup_pg19_logical.sh`; PR `#1189` added `tests/test_pg19_logical.sh` (`23/0/7`, `FOR ALL SEQUENCES`, `REFRESH SEQUENCES`, `pg_stat_subscription_stats`, `origin=none`, `substream=p`, `verify-ca` TLS, `L1-L8`, `T11-T18`) and `RCA-185`; PR 2b added `test_repo_static.py` PG 19 guards; `make test-config`, `go test ./...`, `unittest` pass (`Closes #1187`).
 
 ### ACT-416 -- Add `postgres19` & `pg19-streaming` Native Stack (`#1183`)
 - **Meta**: `2026-12-24` | `#1183` | `test/issue-1183-pg19-streaming-guards` | PR `#1184` added `postgres19` + `pg19-streaming` Compose/HAProxy/setup; PR `#1185` added `tests/test_pg19_streaming.sh` (`22/0/5`, `L1-L8`, `T11-T18`, `WAIT FOR LSN`, `REPACK`, `effective_wal_level`, `pg_promote()`), `100755` script modes, and `RCA-184`; PR 2b added `test_repo_static.py` PG 19 guards; `make test-config`, `go test ./...`, `unittest` pass (`Closes #1183`).
