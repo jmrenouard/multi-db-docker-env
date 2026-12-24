@@ -1319,6 +1319,13 @@
 - **Date / Action**: `2026-12-21` (`ACT-408` / `#1171`) | **Root Cause**: `on_page_context()` emitted `en_root`; `render_root_sitemap_xml()` omitted `/fr/sitemap.xml`.
 - **Fix / Test**: Added `_counterpart_uri()` + `_src_to_url()` (`mkdocs_hooks.py`), added FR sitemap entry (`build_versioned_docs.py`), verified via `test_mkdocs_publishing.py`.
 
+### RCA-179 -- Citus 15.0.0 PG 19 Shard Placement Drift in Worker Outage Test & PGDATA Volume Shifts (`#1173`)
+- **Date / Linked Action**: `2026-12-24` (`ACT-409` / `#1173`)
+- **Observed Symptom**: Upgrading `pgedge` to `19-spock5-minimal` and `citus` to `15.0.0-pg19` changed container `PGDATA` layouts, and `tests/test_citus.sh` failed `Worker Outage & Recovery` with `rec=1105` against hardcoded `1000`.
+- **Root Cause Analysis**: PG 18+ Citus images store `PGDATA` under `/var/lib/postgresql/<major>/docker` (exposing `/var/lib/postgresql` as `VOLUME`), pgEdge uses `/var/lib/pgsql/<major>/data`, and Citus 15.0.0 hashed `tenant_id=1` (incremented to `balance=1105` earlier in the test) onto `citus_worker2` while `tests/test_citus.sh` assumed `TW2` still held `1000`.
+- **Applied Change / Fix**: Updated volume mounts (`docker-compose-pgedge.yml` -> `/var/lib/pgsql/19/data`, `docker-compose-citus.yml` -> `/var/lib/postgresql`), parameterized `$PGDATA` in `scripts/pgedge/setup_pgedge.sh`, captured `EXP_W2_BAL` prior to `docker stop citus_worker2` in `tests/test_citus.sh`, and synced `cmd/mdb/commands_images.go` & `pkg/catalog/catalog.go`.
+- **Result & Non-Regression Test**: Live `test_pgedge.sh` (`11` PASS, `0` FAIL, `6` EXPECTED_LIMITATION on PG `19.0` + `spock 5.0.15`), live `test_citus.sh` (`9/9` PASS on PG `19.0` + `Citus 15.0.0`), PG 18 smoke checks (`18-spock5-minimal` PG `18.7`/`spock 5.0.15`; `15.0.0-pg18` PG `18.7`/`Citus 15.0.0`), and `make test-config` pass 100%.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

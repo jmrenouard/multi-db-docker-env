@@ -1,5 +1,5 @@
 #!/bin/bash
-# test_citus.sh - Functional and empirical limits suite for Citus 14.2 (PG 17)
+# test_citus.sh - Functional and empirical limits suite for Citus 15.0 (PG 19)
 set -euo pipefail
 [ -f .env ] && { set -a; . ./.env; set +a; }
 PG_PASS="${DB_ROOT_PASSWORD:-rootpass}"
@@ -109,6 +109,7 @@ while IFS='|' read -r st nm dt; do [ -n "$st" ] && rec "$st" "$nm" "$dt"; done <
 
 TW1=$(rsql "$CH" "$CP" "SELECT t FROM generate_series(1,20) t WHERE get_shard_id_for_distribution_column('citus_accounts',t) IN (SELECT s.shardid FROM pg_dist_shard s JOIN pg_dist_placement p ON s.shardid=p.shardid JOIN pg_dist_node n ON p.groupid=n.groupid WHERE s.logicalrelid='citus_accounts'::regclass AND n.nodename='citus_worker1') LIMIT 1;")
 TW2=$(rsql "$CH" "$CP" "SELECT t FROM generate_series(1,20) t WHERE get_shard_id_for_distribution_column('citus_accounts',t) IN (SELECT s.shardid FROM pg_dist_shard s JOIN pg_dist_placement p ON s.shardid=p.shardid JOIN pg_dist_node n ON p.groupid=n.groupid WHERE s.logicalrelid='citus_accounts'::regclass AND n.nodename='citus_worker2') LIMIT 1;")
+EXP_W2_BAL=$(rsql "$CH" "$CP" "SELECT balance FROM citus_accounts WHERE tenant_id=$TW2 AND id=1;")
 
 docker stop citus_worker2 >/dev/null
 REF_UP=$(rsql "$CH" "$CP" "SELECT count(*) FROM citus_currencies;")
@@ -119,7 +120,7 @@ W2_LINE=$(echo "$W2_ERR" | grep -E "ERROR:|FATAL:" | head -n 1 || echo "$W2_ERR"
 docker start citus_worker2 >/dev/null
 for _ in $(seq 1 30); do docker exec citus_worker2 pg_isready -U postgres -d "$DB" >/dev/null 2>&1 && break; sleep 1; done
 REC_BAL=$(rsql "$CH" "$CP" "SELECT balance FROM citus_accounts WHERE tenant_id=$TW2 AND id=1;")
-if [ "$REF_UP" = "2" ] && [ -n "$W1_OK" ] && echo "$W2_ERR" | grep -qi "ERROR\|connection" && [ "$REC_BAL" = "1000" ]; then
+if [ "$REF_UP" = "2" ] && [ -n "$W1_OK" ] && echo "$W2_ERR" | grep -qi "ERROR\|connection" && [ -n "$EXP_W2_BAL" ] && [ "$REC_BAL" = "$EXP_W2_BAL" ]; then
     rec "PASS" "Worker Outage & Recovery" "ref_reads=$REF_UP healthy_w1_bal=$W1_OK stopped_w2_err=\"$W2_LINE\" recovered_w2_bal=$REC_BAL"
 else
     rec "FAIL" "Worker Outage & Recovery" "ref=$REF_UP w1=$W1_OK err=$W2_LINE rec=$REC_BAL"

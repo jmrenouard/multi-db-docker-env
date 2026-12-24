@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-409 -- Upgrade pgEdge (Spock 5.0.15 / PG 19) & Citus (15.0.0 / PG 19) with PG 18 Verification (`#1173`)
+- **Meta**: `2026-12-24` | `#1173` | `feat/issue-1173-upgrade-pgedge-citus` | upgraded `docker-compose-pgedge.yml` to `ghcr.io/pgedge/pgedge-postgres:19-spock5-minimal` (`/var/lib/pgsql/19/data`), parameterized `PGDATA` in `scripts/pgedge/setup_pgedge.sh`, upgraded `docker-compose-citus.yml` to `citusdata/citus:15.0.0-pg19` (`/var/lib/postgresql`), fixed pre-outage `EXP_W2_BAL` capture in `tests/test_citus.sh`, synced `cmd/mdb/commands_images.go` & `pkg/catalog/catalog.go`, verified live `test_pgedge.sh` (`11/0/6`, PG `19.0`, `spock 5.0.15`, `snowflake 2.6.1`), live `test_citus.sh` (`9/0`, PG `19.0`, `Citus 15.0.0`), PG 18 smoke checks (`18-spock5-minimal` PG `18.7`/`spock 5.0.15`; `15.0.0-pg18` PG `18.7`/`Citus 15.0.0`), and `make test-config` (`< 15K`).
+
 ### ACT-408 -- Subpage `hreflang` & Root FR Sitemap Index (`#1171`)
 - **Meta**: `2026-12-21` | `#1171` | `fix/issue-1171-subpage-hreflang-fr-sitemap` | scoped `hreflang` to each subpage's URL + existing counterpart (`scripts/mkdocs_hooks.py`), added `/fr/sitemap.xml` to root index (`scripts/build_versioned_docs.py`), added E2E assertions, logged `RCA-178`.
 
