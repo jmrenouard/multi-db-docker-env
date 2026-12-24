@@ -48,7 +48,7 @@ func TestImagesCmd(t *testing.T) {
 		{[]string{"build"}, 7, "scripts/Dockerfile.bench"}, {[]string{"build", "mariadb"}, 1, "mariadb_ssh:004"},
 		{[]string{"build", "bucardo"}, 2, "Dockerfile.pg"}, {[]string{"build", "patroni"}, 3, "Dockerfile.postgresql"},
 		{[]string{"build", "bench"}, 1, "pgbench-sysbench"}, {[]string{"pull"}, 24, "traefik:v3"},
-		{[]string{"pull", "standalone"}, 12, "postgres:18"}, {[]string{"pull", "clusters"}, 10, "dbinvent/yt:1.21.3"},
+		{[]string{"pull", "standalone"}, 12, "postgres:18"}, {[]string{"pull", "clusters"}, 10, "dbinvent/yt:1.21.23"},
 		{[]string{"pull", "helpers"}, 2, "postgres:17-alpine"},
 	} {
 		mock.Calls, out = nil, bytes.Buffer{}

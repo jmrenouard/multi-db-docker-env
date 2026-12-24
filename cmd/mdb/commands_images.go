@@ -67,9 +67,9 @@ var e2eImages = []imageSpec{
 	kImg("pgpool/pgpool:4.4.3", "pgpool"),
 	kImg("ghcr.io/pgedge/pgedge-postgres:19-spock5-minimal", "pgedge"),
 	kImg("citusdata/citus:15.0.0-pg19", "citus"),
-	kImg("cockroachdb/cockroach:latest-v25.4", "cockroach"),
-	kImg("yugabytedb/yugabyte:2026.1.3.0-b100", "yugabyte"),
-	kImg("dbinvent/yt:1.21.3", "yt-cluster"),
+	kImg("cockroachdb/cockroach:latest-v26.4", "cockroach"),
+	kImg("yugabytedb/yugabyte:2026.1.3.3-b3", "yugabyte"),
+	kImg("dbinvent/yt:1.21.23", "yt-cluster"),
 	hImg("postgres:17-alpine", "test-patroni,test-pgpool"),
 	hImg("alpine:latest", "clean,gen-pki"),
 }

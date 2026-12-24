@@ -3,7 +3,7 @@ networks:
     driver: bridge
 
 x-yt-common: &yt-common
-  image: dbinvent/yt:1.21.3
+  image: dbinvent/yt:1.21.23
   restart: unless-stopped
   cap_add:
     - NET_ADMIN

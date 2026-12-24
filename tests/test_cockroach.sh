@@ -35,6 +35,7 @@ res = lambda ok, nm, dt: print(f"{'PASS' if ok else 'FAIL'}|{nm}|{dt}")
 
 with cx(h1, p1) as c:
     ver = c.execute("SELECT version();").fetchone()[0].split(" on ")[0]
+    c.execute("SET allow_unsafe_internals = true;")
     live = c.execute("SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;").fetchone()[0]
     rf3 = any("num_replicas = 3" in str(r) for r in c.execute("SHOW ZONE CONFIGURATION FROM RANGE default;").fetchall())
 ctx = ssl.create_default_context(cafile="ssl/cockroach/ca.crt")
@@ -157,7 +158,7 @@ except Exception as e: print(f\"HALTED({getattr(e,'sqlstate','TIMEOUT')}:{str(e)
 docker start crdb_node2 crdb_node3 >/dev/null
 for _ in $(seq 1 45); do
     LIVE=$(docker exec crdb_node1 /cockroach/cockroach sql --certs-dir=/cockroach/certs --host=crdb_node1:26257 \
-        -e "SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;" --format=tsv 2>/dev/null | tail -n 1 || echo "0")
+        -e "SET allow_unsafe_internals = true; SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;" --format=tsv 2>/dev/null | tail -n 1 || echo "0")
     [ "${LIVE:-0}" = "3" ] && break; sleep 2
 done
 REC_OK=$(run_py "

@@ -217,9 +217,9 @@ var baseEnvs = []Environment{
 	pgLab("pgedge", "19", "pgedge_node1", "pgedge/setup_pgedge.sh", "PG 19 pgEdge Spock 5 mesh", 15450, pgCerts("ssl/pgedge")),
 	pgLab("bucardo", "17", "bucardo_node1", "bucardo/setup_bucardo.sh", "PG 17 Bucardo 5 multi-master", 15461, pgCerts("ssl/bucardo")),
 	pgLab("citus", "19", "citus_coord", "citus/setup_citus.sh", "Citus 15.0 distributed PG 19", 15490, pgCerts("ssl/citus")),
-	cEnv("cockroach", "cockroachdb", "25.4", "", "crdb_node1", "cockroach/setup_cockroach.sh", "CockroachDB v25.4 3-node Raft", 15481, crCerts),
-	cEnv("yugabyte", "yugabytedb", "2026.1.3", "", "yb_node1", "yugabyte/setup_yugabyte.sh", "YugabyteDB 2026.1.3 3-node Raft", 15471, ybCerts),
-	pgLab("yt-cluster", "18.7", "yt1", "yt_cluster/setup_yt_cluster.sh", "YT Cluster 1.21.3 (PG 18.7) active-active", 5491, pgCerts("ssl/yt-cluster")),
+	cEnv("cockroach", "cockroachdb", "26.4", "", "crdb_node1", "cockroach/setup_cockroach.sh", "CockroachDB v26.4 3-node Raft", 15481, crCerts),
+	cEnv("yugabyte", "yugabytedb", "2026.1.3.3", "", "yb_node1", "yugabyte/setup_yugabyte.sh", "YugabyteDB 2026.1.3.3 3-node Raft", 15471, ybCerts),
+	pgLab("yt-cluster", "18.7", "yt1", "yt_cluster/setup_yt_cluster.sh", "YT Cluster 1.21.23 (PG 18.7) active-active", 5491, pgCerts("ssl/yt-cluster")),
 
 	eEnv("mysql57", "mysql", "5.7", "2023-10-31", "mysql84, mysql97", "MySQL 5.7 (EOL)"),
 	eEnv("mysql80", "mysql", "8.0", "2026-04-30", "mysql84, mysql97", "MySQL 8.0 (EOL)"),

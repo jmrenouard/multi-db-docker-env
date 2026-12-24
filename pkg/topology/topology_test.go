@@ -37,7 +37,7 @@ func TestRegistry_Default(t *testing.T) {
 			t.Fatalf("invalid %s", name)
 		}
 	}
-	if crdb, _ := r.Get("cockroach"); !strings.Contains(crdb.Description(), "v25.4") {
+	if crdb, _ := r.Get("cockroach"); !strings.Contains(crdb.Description(), "v26.4") {
 		t.Fatalf("stale cockroach: %s", crdb.Description())
 	}
 	if _, err := r.Get("none"); err == nil {

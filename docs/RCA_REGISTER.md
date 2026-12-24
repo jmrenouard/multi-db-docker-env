@@ -1324,6 +1324,10 @@
 - **Root Cause**: PG 18+ Citus moved `PGDATA` to `/var/lib/postgresql/<major>/docker` (`VOLUME /var/lib/postgresql`), pgEdge uses `/var/lib/pgsql/<major>/data`, and Citus 15.0.0 hashed `tenant_id=1` (`balance=1105`) onto `citus_worker2` while `test_citus.sh` hardcoded `REC_BAL="1000"`.
 - **Fix / Test**: Updated volume mounts (`citus`, `pgedge`), parameterized `$PGDATA` in `setup_pgedge.sh`, captured `EXP_W2_BAL` pre-outage in `test_citus.sh`, and added static mount guards in `test_repo_static.py`. Live `test_pgedge.sh` (`11/0/6`, PG `19.0`/`spock 5.0.15`), `test_citus.sh` (`9/0`, PG `19.0`/`Citus 15.0.0`), PG 18 smokes (`18-spock5-minimal` PG `18.7`/`5.0.15`, `15.0.0-pg18` PG `18.7`/`15.0.0`), and `make test-config` pass.
 
+### RCA-180 -- CRDB `v26.4` `crdb_internal` (`42501`), YB PG 15 Ceiling & YT `1.21.23` PG 18.7 (`#1175`)
+- **Date / Action**: `2026-12-24` (`ACT-410` / `#1175`) | **Root Cause**: `cockroach:latest-v26.4` (`v26.4.3`) restricts `crdb_internal.gossip_nodes` (`42501`); `yugabyte:2026.1.3.3-b3` stays on PG 15 YSQL (`15.12-YB-2026.1.3.3-b0`); `dbinvent/yt:1.21.23` ships PG `18.7` (`yt_cluster 1.21`) with no PG 19 image upstream.
+- **Fix / Test**: Added `SET allow_unsafe_internals = true;` (`setup_cockroach.sh`, `test_cockroach.sh`, `pkg/dbclient/postgres.go`), updated Compose/catalog/matrix tags and tests; live `test_cockroach` (`10/0`), `test_yugabyte` (`9/0`), `test_yt_cluster` (`13/0/5`), `make test-config`, `go test -race`, and `unittest` pass.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
