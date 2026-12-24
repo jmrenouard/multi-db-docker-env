@@ -87,8 +87,8 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
-### ACT-414 -- Switch PgPool-II Cluster to PostgreSQL 19 & PGDG `pgpool2` 4.7.4 (`#1177`)
-- **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-pgpool-switchover` | switched `docker-compose-pgpool.yml` (`postgres:19`, `:/var/lib/postgresql`, `multi-db-pgpool:latest`, `/tmp/ssl-src`), `setup_replication.sh` (`/var/lib/postgresql/19/docker`), `test_pgpool.sh` (`postgres:19-alpine` + HAProxy `/dev/tcp` fallback), `commands_images*.go` (removed legacy `pgpool/pgpool:4.4.3` & `postgres:17-alpine`), and `test_repo_static.py`; verified live `test_pgpool.sh` (`25/0`), PG 18 `postgresql-18-pgpool2 4.7.4` (`RCA-183`), `make test-config`, `go test ./...`, `unittest` (`Closes #1177`).
+### ACT-414 -- Switch PgPool-II Cluster & WebUI Switchover to PG 19 / `pgpool2` 4.7.4 (`#1177`)
+- **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-pgpool-switchover` | switched `docker-compose-pgpool.yml` (`postgres:19`, `:/var/lib/postgresql`, `multi-db-pgpool:latest`), `setup_replication.sh`, `test_pgpool.sh` (`25/0`), `pkg/webui/engine_exec.go` (`switchoverPgPool` PG 19/17 fallback), `catalog_admin_test.go`, `test_repo_static.py`; `make test-config`, `go test ./...`, `unittest` pass (`<15K`; stale `commands_images` cleanup next).
 
 ### ACT-413 -- Register `multi-db-pgpool:latest` (`4.7.4`) & PG 19 Catalog/Topology (`#1177`)
 - **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-pgpool-pg19` | registered `multi-db-pgpool:latest` + `postgres:19` in `commands_images.go` / `commands_images_test.go` (keeping `pgpool/pgpool:4.4.3` until Compose switchover PR) and updated `catalog.go` (`pgpool` `19`, `ComposeBuild: true`) + `pkg/topology/pgpool.go`; `make test-config`, `go test ./...`, and `unittest` pass (`< 15K`).
