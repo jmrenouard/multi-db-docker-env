@@ -48,12 +48,13 @@ else
     docker exec "$PRIMARY_HOST" psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE \"${REPLI_USER//\"/\"\"}\" WITH REPLICATION LOGIN PASSWORD '${ESC_PASS}';"
 fi
 
+PGD="/var/lib/postgresql/19/docker"
 # Ensure pg_hba.conf allows replication
-if docker exec "$PRIMARY_HOST" grep -q "$REPLI_USER" /var/lib/postgresql/data/pg_hba.conf 2>/dev/null; then
+if docker exec "$PRIMARY_HOST" grep -q "$REPLI_USER" "$PGD/pg_hba.conf" 2>/dev/null; then
     echo "✅ pg_hba.conf already configured for replication."
 else
     echo ">> Configuring pg_hba.conf for replication access..."
-    docker exec -e R_USER="$REPLI_USER" "$PRIMARY_HOST" bash -c 'printf "host replication %s 10.8.0.0/24 md5\nhost all all 10.8.0.0/24 md5\n" "$R_USER" >> /var/lib/postgresql/data/pg_hba.conf'
+    docker exec -e R_USER="$REPLI_USER" -e PGD="$PGD" "$PRIMARY_HOST" bash -c 'printf "host replication %s 10.8.0.0/24 md5\nhost all all 10.8.0.0/24 md5\n" "$R_USER" >> "$PGD/pg_hba.conf"'
     docker exec "$PRIMARY_HOST" psql -U postgres -c "SELECT pg_reload_conf();"
 fi
 
@@ -82,8 +83,8 @@ for standby in "${STANDBYS[@]}"; do
     docker stop "$standby" >/dev/null
     docker run --rm --volumes-from "$standby" --network "$NET" \
         -e PGPASSWORD="$REPLI_PASS" -e P_HOST="$PRIMARY_HOST" -e P_PORT="$PRIMARY_PORT" \
-        -e R_USER="$REPLI_USER" -e R_SLOT="$SLOT_NAME" postgres:17 \
-        bash -c 'find /var/lib/postgresql/data -mindepth 1 -delete && chown postgres:postgres /var/lib/postgresql/data && chmod 700 /var/lib/postgresql/data && exec gosu postgres pg_basebackup -h "$P_HOST" -p "$P_PORT" -U "$R_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R -S "$R_SLOT"'
+        -e R_USER="$REPLI_USER" -e R_SLOT="$SLOT_NAME" postgres:19 \
+        bash -c 'find /var/lib/postgresql/19/docker -mindepth 1 -delete && chown postgres:postgres /var/lib/postgresql/19/docker && chmod 700 /var/lib/postgresql/19/docker && exec gosu postgres pg_basebackup -h "$P_HOST" -p "$P_PORT" -U "$R_USER" -D /var/lib/postgresql/19/docker -Fp -Xs -P -R -S "$R_SLOT"'
     docker start "$standby" >/dev/null
     echo "✅ Base backup completed and $standby started."
 done

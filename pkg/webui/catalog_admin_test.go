@@ -62,10 +62,10 @@ const sampleDockerPS = "" +
 	"node1\tpatroni:17\trunning\tUp 8m\t5432/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=node1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
 	"node2\tpatroni:17\texited\tExited (0)\t\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=node2,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
 	"etcd1\tetcd:3.5\trunning\tUp 8m\t2379/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=etcd1,com.docker.compose.project.config_files=/repo/docker-compose-patroni.yml\n" +
-	"pg_node1\tpostgres:17\trunning\tUp 4m\t5611->5432/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=pg_node1,com.docker.compose.project.config_files=/repo/docker-compose-pgpool.yml\n" +
-	"pg_node2\tpostgres:17\trunning\tUp 4m\t\tcom.docker.compose.service=pg_node2,com.docker.compose.project.config_files=docker-compose-pgpool.yml\n" +
-	"pg_node3\tpostgres:17\trunning\tUp 4m\t\tcom.docker.compose.service=pg_node3,com.docker.compose.project.config_files=docker-compose-pgpool.yml\n" +
-	"pgpool\tpgpool:4.4\trunning\tUp 4m\t9999->9999/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=pgpool,com.docker.compose.project.config_files=/repo/docker-compose-pgpool.yml\n" +
+	"pg_node1\tpostgres:19\trunning\tUp 4m\t5611->5432/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=pg_node1,com.docker.compose.project.config_files=/repo/docker-compose-pgpool.yml\n" +
+	"pg_node2\tpostgres:19\trunning\tUp 4m\t\tcom.docker.compose.service=pg_node2,com.docker.compose.project.config_files=docker-compose-pgpool.yml\n" +
+	"pg_node3\tpostgres:19\trunning\tUp 4m\t\tcom.docker.compose.service=pg_node3,com.docker.compose.project.config_files=docker-compose-pgpool.yml\n" +
+	"pgpool\tmulti-db-pgpool:latest\trunning\tUp 4m\t9999->9999/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=pgpool,com.docker.compose.project.config_files=/repo/docker-compose-pgpool.yml\n" +
 	"mongo1\tmongo:7.0\trunning\tUp 6m\t27411->27017/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=mongo1,com.docker.compose.project.config_files=/repo/docker-compose-mongo-rs.yml\n" +
 	"crdb_node1\tcockroach:25.4\trunning\tUp 6m\t15481->26257/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=crdb_node1,com.docker.compose.project.config_files=/repo/docker-compose-cockroach.yml\n" +
 	"yb_node1\tyugabyte:2026.1\trunning\tUp 6m\t15471->5433/tcp\tcom.docker.compose.project=multi-db-docker-env,com.docker.compose.service=yb_node1,com.docker.compose.project.config_files=/repo/docker-compose-yugabyte.yml\n" +
@@ -404,7 +404,7 @@ func TestSolutionLogsNodeAndSwitchover(t *testing.T) {
 			t.Fatalf("missing %q", w)
 		}
 	}
-	for _, w := range []string{"pg_promote(true, 15)", "ON_ERROR_STOP on", "ALTER SYSTEM SET primary_conninfo", "stop pg_node1", "start pg_node1", "restart pgpool", "standby.signal"} {
+	for _, w := range []string{"pg_promote(true, 15)", "ON_ERROR_STOP on", "ALTER SYSTEM SET primary_conninfo", "stop pg_node1", "start pg_node1", "restart pgpool", "standby.signal", "postgres:19", "/var/lib/postgresql/19/docker"} {
 		if !strings.Contains(calls.String(), w) {
 			t.Fatalf("missing %q", w)
 		}

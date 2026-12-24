@@ -898,9 +898,9 @@ func (s *Server) switchoverPgPool(ctx context.Context, ctrs, running []catContai
 			}
 		}
 	}
-	sh := fmt.Sprintf("set -e\nD=/var/lib/postgresql/data\ntouch \"$D/standby.signal\"\ngrep -vE '^(primary_conninfo|primary_slot_name)' \"$D/postgresql.auto.conf\" > /tmp/a.conf 2>/dev/null || true\ncat <<'__MDB__' >> /tmp/a.conf\nprimary_conninfo = '%s'\nprimary_slot_name = '%s'\n__MDB__\nmv /tmp/a.conf \"$D/postgresql.auto.conf\"\nchown postgres:postgres \"$D/standby.signal\" \"$D/postgresql.auto.conf\"\n",
+	sh := fmt.Sprintf("set -e\nD=/var/lib/postgresql/19/docker; [ -d \"$D\" ] || D=/var/lib/postgresql/data\ntouch \"$D/standby.signal\"\ngrep -vE '^(primary_conninfo|primary_slot_name)' \"$D/postgresql.auto.conf\" > /tmp/a.conf 2>/dev/null || true\ncat <<'__MDB__' >> /tmp/a.conf\nprimary_conninfo = '%s'\nprimary_slot_name = '%s'\n__MDB__\nmv /tmp/a.conf \"$D/postgresql.auto.conf\"\nchown postgres:postgres \"$D/standby.signal\" \"$D/postgresql.auto.conf\"\n",
 		escConn, pgSlotName(oldPrimary))
-	if err := chk(s.cfg.Runner.Run(ctx, []byte(sh), "docker", "run", "--rm", "-i", "--volumes-from", oldPrimary, "postgres:17", "sh")); err != nil {
+	if err := chk(s.cfg.Runner.Run(ctx, []byte(sh), "docker", "run", "--rm", "-i", "--volumes-from", oldPrimary, "postgres:19", "sh")); err != nil {
 		return true, target, "", err
 	}
 	if err := chk(s.cfg.Runner.Run(ctx, nil, "docker", "start", oldPrimary)); err != nil {
