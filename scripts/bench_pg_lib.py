@@ -5,6 +5,7 @@ import csv
 import os
 import re
 import shlex
+import shutil
 import subprocess as sp
 import time
 from pathlib import Path
@@ -29,6 +30,39 @@ def sh(c, chk=True):
 
 def de(ct, a, pw="", chk=True): return sh(["docker", "exec", "-e", f"PGPASSWORD={pw}", ct, *a], chk)
 def bc(a, pw="", chk=True): return de("bench_client", a, pw, chk)
+
+
+_PKI_MARKERS = {
+    "cockroach": ("ca.crt", "node.crt"),
+    "yugabyte": ("ca.crt", "node.yb-node1.crt"),
+    "patroni": ("ca.crt", "postgresql-server.crt"),
+}
+
+
+def ensure_pki(pki_topo, root_dir, sh_fn=None):
+    """Ensure TLS certificates exist for a compose topology via mdb pki gen."""
+    if not isinstance(pki_topo, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", pki_topo):
+        raise ValueError(f"Invalid PKI topology: {pki_topo!r}")
+    root = Path(root_dir)
+    sub = root / "env" / "multi-db-docker-env"
+    base = sub if ((sub / "mdb").is_file() or (sub / "cmd" / "mdb").is_dir()) else root
+    ssl_dir = base / "ssl"
+    ca_f, srv_f = _PKI_MARKERS.get(pki_topo, ("ca-cert.pem", "server.crt"))
+    ca_p, srv_p = ssl_dir / pki_topo / ca_f, ssl_dir / pki_topo / srv_f
+    if ca_p.is_file() and srv_p.is_file():
+        return
+    mdb = base / "mdb"
+    if mdb.is_file():
+        cmd = [str(mdb), "pki", "gen", pki_topo, "--dir", str(ssl_dir)]
+    elif shutil.which("go") and (base / "cmd" / "mdb").is_dir():
+        cmd = ["go", "-C", str(base), "run", "./cmd/mdb", "pki", "gen", pki_topo, "--dir", str(ssl_dir)]
+    else:
+        raise RuntimeError(f"Cannot generate PKI for {pki_topo}: missing mdb binary and go toolchain in {base}")
+    res = (sh_fn or sh)(cmd)
+    if isinstance(res, sp.CompletedProcess) and res.returncode != 0:
+        raise RuntimeError(f"PKI generation failed for {pki_topo} (rc={res.returncode}): {res.stderr.strip()}")
+    if sh_fn is None and not (ca_p.is_file() and srv_p.is_file()):
+        raise RuntimeError(f"PKI generation for {pki_topo} did not produce {ca_p} and {srv_p}")
 
 
 def launch_client_container(name, net, img, root_dir, crdb=False, cap_net_admin=False, owner="", extra_args=(), cmd_args=(), sh_fn=None):
@@ -241,17 +275,17 @@ def reset_ds(t, hs, pt, u, pw):
             pq(h, pt, u, pw, sql)
         bctl("start")
         return
-    if t in ("pg-birep", "pg18-birep", "pgedge") and len(hs) > 1:
+    if t in ("pg-birep", "pg18-birep", "pg19-birep", "pgedge") and len(hs) > 1:
         for _ in range(30):
             cnts = [int(pq(h, pt, u, pw, f"SELECT count(*) FROM {B}history;") or -1) for h in hs]
             if len(set(cnts)) == 1:
                 break
             time.sleep(1)
     pq(hs[0], pt, u, pw, rst + ";")
-    if t in ("pg-birep", "pg18-birep", "pgedge") and len(hs) > 1:
+    if t in ("pg-birep", "pg18-birep", "pg19-birep", "pgedge") and len(hs) > 1:
         time.sleep(2)
         wcnt(hs[1], pt, u, pw, f"{B}history", 0)
-        if t in ("pg-birep", "pg18-birep"):
+        if t in ("pg-birep", "pg18-birep", "pg19-birep"):
             bal_rst = f"UPDATE {B}accounts SET abalance=0 WHERE abalance<>0;UPDATE {B}branches SET bbalance=0;UPDATE {B}tellers SET tbalance=0;"
             for n in hs[1:]:
                 pq(n, pt, u, pw, bal_rst)

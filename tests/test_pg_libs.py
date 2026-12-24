@@ -659,6 +659,56 @@ class TestBenchPg18Lib(unittest.TestCase):
                 self.assertEqual(next(reader), b18.COLS)
 
 
+    def test_ensure_pki_and_pg19_birep_reset(self):
+        with self.assertRaises(ValueError):
+            b1.ensure_pki("../bad", Path("/tmp"))
+        with self.assertRaises(ValueError):
+            b1.ensure_pki("", Path("/tmp"))
+
+        rq = []
+        with patch.object(b1, "pq", side_effect=lambda *a: (rq.append((a[0], a[4])), "1")[1]), \
+             patch.object(b1, "wcnt"), patch.object(b1.time, "sleep"):
+            b1.reset_ds("pg19-birep", ["n1", "n2"], 5432, "u", "pw")
+            self.assertTrue(any(h == "n2" and "UPDATE pgbench_accounts" in q for h, q in rq))
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp)
+            # Missing mdb and missing go -> RuntimeError
+            with patch.object(b1.shutil, "which", return_value=None):
+                with self.assertRaises(RuntimeError):
+                    b1.ensure_pki("pg19-streaming", root)
+
+            # Submodule env/multi-db-docker-env resolution + go run fallback + non-zero rc check
+            sub = root / "env" / "multi-db-docker-env"
+            (sub / "cmd" / "mdb").mkdir(parents=True)
+            calls = []
+            with patch.object(b1.shutil, "which", return_value="/usr/bin/go"):
+                b1.ensure_pki("pg19-streaming", root, sh_fn=lambda c: calls.append(c) or sp.CompletedProcess(c, 0, "", ""))
+                self.assertEqual(calls, [["go", "-C", str(sub), "run", "./cmd/mdb", "pki", "gen", "pg19-streaming", "--dir", str(sub / "ssl")]])
+                with self.assertRaises(RuntimeError):
+                    b1.ensure_pki("pg19-streaming", root, sh_fn=lambda c: sp.CompletedProcess(c, 1, "", "gen fail"))
+
+            # Direct root mdb happy path + missing post-generation certs check when sh_fn is None
+            (root / "mdb2").mkdir()
+            r2 = root / "mdb2"
+            (r2 / "mdb").write_text("#!/bin/sh\n", encoding="utf-8")
+            mdb_calls = []
+            b1.ensure_pki("pg19-birep", r2, sh_fn=mdb_calls.append)
+            self.assertEqual(mdb_calls, [[str(r2 / "mdb"), "pki", "gen", "pg19-birep", "--dir", str(r2 / "ssl")]])
+            with patch.object(b1, "sh", return_value=sp.CompletedProcess([], 0, "", "")):
+                with self.assertRaises(RuntimeError):
+                    b1.ensure_pki("pg19-birep", r2)
+
+            # Existing certs short-circuit without calling sh_fn
+            cdir = r2 / "ssl" / "pg19-birep"
+            cdir.mkdir(parents=True)
+            (cdir / "ca-cert.pem").write_text("CA", encoding="utf-8")
+            (cdir / "server.crt").write_text("SRV", encoding="utf-8")
+            called = []
+            b1.ensure_pki("pg19-birep", r2, sh_fn=called.append)
+            self.assertEqual(called, [])
+
+
 class TestBenchResourceHygiene(unittest.TestCase):
     def test_upsert_csv_emits_no_resource_warnings(self):
         topos = ["topoA", "topoB"]
