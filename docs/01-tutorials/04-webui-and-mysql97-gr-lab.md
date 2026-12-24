@@ -105,7 +105,7 @@ Stop completed successfully
 
 ## Next Steps
 
-- Execute failover, backups, and 32-solution ops:
+- Execute failover, backups, and 36-solution ops:
   [Administer Clusters with the Web UI](../02-how-to-guides/operations/administer-clusters-with-webui.md)
 - Look up REST APIs, flags, and `test_db` datasets:
   [Web UI API and Admin Reference](../03-reference/cli-and-scripts/webui-api-and-admin-reference.md)

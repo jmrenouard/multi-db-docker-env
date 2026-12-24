@@ -1,6 +1,6 @@
 ---
 title: Multi-DB Docker Environment Documentation
-description: Modular Docker database laboratory for MySQL, MariaDB, Percona Server, PostgreSQL 15-18, MongoDB, CockroachDB, and YugabyteDB
+description: Modular Docker database laboratory for MySQL, MariaDB, Percona Server, PostgreSQL 15-19, MongoDB, CockroachDB, and YugabyteDB
 hide:
   - navigation
   - toc
@@ -15,20 +15,20 @@ hide:
 
 # Multi-DB Docker Environment
 
-32 production-like database topologies, 1 unified Go CLI (`./mdb`), and 1 live Web UI (`./mdb ui`). Deploy, benchmark, and administer standalone engines, HA clusters, and distributed SQL stacks on [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
+36 production-like database topologies, 1 unified Go CLI (`./mdb`), and 1 live Web UI (`./mdb ui`). Deploy, benchmark, and administer standalone engines, HA clusters, and distributed SQL stacks on [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
 
 <div class="mdb-metrics">
   <div class="mdb-metric">
-    <span class="mdb-metric-value">32 Active Topologies</span>
-    <span class="mdb-metric-label">11 Standalone + 21 HA Clusters (5 EOL, 37 Total)</span>
+    <span class="mdb-metric-value">36 Active Topologies</span>
+    <span class="mdb-metric-label">12 Standalone + 24 HA Clusters (5 EOL, 41 Total)</span>
   </div>
   <div class="mdb-metric">
-    <span class="mdb-metric-value">21 HA Clusters</span>
-    <span class="mdb-metric-label">Galera, Patroni, InnoDB 8.4/9.7, MongoDB, CRDB, YB</span>
+    <span class="mdb-metric-value">24 HA Clusters</span>
+    <span class="mdb-metric-label">Galera, Patroni, PG 19, InnoDB, MongoDB, 24 TLS Dirs</span>
   </div>
   <div class="mdb-metric">
-    <span class="mdb-metric-value">31/31 Pinned Images</span>
-    <span class="mdb-metric-label">7 Custom + 24 Upstream Pinned Images</span>
+    <span class="mdb-metric-value">32/32 Pinned Images</span>
+    <span class="mdb-metric-label">8 Custom + 24 Upstream Pinned Images</span>
   </div>
   <div class="mdb-metric">
     <span class="mdb-metric-value">4 Diataxis Quadrants</span>
@@ -55,7 +55,7 @@ Run host diagnostics, start an HA cluster, and launch the local Web UI on `127.0
 
 ## Live Web UI Showcase
 
-Switch active environments, run multi-engine SQL queries, and manage Group Replication or all 32 catalog solutions from `./mdb ui`.
+Switch active environments, run multi-engine SQL queries, and manage Group Replication or all 36 catalog solutions from `./mdb ui`.
 
 <div class="mdb-gallery">
   <figure class="mdb-shot-card">
@@ -78,7 +78,7 @@ Switch active environments, run multi-engine SQL queries, and manage Group Repli
 
     ---
 
-    *Practical · Study* — Follow reproducible local labs for standalone setup, Patroni failover, PG 18 benchmarks, and Web UI GR labs.
+    *Practical · Study* — Follow reproducible local labs for standalone setup, Patroni failover, PG 18/19 benchmarks, and Web UI GR labs.
 
     - [Tutorials Index](01-tutorials/index.md)
     - [1. Local Sandbox Setup](01-tutorials/01-local-sandbox-setup.md)

@@ -1,6 +1,6 @@
 # Tutoriel 3 : Lab PostgreSQL multimaître
 
-Exécutez une topologie PostgreSQL 18 bidirectionnelle (`pg18-birep`) et sa suite de tests.
+Exécutez une topologie PostgreSQL 18.7/19 bidirectionnelle (`pg18-birep` ou `pg19-birep`), sa suite de tests, `make bench-pg19` et `scripts/test_pg_limits_runner.sh`.
 
 ## Prérequis
 
