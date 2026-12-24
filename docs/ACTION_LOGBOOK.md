@@ -83,7 +83,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| *None* | — | — | — | All current actions are completed and archived below. |
+| `ACT-418` | `2026-12-24` | `#1191` / `feat/issue-1191-pg19-birep` | `IN PROGRESS` | Add `pg19-birep` native bidirectional logical replication stack (PR 1: Compose/HAProxy/setup `Refs #1191`; PR 2: `tests/test_pg19_birep.sh` + `test_repo_static.py` + `RCA-186` `Closes #1191`). |
 
 ## 2. Completed Actions (`COMPLETED`)
 
