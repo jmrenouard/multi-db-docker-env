@@ -47,9 +47,9 @@ func TestImagesCmd(t *testing.T) {
 	}{
 		{[]string{"build"}, 7, "scripts/Dockerfile.bench"}, {[]string{"build", "mariadb"}, 1, "mariadb_ssh:004"},
 		{[]string{"build", "bucardo"}, 2, "Dockerfile.pg"}, {[]string{"build", "patroni"}, 3, "Dockerfile.postgresql"},
-		{[]string{"build", "bench"}, 1, "pgbench-sysbench"}, {[]string{"pull"}, 24, "traefik:v3"},
+		{[]string{"build", "bench"}, 1, "pgbench-sysbench"}, {[]string{"pull"}, 25, "traefik:v3"},
 		{[]string{"pull", "standalone"}, 12, "postgres:18"}, {[]string{"pull", "clusters"}, 10, "dbinvent/yt:1.21.23"},
-		{[]string{"pull", "helpers"}, 2, "postgres:17-alpine"},
+		{[]string{"pull", "helpers"}, 3, "postgres:19-alpine"},
 	} {
 		mock.Calls, out = nil, bytes.Buffer{}
 		if err := runImagesCmd(ctx, cli, tc.args, &out); err != nil || len(mock.Calls) != tc.n || !strings.Contains(out.String(), tc.want) {

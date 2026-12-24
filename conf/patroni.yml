@@ -1,4 +1,4 @@
-# Patroni PostgreSQL 17 HA configuration
+# Patroni PostgreSQL 19 HA configuration
 # Node identity, connect addresses, and credentials are injected via PATRONI_* environment variables.
 scope: patroni-cluster
 namespace: /service/
@@ -56,7 +56,7 @@ bootstrap:
 postgresql:
   listen: 0.0.0.0:5432
   data_dir: /datas/pgdata
-  bin_dir: /usr/lib/postgresql/17/bin
+  bin_dir: /usr/lib/postgresql/19/bin
   pgpass: /tmp/pgpass0
   authentication:
     replication:

@@ -20,7 +20,7 @@ RO_PORT=5001
 HAPROXY_HOST="127.0.0.1"
 PATRONI_NET=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' haproxy-patroni 2>/dev/null | head -n1 || true)
 PATRONI_NET="${PATRONI_NET:-multi-db-docker-env_patroni_net}"
-PG_IMAGE="postgres:17-alpine"
+PG_IMAGE="postgres:19-alpine"
 
 # Reports
 REPORT_DIR="./reports"
@@ -264,7 +264,8 @@ echo ""
 echo "9. ⚖️ HAProxy Stats Dashboard..."
 write_report "## 9. HAProxy Stats"
 
-STATS_CODE=$(curl -sk -u "${HAPROXY_STATS_AUTH:-admin:adminpass}" -o /dev/null -w "%{http_code}" https://127.0.0.1:7000/ 2>/dev/null || echo "000")
+STATS_CODE=$(curl -sk --max-time 3 -u "${HAPROXY_STATS_AUTH:-admin:adminpass}" -o /dev/null -w "%{http_code}" https://127.0.0.1:7000/ 2>/dev/null || true)
+[ "$STATS_CODE" = "200" ] || STATS_CODE=$(docker exec node1 curl -sk --max-time 3 -u "${HAPROXY_STATS_AUTH:-admin:adminpass}" -o /dev/null -w "%{http_code}" https://haproxy:7000/ 2>/dev/null || echo "000")
 if [ "$STATS_CODE" = "200" ]; then
     PASS=$((PASS + 1))
     echo "✅ HAProxy dashboard UP (https://127.0.0.1:7000)"

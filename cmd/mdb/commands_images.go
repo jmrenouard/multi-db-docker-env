@@ -42,7 +42,7 @@ func hImg(img, topos string) imageSpec { return uImg("helpers", img, topos) }
 
 var e2eImages = []imageSpec{
 	cImg("mariadb_ssh:004", "mariadb", "Dockerfile", ".", "galera,repli,bench"),
-	cImg("multi-db-bucardo-pg17:latest", "bucardo", "scripts/bucardo/Dockerfile.pg", "scripts/bucardo", "bucardo"),
+	cImg("multi-db-bucardo-pg18:latest", "bucardo", "scripts/bucardo/Dockerfile.pg", "scripts/bucardo", "bucardo"),
 	cImg("multi-db-bucardo-daemon:latest", "bucardo", "scripts/bucardo/Dockerfile", "scripts/bucardo", "bucardo"),
 	cImg("patroni-rhel8-etcd:latest", "patroni", "scripts/patroni/Dockerfile.etcd", ".", "patroni"),
 	cImg("patroni-rhel8-postgresql:latest", "patroni", "scripts/patroni/Dockerfile.postgresql", ".", "patroni"),
@@ -70,7 +70,8 @@ var e2eImages = []imageSpec{
 	kImg("cockroachdb/cockroach:latest-v26.4", "cockroach"),
 	kImg("yugabytedb/yugabyte:2026.1.3.3-b3", "yugabyte"),
 	kImg("dbinvent/yt:1.21.23", "yt-cluster"),
-	hImg("postgres:17-alpine", "test-patroni,test-pgpool"),
+	hImg("postgres:19-alpine", "test-patroni"),
+	hImg("postgres:17-alpine", "test-pgpool"),
 	hImg("alpine:latest", "clean,gen-pki"),
 }
 

@@ -6,7 +6,7 @@ x-bucardo-pg: &bucardo-pg
   build:
     context: ./scripts/bucardo
     dockerfile: Dockerfile.pg
-  image: multi-db-bucardo-pg17:latest
+  image: multi-db-bucardo-pg18:latest
   restart: unless-stopped
   environment:
     POSTGRES_USER: ${PG_USER:-postgres}
@@ -77,14 +77,14 @@ services:
     container_name: bucardo_node1
     hostname: bucardo_node1
     ports: ["${BIND_ADDR:-127.0.0.1}:15461:5432"]
-    volumes: ["bucardo_data1:/var/lib/postgresql/data", "./ssl/bucardo:/tmp/ssl-src:ro"]
+    volumes: ["bucardo_data1:/var/lib/postgresql", "./ssl/bucardo:/tmp/ssl-src:ro"]
 
   bucardo_node2:
     <<: *bucardo-pg
     container_name: bucardo_node2
     hostname: bucardo_node2
     ports: ["${BIND_ADDR:-127.0.0.1}:15462:5432"]
-    volumes: ["bucardo_data2:/var/lib/postgresql/data", "./ssl/bucardo:/tmp/ssl-src:ro"]
+    volumes: ["bucardo_data2:/var/lib/postgresql", "./ssl/bucardo:/tmp/ssl-src:ro"]
 
   bucardo_daemon:
     build:
