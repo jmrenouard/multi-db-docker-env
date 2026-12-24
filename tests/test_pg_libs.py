@@ -826,6 +826,11 @@ class TestPgLimitsLib(unittest.TestCase):
             with (Path(tmp) / "functional_limits_pg18.csv").open(encoding="utf-8", newline="") as f: r18 = list(csv.DictReader(f))
             self.assertEqual(([r["topology"] for r in r19], len(r19[0]), [r["topology"] for r in r18], len(r18[0])), (["pg19-standalone", "pg19-logical"], 26, ["pg18-standalone"], 26))
 
+    def test_runner_script(self):
+        rsh = Path(SCRIPTS_DIR) / "test_pg_limits_runner.sh"
+        txt = rsh.read_text(encoding="utf-8")
+        self.assertTrue(os.access(rsh, os.X_OK) and "set -euo pipefail" in txt and ". ./.env" in txt and "LIMITS_OUT_DIR" in txt and '"$LIMITS_ROOT/scripts/test_pg_limits_lib.py" "$@"' in txt)
+
 
 class TestBenchResourceHygiene(unittest.TestCase):
     def test_upsert_csv_emits_no_resource_warnings(self):

@@ -83,16 +83,12 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| **ACT-427** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-opt-libs`) | `IN PROGRESS` | Add PG 19 support to `scripts/bench_pg_opt_*.py` and unit tests in `tests/test_pg_libs.py` (M3c PR 1). |
-| **ACT-428** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-runners-pki`) | `IN PROGRESS` | Add validated `ensure_pki` & `pg19-birep` reset in `scripts/bench_pg_lib.py` and unit tests in `tests/test_pg_libs.py` (M3c PR 2a). |
-| **ACT-429** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-bench-lib`) | `IN PROGRESS` | Add `scripts/bench_pg19_lib.py` & `TestBenchPg19Lib` in `tests/test_pg_libs.py` (M3c PR 2b). |
-| **ACT-430** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-runner-pki`) | `IN PROGRESS` | Add `scripts/bench_pg19_runner.sh`, wire `ensure_pki` & `launch_bench_client` in `bench_pg18_runner.sh` and `bench_pg19_runner.sh`, and update `tests/test_pg_libs.py` (M3c PR 2c). |
-| **ACT-431** | `2026-12-24` | `#1206` (`feat/issue-1206-pg-runners-pki-wiring`) | `IN PROGRESS` | Wire `ensure_pki` across `bench_pg_optimized_runner.sh`, `bench_pg_v2_runner.sh`, `bench_pg_multimaster.sh`, `bench_yt_runner.sh` (`1.21.23`), and `test_pg_extended_matrix.sh` with unit assertions (M3c PR 2d). |
-| **ACT-432** | `2026-12-24` | `#1206` (`feat/issue-1206-pg-limits-runner`) | `IN PROGRESS` | Add `scripts/test_pg_limits_probes.py` (PG 18/19 feature & L1-L8 probes) and `TestPgLimitsProbes` unit tests in `tests/test_pg_libs.py` (M3c PR 3a). |
-| **ACT-433** | `2026-12-24` | `#1206` (`feat/issue-1206-pg-limits-runner-cli`) | `IN PROGRESS` | Add `probe_t15_t18` (T15-T18 + `REFRESH SEQUENCES`) to `scripts/test_pg_limits_probes.py` and unit tests in `tests/test_pg_libs.py` (M3c PR 3b1). |
-| **ACT-434** | `2026-12-24` | `#1206` (`feat/issue-1206-pg-limits-lib-runner`) | `IN PROGRESS` | Add `test_pg_limits_lib.py`, `log_sub` param, `TestPgLimitsLib`. |
+| *None* | - | - | - | No active ongoing actions; `#1206` (M3c `ACT-427..435`) completed below. |
 
 ## 2. Completed Actions (`COMPLETED`)
+
+### ACT-427..435 -- PG 19 Benchmark Runners, PKI & PG 18/19 Functional Limits (`#1206`)
+- **Meta**: `2026-12-24` | `#1206` | COMPLETED across PRs `#1207`..`#1214` and `feat/issue-1206-pg-limits-runner-sh` (`bench_pg_opt_*.py`, `ensure_pki`, `bench_pg19_*`, PKI across 5 PG runners + YT `1.21.23`, `test_pg_limits_probes.py`, `test_pg_limits_lib.py`, parameterized `log_sub` in `test_pg_extended_lib.py`, executable `test_pg_limits_runner.sh`, `TestPgLimitsLib`); `make test-config`, `go test ./...`, and `unittest` pass (`Closes #1206`).
 
 ### ACT-426 -- Wire PG 19 CLI Bench, Makefile, WebUI E2E & SSL/DBClient Guards (`#1203`)
 - **Meta**: `2026-12-24` | `#1203` | `feat/issue-1203-pg19-cli-makefile` | COMPLETED across PR `#1204` (`commands_bench.go`, `commands_images.go`, `commands_ui_test.go`, `main_test.go`, `Makefile` `bench-pg19`/`clean-pg19`/`23 PG topologies`/`18.7`/`1.21.23`, `bench_pg_optimized_runner.sh` `SPEC`, `test_repo_static.py`) and PR `#1205` (`TestWebUILivePostgres19E2E`, `>= 24` TLS dirs in `test_security_ssl.sh`, `allow_unsafe_internals = true` in `postgres_mongo_test.go`); `make test-config`, `go test ./...`, and `unittest` pass (`Closes #1203`).
