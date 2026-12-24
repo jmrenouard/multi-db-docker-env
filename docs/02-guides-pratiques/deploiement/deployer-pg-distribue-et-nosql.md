@@ -6,7 +6,7 @@ Consultez la [matrice topologies et ports](../../03-reference-fr/matrice-topolog
 
 1. Vérifiez le démon Docker, Compose v2 et `./mdb` (`mdb.cmd`) sur l'hôte.
 2. Définissez `DB_ROOT_PASSWORD` dans le fichier `.env`.
-3. Libérez les ports hôte `15434` à `15549`, `5491` et `27100` à `27513`.
+3. Libérez les ports hôte `15434` à `15649`, `5491` et `27100` à `27513`.
 
 > [!CAUTION]
 > Exécutez `./mdb down <env>` pour supprimer proprement les conteneurs de test. Ne lancez pas `make clean-data` si d'autres stacks gardent des données actives.
@@ -22,7 +22,7 @@ Consultez la [matrice topologies et ports](../../03-reference-fr/matrice-topolog
 ./mdb doctor
 ```
 
-2. Déployez une stack de réplication PostgreSQL 17 ou 18.6 (`pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical` ou `pg18-birep`).
+2. Déployez une stack de réplication PostgreSQL 17, 18.7 ou 19 (`pg-streaming`..`pg19-birep`).
 
 ```bash
 ./mdb up pg18-birep
