@@ -27,9 +27,11 @@ echo "# pg19-streaming Report ($(date -u +%Y-%m-%dT%H:%M:%SZ))" > "$REP"
 
 # 0. Standalone postgres19 smoke when ssl/postgres certs exist
 if [ -f ssl/postgres/server.crt ]; then
-    docker compose --profile postgres19 up -d --no-deps --wait postgres19 >/dev/null
-    p19_v="$(docker exec -e PGPASSWORD="$P" -e PGSSLMODE=verify-ca -e PGSSLROOTCERT=/var/lib/postgresql/ssl/ca-cert.pem \
-        postgres-19 psql -h postgres-19 -U "$U" -d postgres -tAc "SELECT version();" | head -n 1)"
+    p19_v=""
+    if docker compose --profile postgres19 up -d --no-deps --wait postgres19 >/dev/null; then
+        p19_v="$(docker exec -e PGPASSWORD="$P" -e PGSSLMODE=verify-ca -e PGSSLROOTCERT=/var/lib/postgresql/ssl/ca-cert.pem \
+            postgres-19 psql -h postgres-19 -U postgres -d postgres -tAc "SELECT version();" 2>&1 | head -n 1 || true)"
+    fi
     docker compose --profile postgres19 down -v >/dev/null 2>&1 || docker rm -fv postgres-19 >/dev/null 2>&1 || true
     echo "$p19_v" | grep -q "PostgreSQL 19" && ok "postgres19 standalone TLS smoke passed" || bad "postgres19: $p19_v"
 fi
@@ -62,7 +64,8 @@ st="$(qn "$PRI" "SELECT sync_state FROM pg_stat_replication WHERE application_na
 [ "$wl" = "replica" ] && [ "$pr" = "f" ] && [ "$sr" = "t" ] && [ "$sa" = "t" ] && [ "$st" = "async" ] \
     && ok "Async healthy: wl=$wl slot=$sa sync=$st" || bad "Async: $wl $pr $sr $sa $st"
 
-wlsn="$(qn "$PRI" "INSERT INTO accounts(owner,email,balance) VALUES('aa','aa@lab',500),('ab','ab@lab',750) RETURNING pg_current_wal_lsn();" | tail -n 1 | tr -d '[:space:]')"
+qn "$PRI" "INSERT INTO accounts(owner,email,balance) VALUES('aa','aa@lab',500),('ab','ab@lab',750);" >/dev/null
+wlsn="$(qn "$PRI" "SELECT pg_current_wal_lsn();" | tr -d '[:space:]')"
 qn "$STB" "WAIT FOR LSN '${wlsn}' WITH (MODE 'standby_replay', TIMEOUT '15s');" >/dev/null
 [ "$(qn "$STB" "SELECT count(*) FROM accounts;")" = "2" ] && ok "WAIT FOR LSN '$wlsn' synced 2/2 rows" || bad "WAIT FOR LSN failed"
 
@@ -108,7 +111,8 @@ weq "$STB" "SELECT count(*) FROM t11_bulk;" "2000" 15 && ok "T11: 2000 rows repl
 h_sql="SELECT octet_length(b)||'|'||md5(j::text||'|'||md5(encode(b,'hex'))||'|'||to_char(ts AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US')||'|'||md5(u)) FROM t14_fidelity WHERE id=1;"
 [ "$(qn "$PRI" "$h_sql")" = "$(qn "$STB" "$h_sql")" ] && ok "T14: Fidelity MD5 identical" || bad "T14 failed"
 
-lag_lsn="$(qn "$PRI" "INSERT INTO accounts(owner,email,balance) VALUES('lag','lag@lab',10) RETURNING pg_current_wal_lsn();" | tail -n 1 | tr -d '[:space:]')"
+qn "$PRI" "INSERT INTO accounts(owner,email,balance) VALUES('lag','lag@lab',10);" >/dev/null
+lag_lsn="$(qn "$PRI" "SELECT pg_current_wal_lsn();" | tr -d '[:space:]')"
 qn "$STB" "WAIT FOR LSN '${lag_lsn}' WITH (MODE 'standby_replay', TIMEOUT '10s');" >/dev/null
 lag_ms="$(qn "$PRI" "SELECT COALESCE(EXTRACT(EPOCH FROM replay_lag)*1000,0)::numeric(10,2) FROM pg_stat_replication WHERE application_name='$STB';")"
 ok "T15: Replay lag=${lag_ms}ms via WAIT FOR LSN"
@@ -132,7 +136,7 @@ si="$(qn "$PRI" "SELECT active::text||'|'||pg_wal_lsn_diff(pg_current_wal_lsn(),
 sa="${si%%|*}"; wb="${si##*|}"
 ( [ "$sa" = "false" ] || [ "$sa" = "f" ] ) && [ "${wb:-0}" -gt 0 ] && ok "L8: Outage WAL retained=${wb}B" || bad "L8: $si"
 docker start "$STB" >/dev/null
-until docker exec -e PGPASSWORD="$P" "$STB" pg_isready -U "$U" -d "$D" >/dev/null 2>&1; do sleep 1; done
+i=0; until docker exec -e PGPASSWORD="$P" "$STB" pg_isready -U "$U" -d "$D" >/dev/null 2>&1; do i=$((i + 1)); [ "$i" -ge 30 ] && break; sleep 1; done
 weq "$STB" "SELECT count(*) FROM accounts WHERE owner LIKE 'out_%';" "10" 30 && ok "T16: Caught up 10/10 rows" || bad "T16 failed"
 
 # 6. T18 Sequence continuity after pg_promote()
