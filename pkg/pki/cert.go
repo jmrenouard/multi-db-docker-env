@@ -249,7 +249,7 @@ var (
 func init() {
 	pg := func(s string, d ...string) { allTopos = append(allTopos, s); topoMap[s] = pgTopo(s, d...) }
 	for _, r := range [][]string{
-		{"postgres", "postgres-18", "postgres-17", "postgres-16", "postgres-15", "postgres18", "postgres17", "postgres16", "postgres15", "traefik-db-proxy"},
+		{"postgres", "postgres-19", "postgres-18", "postgres-17", "postgres-16", "postgres-15", "postgres19", "postgres18", "postgres17", "postgres16", "postgres15", "traefik-db-proxy"},
 		{"pg17-baseline", "pg17_standalone", "pg17_sync_primary", "pg17_sync_standby", "haproxy_pg17_baseline"},
 		{"pg-streaming", "pg_stream_primary", "pg_stream_standby", "haproxy_pg_streaming"},
 		{"pg-logical", "pg_logical_pub", "pg_logical_sub", "haproxy_pg_logical"},
@@ -257,6 +257,9 @@ func init() {
 		{"pg18-streaming", "pg18_standalone", "pg18_stream_primary", "pg18_stream_standby", "haproxy_pg18_streaming"},
 		{"pg18-logical", "pg18_logical_pub", "pg18_logical_sub", "haproxy_pg18_logical"},
 		{"pg18-birep", "pg18_birep_node1", "pg18_birep_node2", "haproxy_pg18_birep"},
+		{"pg19-streaming", "pg19_standalone", "pg19_stream_primary", "pg19_stream_standby", "haproxy_pg19_streaming"},
+		{"pg19-logical", "pg19_logical_pub", "pg19_logical_sub", "haproxy_pg19_logical"},
+		{"pg19-birep", "pg19_birep_node1", "pg19_birep_node2", "haproxy_pg19_birep"},
 		{"pgedge", "pgedge_node1", "pgedge_node2", "pgedge_node3", "haproxy_pgedge"},
 		{"bucardo", "bucardo_node1", "bucardo_node2", "bucardo_daemon", "haproxy_bucardo"},
 		{"citus", "citus_coord", "citus_worker1", "citus_worker2", "haproxy_citus"},

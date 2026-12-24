@@ -74,7 +74,7 @@ test-perf-mongo: ## Run performance benchmark suite on MongoDB ReplicaSet
 	@bash ./tests/test_perf_mongo.sh $${PROFILE:-light} $${ACTION:-run}
 
 # --- POSTGRESQL REPLICATION & MULTI-MASTER CLUSTERS ---
-PG_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte pg18-streaming pg18-logical pg18-birep yt-cluster
+PG_STACKS = pg17-baseline pg-streaming pg-logical pg-birep pgedge bucardo citus cockroach yugabyte pg18-streaming pg18-logical pg18-birep pg19-streaming pg19-logical pg19-birep yt-cluster
 
 $(addprefix up-,$(PG_STACKS)): up-%:
 	@./mdb up $*
@@ -107,6 +107,9 @@ $(addsuffix -status,$(PG_STACKS)): %-status:
 		pg18-streaming) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_stream_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;" ;; \
 		pg18-logical) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_logical_sub psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;" ;; \
 		pg18-birep) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg18_birep_node1 psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;" ;; \
+		pg19-streaming) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg19_stream_primary psql -U postgres -d labdb -c "SELECT application_name, state, sync_state FROM pg_stat_replication;" ;; \
+		pg19-logical) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg19_logical_sub psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;" ;; \
+		pg19-birep) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" pg19_birep_node1 psql -U postgres -d labdb -c "SELECT subname, subenabled, substream FROM pg_subscription;" ;; \
 		yt-cluster) docker compose -f docker-compose-$*.yml ps && docker exec -e PGPASSWORD="$${DB_ROOT_PASSWORD:-rootpass}" yt1 psql -U postgres -d postgres -c "SELECT yt_info('o');" ;; \
 	esac
 
@@ -125,7 +128,7 @@ bench-pg-optimized: ## Run sequential production-tuned benchmarks across 18 PG t
 clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-down ## Stop and remove all PG 18 / YT Cluster stacks and volumes
 
 # --- Main Targets ---
-STANDALONE_PROFILES = mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15
+STANDALONE_PROFILES = mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres19 postgres18 postgres17 postgres16 postgres15
 EOL_TARGETS = mysql57 mysql80 mysql96 mariadb106 percona80
 MARIA_TOPOS = galera repli
 INJECT_DBS = employees sakila

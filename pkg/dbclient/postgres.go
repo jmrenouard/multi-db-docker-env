@@ -17,7 +17,7 @@ func NewPostgresVerifier(cfg Config) *PostgresVerifier {
 	}
 	if cfg.Database == "" {
 		switch lower {
-		case "pgedge", "bucardo", "citus", "pg-birep", "pg18-birep":
+		case "pgedge", "bucardo", "citus", "pg-birep", "pg18-birep", "pg19-birep":
 			cfg.Database = "labdb"
 		default:
 			cfg.Database = "postgres"
@@ -34,7 +34,7 @@ func NewPostgresVerifier(cfg Config) *PostgresVerifier {
 		switch lower {
 		case "patroni", "cockroach", "yugabyte", "pgedge", "citus", "yt-cluster":
 			cfg.ExpectedNodes = 3
-		case "pgpool", "pg-streaming", "pg18-streaming", "pg-logical", "pg18-logical", "pg-birep", "pg18-birep", "bucardo":
+		case "pgpool", "pg-streaming", "pg18-streaming", "pg19-streaming", "pg-logical", "pg18-logical", "pg19-logical", "pg-birep", "pg18-birep", "pg19-birep", "bucardo":
 			cfg.ExpectedNodes = 2
 		default:
 			cfg.ExpectedNodes = 1
@@ -58,10 +58,13 @@ func (p *PostgresVerifier) Ping(ctx context.Context) error {
 var tupleHealthQueries = map[string]string{
 	"pg-streaming":   "SELECT 1 + count(*) FROM pg_stat_replication WHERE state = 'streaming';",
 	"pg18-streaming": "SELECT 1 + count(*) FROM pg_stat_replication WHERE state = 'streaming';",
+	"pg19-streaming": "SELECT 1 + count(*) FROM pg_stat_replication WHERE state = 'streaming';",
 	"pg-logical":     "SELECT 1 + count(*) FROM pg_stat_replication WHERE state = 'streaming';",
 	"pg18-logical":   "SELECT 1 + count(*) FROM pg_stat_replication WHERE state = 'streaming';",
+	"pg19-logical":   "SELECT 1 + count(*) FROM pg_stat_replication WHERE state = 'streaming';",
 	"pg-birep":       "SELECT (CASE WHEN EXISTS (SELECT 1 FROM pg_stat_replication WHERE state = 'streaming') THEN 1 ELSE 0 END) + (CASE WHEN EXISTS (SELECT 1 FROM pg_stat_subscription WHERE pid IS NOT NULL) THEN 1 ELSE 0 END);",
 	"pg18-birep":     "SELECT (CASE WHEN EXISTS (SELECT 1 FROM pg_stat_replication WHERE state = 'streaming') THEN 1 ELSE 0 END) + (CASE WHEN EXISTS (SELECT 1 FROM pg_stat_subscription WHERE pid IS NOT NULL) THEN 1 ELSE 0 END);",
+	"pg19-birep":     "SELECT (CASE WHEN EXISTS (SELECT 1 FROM pg_stat_replication WHERE state = 'streaming') THEN 1 ELSE 0 END) + (CASE WHEN EXISTS (SELECT 1 FROM pg_stat_subscription WHERE pid IS NOT NULL) THEN 1 ELSE 0 END);",
 	"pgedge":         "SELECT 1 + count(*) FROM spock.sub_show_status() WHERE status = 'replicating';",
 	"bucardo":        "SELECT CASE WHEN EXISTS (SELECT 1 FROM information_schema.triggers WHERE trigger_name LIKE 'bucardo_delta%') THEN 2 ELSE 1 END;",
 	"citus":          "SELECT 1 + count(*) FROM pg_dist_node WHERE isactive AND shouldhaveshards;",

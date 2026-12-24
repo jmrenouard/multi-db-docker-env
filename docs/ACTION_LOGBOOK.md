@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-419 -- Register PostgreSQL 19 PKI, DBClient Verifiers & Makefile Targets (`#1195`)
+- **Meta**: `2026-12-24` | `#1195` | `feat/issue-1195-pg19-catalog-pki` | added `postgres19`/`postgres-19` SANs and `pg19-streaming`/`pg19-logical`/`pg19-birep` PKI specs (`pkg/pki/cert*.go`, 24 TLS dirs), registered `pg19-*` verifiers (`pkg/dbclient/*.go`), and added `postgres19`/`pg19-*` targets in `Makefile` (`STANDALONE_PROFILES`, `PG_STACKS`, `-status`); `make test-config`, `mdb pki gen/verify all`, `go test ./...`, and `unittest` pass (`< 15K`; EN/FR parity docs and `pkg/catalog` follow in PR 2-4).
+
 ### ACT-418 -- Add `pg19-birep` Bidirectional Logical Replication Stack (`#1191`)
 - **Meta**: `2026-12-24` | `#1191` | `test/issue-1191-pg19-birep-guards` | PR `#1192` added `docker-compose-pg19-birep.yml`, `conf/haproxy/pg19_birep.cfg`, and `scripts/pg19_birep/setup_pg19_birep.sh`; PR `#1193` added `tests/test_pg19_birep.sh` (`21/0/9`, `uuidv7()`, `FOR ALL SEQUENCES`, `REFRESH SEQUENCES`, `pg_stat_subscription_stats`, `verify-ca` TLS, HAProxy RR, `L1-L8`, `T11-T18`) and `RCA-186`; PR 2b added `test_repo_static.py` PG 19 guards; `make test-config`, `go test ./...`, `unittest` pass (`Closes #1191`).
 
