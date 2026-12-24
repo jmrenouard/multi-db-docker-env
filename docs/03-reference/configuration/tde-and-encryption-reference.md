@@ -19,8 +19,8 @@ TDE uses two-tier envelope encryption: engines encrypt pages and logs with Data 
 | **MySQL** | `mysql:8.4`, `9.7` | Local file only (`component_keyring_file`) | Enterprise Keyring Components (`mysqld.my`) | `component_keyring_encrypted_file`, `KMIP`, `AWS`/`OCI` KMS |
 | **MariaDB** | `mariadb:10.11`–`12.3` | Yes (InnoDB, Aria, binlogs, `11.8`/`12.3` key rotation) | Community + Enterprise KMS | `file_key_management`, `AWS KMS`, external KMS |
 | **Percona MySQL** | `percona/percona-server:8.4` | Yes (open source) | Keyring Components (`mysqld.my`) | `component_keyring_file`, `KMIP`, `OpenBao` |
-| **PostgreSQL** | `postgres:15`–`18` | No (LUKS / ZFS) | Percona PG + `pg_tde` `2.1` (`tde_heap`, `pg_tde.wal_encrypt = on`) | `KMIP`, `OpenBao`, keyfile (`pg_tde_basebackup`, `pg_tde_waldump`, `pg_tde_upgrade`) |
-| **Distributed SQL** | `yugabyte:2026.1.3`, `cockroach:v25.4` | YB yes / CRDB Ent. | YB DocDB envelope KMS / CRDB `--enterprise-encryption` or CMEK | `KMIP`, `AWS`/`GCP`/`Azure` KMS |
+| **PostgreSQL** | `postgres:15`–`19` | No (LUKS / ZFS) | Percona PG + `pg_tde` `2.1` (`tde_heap`, `pg_tde.wal_encrypt = on`) | `KMIP`, `OpenBao`, keyfile (`pg_tde_basebackup`, `pg_tde_waldump`, `pg_tde_upgrade`) |
+| **Distributed SQL** | `yugabyte:2026.1.3.3`, `cockroach:v26.4` | YB yes / CRDB Ent. | YB DocDB envelope KMS / CRDB `--enterprise-encryption` or CMEK | `KMIP`, `AWS`/`GCP`/`Azure` KMS |
 | **MongoDB** | `mongo:7.0`, `8.0` | No (LUKS / `CSFLE`) | MongoDB Ent. / Percona MongoDB (`--enableEncryption`) | `KMIP`, `AWS KMS`, `Azure KMS` |
 
 ## Minimal Engine Configuration Templates

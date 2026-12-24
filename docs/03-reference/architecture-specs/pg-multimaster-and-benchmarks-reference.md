@@ -10,18 +10,18 @@ All 16 PostgreSQL replication, multi-master, and distributed SQL stacks ([Cluste
 | `pg-streaming` | `postgres:17` (`wal_level=replica`) | 1 Primary RW + 1 Standby RO (`async` / `sync`) | `AP` / `CP` | `15434` (pri), `15435` (stb) |
 | `pg-logical` | `postgres:17` (`wal_level=logical`) | `pub_logical` -> `sub_logical` | `AP` / `PA-EL` | `15436` (pub), `15437` (sub) |
 | `pg-birep` | `postgres:17` (`17.11`) + `haproxy:lts-alpine` | 2 active-active nodes + HAProxy RR | `AP` / `PA-EL` | `15440` (LB), `15441`–`15442`, `15449` |
-| `pg18-streaming` | `postgres:18` (`18.6`, AIO `worker`, checksums `on`) | Standalone + Primary RW + Standby RO | `AP` / `CP` | `15531`, `15534` (pri), `15535` (stb) |
-| `pg18-logical` | `postgres:18` (`18.6`, `substream=p`, `pubgencols=s`) | `pub_pg18_logical` -> `sub_pg18_logical` | `AP` / `PA-EL` | `15536` (pub), `15537` (sub) |
-| `pg18-birep` | `postgres:18` (`18.6`, `uuidv7()`) + `haproxy:lts-alpine` | 2 active-active (`origin=none`) + HAProxy RR | `AP` / `PA-EL` | `15540` (LB), `15541`–`15542`, `15549` |
+| `pg18-streaming` | `postgres:18` (`18.7`, AIO `worker`, checksums `on`) | Standalone + Primary RW + Standby RO | `AP` / `CP` | `15531`, `15534` (pri), `15535` (stb) |
+| `pg18-logical` | `postgres:18` (`18.7`, `substream=p`, `pubgencols=s`) | `pub_pg18_logical` -> `sub_pg18_logical` | `AP` / `PA-EL` | `15536` (pub), `15537` (sub) |
+| `pg18-birep` | `postgres:18` (`18.7`, `uuidv7()`) + `haproxy:lts-alpine` | 2 active-active (`origin=none`) + HAProxy RR | `AP` / `PA-EL` | `15540` (LB), `15541`–`15542`, `15549` |
 | `pg19-streaming` | `postgres:19` (AIO `worker`, `WAIT` LSN) | Standalone + Primary RW + Standby RO + HAProxy | `AP` / `CP` | `15630` (RW), `15631`, `15632` (RO), `15634`–`15635` |
 | `pg19-logical` | `postgres:19` (`FOR ALL SEQUENCES`, `substream=p`) | `pg19_logical_pub` -> `pg19_logical_sub` + HAProxy | `AP` / `PA-EL` | `15633` (LB), `15636`–`15637`, `15638` |
 | `pg19-birep` | `postgres:19` (`uuidv7()`, `FOR ALL SEQUENCES`) | 2 active-active (`origin=none`) + HAProxy RR | `AP` / `PA-EL` | `15640` (LB), `15641`–`15642`, `15649` |
-| `yt-cluster` | `dbinvent/yt:1.21.3` (PG `18.7` + `yt_cluster` / `ytserv`) | 3 active-active (`cc=half` 2PC / `cc=nodes>=0` async) | `CP` / `AP` | `5491`–`5493` (`127.0.0.1`) |
-| `pgedge` | `ghcr.io/pgedge/pgedge-postgres:17-spock5-minimal` | 3-node Spock `5.0.14` + Snowflake `2.6.1` | `AP` / `PA-EL` | `15450` (LB), `15451`–`15453` |
-| `bucardo` | Custom `postgres:17` (`plperl`) + Bucardo `5.6.0` | 2 PG 17 sources + Perl async daemon | `AP` / `PA-EL` | `15461`–`15462` |
-| `citus` | `citusdata/citus:14.2.0-pg17` | 1 Coordinator + 2 Workers (`8` shards) | `CP` (2PC) | `15490` (coord), `15491`–`15492` |
-| `yugabyte` | `yugabytedb/yugabyte:2026.1.3.0-b100` | 3 YSQL/DocDB Raft (`RF=3`) | `CP` / `PC-EC` | `15471`–`15473`, `17001` (UI) |
-| `cockroach` | `cockroachdb/cockroach:latest-v25.4` | 3 Pebble Raft (`RF=3`, `SERIALIZABLE`) | `CP` / `PC-EC` | `15481`–`15483`, `18081` (UI) |
+| `yt-cluster` | `dbinvent/yt:1.21.23` (PG `18.7` + `yt_cluster` / `ytserv`) | 3 active-active (`cc=half` 2PC / `cc=nodes>=0` async) | `CP` / `AP` | `5491`–`5493` (`127.0.0.1`) |
+| `pgedge` | `ghcr.io/pgedge/pgedge-postgres:19-spock5-minimal` | 3-node Spock `5.0.15` + Snowflake `2.6.1` | `AP` / `PA-EL` | `15450` (LB), `15451`–`15453` |
+| `bucardo` | Custom `postgres:18` (`plperl`) + Bucardo `5.6.0` | 2 PG 18 sources + Perl async daemon | `AP` / `PA-EL` | `15461`–`15462` |
+| `citus` | `citusdata/citus:15.0.0-pg19` | 1 Coordinator + 2 Workers (`8` shards) | `CP` (2PC) | `15490` (coord), `15491`–`15492` |
+| `yugabyte` | `yugabytedb/yugabyte:2026.1.3.3-b3` | 3 YSQL/DocDB Raft (`RF=3`, PG 15 YSQL) | `CP` / `PC-EC` | `15471`–`15473`, `17001` (UI) |
+| `cockroach` | `cockroachdb/cockroach:latest-v26.4` | 3 Pebble Raft (`RF=3`, `SERIALIZABLE`) | `CP` / `PC-EC` | `15481`–`15483`, `18081` (UI) |
 
 ## `PG_SCALE=2` Empirical Benchmarks (`V1`, `V2`, `PG18`, `YT`)
 
@@ -44,9 +44,9 @@ Suites (`multi-db-pgbench-sysbench:latest`, `200,000` `pgbench_accounts` rows): 
   - `25ms` WAN RTT dropped `PC/EC` throughput (`pg17-sync-streaming` `-86.1%`, `citus` `-93.0%`, `yugabyte` `-96.7%`, `cockroach` `-76.1%`) while `PA/EL` stacks stayed near `~10ms`.
   - `pgedge` marks keyless tables `default_insert_only` and logs `23505` to `spock.exception_log`. `bucardo` blocks `validate_sync` without PKs and flags `sync_mm` `Bad` on collisions.
   - `pg_advisory_lock` and `LISTEN`/`NOTIFY` remain node-local on async meshes. `yugabyte` and `cockroach` (`RF=3`) survive `1/3` node loss and halt on `2/3` loss.
-  - `pgedge` UBI needs `output_plugin_libraries=pgoutput,spock_output` and `scram-sha-256` replication auth. `bucardo` builds `Dockerfile.pg` with `postgresql-plperl-17`, `libdbi-perl`, and `libdbd-pg-perl`.
+  - `pgedge` UBI needs `output_plugin_libraries=pgoutput,spock_output` and `scram-sha-256` replication auth. `bucardo` builds `Dockerfile.pg` with `postgresql-plperl-18`, `libdbi-perl`, and `libdbd-pg-perl` (incompatible with PG 19 `escape_string_warning`, `RCA-181`).
 
-### V2, PG 18.6 (`make bench-pg18`), and YT Cluster (`make bench-yt-cluster`)
+### V2, PG 18.7 (`make bench-pg18`), PG 19 (`make bench-pg19`), and YT Cluster (`make bench-yt-cluster`)
 
 `make bench-pg-v2` adds `E2` RO, `E3` WO, `E4` point-select (`148,022 TPS` `pg17-async-streaming`), `H_append` (`3,108` standalone, `2,987` YB, `2,207` pgEdge), `G_conc_c1..c32`, and WAN `10/25/50 ms` (`pg17-sync-streaming` `121.75/57.00/25.79`, `yugabyte` `15.38/5.78/3.06`).
 
@@ -74,7 +74,7 @@ Suites (`multi-db-pgbench-sysbench:latest`, `200,000` `pgbench_accounts` rows): 
 | `T15` Visibility lag (`n=30`) | `pgedge` `1.16/1.63ms`, `pg-birep` `1.47/2.28ms`, `pg17-logical` `1.68/2.14ms`, `yb` `2.01/2.83ms`, `crdb` `4.09/4.98ms`, `bucardo` `548.74/1275.25ms`. |
 | `T16` `SIGKILL` crash RPO | `RPO=0` across `9/10` + `yt-cluster` (`20/20`, `.s.YT.5432.pid`); `bucardo` metadata `SIGKILL` dropped 1 write (`20/21`); `citus` worker2 `08006`. |
 | `T17` Long open TX | Zero dirty reads (`cockroach` `serializable_intent_wait=2.1s`). |
-| `T18` Sequence sync (`50` inserts) | Physical streaming (`66\|true`) and Raft passed; logical/birep/pgedge/bucardo/PG 18.6 left peer sequences at `1\|false` (`23505`). |
+| `T18` Sequence sync (`50` inserts) | Physical streaming (`66\|true`) and Raft passed; pre-PG 19 logical/birep/pgedge/bucardo left peer sequences at `1\|false` (`23505`), while PG 19 adds `FOR ALL SEQUENCES` / `REFRESH SEQUENCES`. |
 
 ## Durable Production-Tuned Harness (`v2.6.0`, `make bench-pg-optimized`)
 
