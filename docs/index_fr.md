@@ -1,6 +1,6 @@
 ---
 title: Documentation Multi-DB Docker Environment
-description: Laboratoire Docker modulaire pour MySQL, MariaDB, Percona Server, PostgreSQL 15-18, MongoDB, CockroachDB et YugabyteDB
+description: Laboratoire Docker modulaire pour MySQL, MariaDB, Percona Server, PostgreSQL 15-19, MongoDB, CockroachDB et YugabyteDB
 hide:
   - navigation
   - toc
@@ -15,20 +15,20 @@ hide:
 
 # Multi-DB Docker Environment
 
-32 topologies de bases de données, 1 CLI Go unifiée (`./mdb`) et 1 console Web en direct (`./mdb ui`). Déployez, testez et administrez moteurs autonomes, clusters HA et architectures SQL distribuées sur [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
+36 topologies de bases de données, 1 CLI Go unifiée (`./mdb`) et 1 console Web en direct (`./mdb ui`). Déployez, testez et administrez moteurs autonomes, clusters HA et architectures SQL distribuées sur [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
 
 <div class="mdb-metrics">
   <div class="mdb-metric">
-    <span class="mdb-metric-value">32 Topologies Actives</span>
-    <span class="mdb-metric-label">11 Autonomes + 21 Clusters HA (5 EOL / 37 Total)</span>
+    <span class="mdb-metric-value">36 Topologies Actives</span>
+    <span class="mdb-metric-label">12 Autonomes + 24 Clusters HA (5 EOL / 41 Total)</span>
   </div>
   <div class="mdb-metric">
-    <span class="mdb-metric-value">21 Clusters HA</span>
-    <span class="mdb-metric-label">Galera, Patroni, InnoDB 8.4/9.7, MongoDB, CRDB, YB</span>
+    <span class="mdb-metric-value">24 Clusters HA</span>
+    <span class="mdb-metric-label">Galera, Patroni, PG 19, InnoDB, MongoDB, 24 Dossiers TLS</span>
   </div>
   <div class="mdb-metric">
-    <span class="mdb-metric-value">31/31 Images Épinglées</span>
-    <span class="mdb-metric-label">7 Personnalisées + 24 Images Amont</span>
+    <span class="mdb-metric-value">32/32 Images Épinglées</span>
+    <span class="mdb-metric-label">8 Personnalisées + 24 Images Amont</span>
   </div>
   <div class="mdb-metric">
     <span class="mdb-metric-value">4 Quadrants Diátaxis</span>
@@ -55,7 +55,7 @@ Exécutez le diagnostic hôte, démarrez un cluster HA puis ouvrez la console We
 
 ## Vitrine de la console Web en direct
 
-Changez d'environnement actif, exécutez des requêtes SQL multi-moteur et pilotez Group Replication ou les 32 solutions avec `./mdb ui`.
+Changez d'environnement actif, exécutez des requêtes SQL multi-moteur et pilotez Group Replication ou les 36 solutions avec `./mdb ui`.
 
 <div class="mdb-gallery">
   <figure class="mdb-shot-card">
@@ -78,7 +78,7 @@ Changez d'environnement actif, exécutez des requêtes SQL multi-moteur et pilot
 
     ---
 
-    *Pratique · Apprendre* — Suivez des laboratoires guidés pour les bases autonomes, la bascule Patroni, PG 18 et la console Web GR.
+    *Pratique · Apprendre* — Suivez des laboratoires guidés pour les bases autonomes, la bascule Patroni, PG 18/19 et la console Web GR.
 
     - [Index des tutoriels](01-tutoriels/index.md)
     - [1. Bac à sable local](01-tutoriels/01-bac-a-sable-local.md)

@@ -73,5 +73,5 @@ Stop completed successfully
 ## Next Steps
 
 - Run production-style operations: [How-To Guides](../02-how-to-guides/index.md)
-- Check all 31 environments and ports: [Reference](../03-reference/index.md)
+- Check all 36 environments and ports: [Reference](../03-reference/index.md)
 - Understand Traefik single-port routing: [Explanation](../04-explanation/index.md)

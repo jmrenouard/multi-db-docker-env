@@ -1,6 +1,6 @@
 # Tutorial 3: PostgreSQL Multi-Master Lab
 
-> **Learning Goal:** Start PostgreSQL 18.6 bidirectional logical replication (`pg18-birep`), verify replication health, run benchmarks, and clean up.
+> **Learning Goal:** Start PostgreSQL 18.7/19 bidirectional logical replication (`pg18-birep` / `pg19-birep`), verify replication health, run benchmarks (`make bench-pg19`) and limits probes (`scripts/test_pg_limits_runner.sh`), and clean up.
 >
 > **Sandbox Scope:** Run this lab only in an isolated local Docker host.
 
@@ -12,7 +12,7 @@
 
 ## Step 1: Launch `pg18-birep`
 
-Start both PostgreSQL 18.6 active-active nodes and initialize bidirectional subscriptions:
+Start both PostgreSQL 18.7 active-active nodes (`pg19-birep` adds `FOR ALL SEQUENCES`) and initialize bidirectional subscriptions:
 
 ```bash
 ./mdb up pg18-birep
@@ -65,5 +65,5 @@ Confirm no `pg18` containers remain active:
 ## Next Steps
 
 - Operate engine switches and backups: [How-To Guides](../02-how-to-guides/index.md)
-- Compare all 13 PostgreSQL stacks: [Reference](../03-reference/index.md)
+- Compare all 16 PostgreSQL stacks: [Reference](../03-reference/index.md)
 - Understand `RPO=0` vs async multi-master trade-offs: [Explanation](../04-explanation/index.md)

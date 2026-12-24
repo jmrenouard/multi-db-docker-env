@@ -1,6 +1,6 @@
 # Tutorial 2: First HA Failover Lab
 
-> **Learning Goal:** Deploy the 3-node PostgreSQL 17 Patroni cluster, verify leader election, run automated failover, and tear down.
+> **Learning Goal:** Deploy the 3-node PostgreSQL 19 Patroni cluster, verify leader election, run automated failover, and tear down.
 >
 > **Sandbox Scope:** Run this lab only in an isolated local Docker host.
 
