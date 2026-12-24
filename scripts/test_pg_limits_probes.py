@@ -88,7 +88,8 @@ def probe_limits_l1_l8(ver: str, kind: str, nodes: list[dict], st_set: set[str])
     else:
         res["l3"] = "PASS on single writer (0 drift)" if kind != "birep" else "EXPECTED_LIMITATION: concurrent LWW lost update risk"
 
-    pq(n1, "DROP TABLE IF EXISTS lim_uq CASCADE;CREATE TABLE lim_uq(id INT PRIMARY KEY,email TEXT UNIQUE);INSERT INTO lim_uq VALUES(1,'a@lab');")
+    _dtable(nodes, kind, ver, "lim_uq", "id INT PRIMARY KEY,email TEXT UNIQUE")
+    pq(n1, "INSERT INTO lim_uq VALUES(1,'a@lab');")
     _, _, _, ss_uq = pq_raw(n1, "INSERT INTO lim_uq VALUES(2,'a@lab');")
     if ss_uq: st_set.add(ss_uq)
     res["l4"] = f"PASS: local {ss_uq} unique constraint" if kind != "birep" else f"EXPECTED_LIMITATION: async UNIQUE collision ({ss_uq})"

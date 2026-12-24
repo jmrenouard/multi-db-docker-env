@@ -1352,6 +1352,12 @@
 - **Date / Action**: `2026-12-24` (`ACT-418` / `#1191`) | **Root Cause**: PG 19.0 permits `FOR ALL SEQUENCES` (`puballsequences=t`) and `REFRESH SEQUENCES` on bidirectional meshes, but sync is snapshot-only; active-active writes still need `INCREMENT BY 2` or `uuidv7()`.
 - **Fix / Test**: Added `tests/test_pg19_birep.sh` (`21/0/9`: `uuidv7()`, `FOR ALL SEQUENCES`/`REFRESH SEQUENCES`, `pg_stat_subscription_stats`, `verify-ca`, HAProxy RR, `L1-L8`, `T11-T18`).
 
+### RCA-187 -- `lim_uq` (#1228)
+- `2026-12-24` (`ACT-437`): DDL on `n1` only; use `_dtable`.
+
+### RCA-188 -- YT `55409` (#1228)
+- `2026-12-24` (`ACT-437`): `branches` `55409`; `YT_RETRY_PY` + fallback.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

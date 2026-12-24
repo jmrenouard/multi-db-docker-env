@@ -258,6 +258,10 @@ def run_wan_netem(t, delay_ms, dur, hs, pt, u, pw, sc, netem, img, pb_fn, reset_
             pb_fn(t, suite, 1, 8, 4, warm_s, f"-D scale={sc}", "", hs, pt, u, pw, None)
             reset_fn(t, vhs, pt, u, pw)
         tps, avg, sdv, p95, ok, fl, rt = pb_fn(t, suite, 1, 8, 4, dur, f"-D scale={sc}", "", hs, pt, u, pw, logf)
+    except RuntimeError:
+        if not t.startswith("yt-cluster"): raise
+        reset_fn(t, vhs, pt, u, pw); p = bc(["python3", "/tmp/yt_retry.py", "a", str(dur), str(sc), str(100000 * sc), pw, hs[0], "8"]).stdout.strip().split("|")
+        tps, avg, sdv, p95, ok, fl, rt = *map(float, p[:4]), *map(int, p[4:7]); note = f"{note or 'tc netem'} r40001={p[7]} r55409={p[8]}"
     finally:
         for pc in netem:
             tc_op(pc, img, ["del", "dev", "eth0", "root"], False)
@@ -416,10 +420,11 @@ def run_sb(t, h1, pt, u, pw, sc, logf):
 
 YT_RETRY_PY = """import math,random,sys,threading,time,psycopg
 md,dur,sc,na,pw,hs=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),int(sys.argv[4]),sys.argv[5],sys.argv[6].split(",")
+cp,hn=int(sys.argv[7]) if len(sys.argv)>7 else 4,int(sys.argv[8]) if len(sys.argv)>8 else na//2
 te=time.monotonic()+dur;lts=[];ct=[0,0,0,0];lk=threading.Lock()
 def op(h):
  c=psycopg.connect(host=h,port=5432,dbname="labdb",user="postgres",password=pw,autocommit=False);return c,c.cursor()
-def w(h):
+def w(idx,h):
  ll=[];lc=[0,0,0,0];c=cur=None
  try:
   c,cur=op(h)
@@ -428,6 +433,7 @@ def w(h):
  while c is not None and time.monotonic()<te:
   t0=time.monotonic();aid=random.randint(1,50 if md=="hot" else na);dl=random.randint(1,100) if md=="hot" else random.randint(-5000,5000)
   bid=1 if md=="hot" else random.randint(1,sc);tid=1 if md=="hot" else random.randint(1,10*sc)
+  if md=="b1": R=random.randint; aid,bid,tid=(R(1,hn),1,R(1,10)) if idx==0 else (R(hn+1,na),min(2,sc),R(min(11,10*sc),min(20,10*sc)))
   for _ in range(100):
    if time.monotonic()>=te:break
    try:
@@ -460,7 +466,7 @@ def w(h):
  with lk:
   lts.extend(ll)
   for i in range(4):ct[i]+=lc[i]
-ts=[threading.Thread(target=w,args=(h,)) for h in hs for _ in range(4)];t0=time.monotonic()
+ts=[threading.Thread(target=w,args=(i,h)) for i,h in enumerate(hs) for _ in range(cp)];t0=time.monotonic()
 for t in ts:t.start()
 for t in ts:t.join()
 el=max(time.monotonic()-t0,1e-4)

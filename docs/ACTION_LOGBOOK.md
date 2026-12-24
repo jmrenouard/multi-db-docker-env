@@ -84,7 +84,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| *None* | - | - | - | No active ongoing actions; `#1216` (`ACT-436`, `v2.8.0` release sync) completed below. |
+| `ACT-437` | `2026-12-24` | `#1228` | `IN PROGRESS` | `lim_uq` `_dtable` + YT `55409` fix. |
 
 ## 2. Completed Actions (`COMPLETED`)
 

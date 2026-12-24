@@ -774,8 +774,21 @@ class TestPgLimitsProbes(unittest.TestCase):
         with patch.object(lp, "pq", side_effect=q18), patch.object(lp, "pq_raw", return_value=(1, "", "err", "42601")), patch.object(lp, "wait_eq", return_value=(True, 1.0)):
             v18, a18, _, _, e18 = lp.probe_pg_features("18", "log_uni", [n1, n2], st18)
             self.assertTrue(v18.startswith("PostgreSQL 18.7") and "workers=3" in a18 and "42601" in e18 and "42601" in st18)
-        with patch.object(lp, "pq", return_value=""), patch.object(lp, "pq_raw", side_effect=[(1, "", "", "55000"), (1, "", "", "23505")]), patch.object(lp, "wait_eq", return_value=(True, 1.0)):
-            lim = lp.probe_limits_l1_l8("19", "birep", [n1, n2], st19); self.assertTrue("FOR ALL SEQUENCES" in lim["l1"] and "55000" in lim["l2"] and "23505" in st19)
+        lq,sn,mc,F5,SN,po,yc,nn,at,ae,cp=[],[],[0],type("F5",(Exception,),{"sqlstate":"55409"}),types.SimpleNamespace,patch.object,"yt-cluster",lambda *_:None,self.assertTrue,self.assertEqual,sp.CompletedProcess([],0,"9|1|0|2|4|0|6|2|4\n","")
+        with po(lp,"pq",side_effect=lambda n,q,**_:lq.append((n["ct"],q)) or ""),po(lp,"pq_raw",side_effect=[(1,"","","55000"),(1,"","","23505")]),po(lp,"wait_eq",return_value=(True,1.0)):
+            lim=lp.probe_limits_l1_l8("19","birep",[n1,n2],st19); at("FOR ALL SEQUENCES" in lim["l1"] and "55000" in lim["l2"] and "23505" in st19 and [c for c,q in lq if "lim_uq(" in q]==["n1","n2"])
+        mkc=lambda h:SN(closed=0,broken=0,cursor=lambda:SN(execute=lambda s,p=():(sn.append((h,s,p)),(_ for _ in ()).throw(F5()) if "branches" in s and len(sn)==4 else None)),commit=nn,rollback=nn,close=nn)
+        with patch.dict(sys.modules,{"psycopg":SN(Error=F5,connect=lambda **k:mkc(k["host"]))}),patch("threading.Thread",lambda target,args:SN(start=lambda:(mc.__setitem__(0,0),target(*args)),join=nn)),patch("time.monotonic",side_effect=lambda:0.0 if(mc.__setitem__(0,mc[0]+1) or mc[0]<6)else 9.0):
+            for md,av in(("a",("yt1","2")),("b1",("yt1,yt2","1","50"))):
+                sn.clear();mc[0]=0;om=io.StringIO()
+                with po(sys,"argv",["y",md,"2","4","100","p",*av]),redirect_stdout(om): exec(b1.YT_RETRY_PY,{})
+                at({h for h,_,_ in sn}==set(av[0].split(",")) and int(om.getvalue().split("|")[8])>0 and(md!="b1" or all((h=="yt1")==(p[-1]<51) for h,s,p in sn if "accounts" in s)))
+        ga=lambda t,su,m=1,c=8,ch=0:(t,su,m,c,4,8,"","",["yt1","yt2"][:m],5432,"u","p",20,ch,0)
+        with po(bopt,"reset_ds_opt") as mr,po(bopt,"conv_chk_opt",return_value=("PASS",0,"")),po(bopt,"pb_run_opt",side_effect=RuntimeError) as mpb,po(bopt,"bc",return_value=cp) as mb,po(b1,"time"),po(b1,"bc",return_value=cp):
+            ae((bopt.run_pb_suite_opt(*ga(yc,"G_conc_c8"))["clients"],mr.call_count,mb.call_args.args[0][-2:]),(8,0,["8","1000000"]))
+            bopt.run_pb_suite_opt(*ga(yc,"B1_disjoint_rw",2,4,1)); ae(mb.call_args.args[0][2],"b1")
+            for x in((yc,"C_multinode_ro"),("pg18-birep","A_single_rw")): self.assertRaises(RuntimeError,bopt.run_pb_suite_opt,*ga(*x))
+            tl=[]; at("r55409=4" in b1.run_wan_netem(yc,25,12,["yt2"],5432,"u","p",2,["yt1"],"i",mpb,nn,tc_fn=lambda *a:tl.append(a))["notes"] and len(tl)==2)
 
     def test_probe_t15_t18(self):
         nd = lambda ct: {"ct": ct, "host": ct, "port": 5432, "user": "postgres", "pw": "pw"}
