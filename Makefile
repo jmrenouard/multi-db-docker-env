@@ -119,13 +119,16 @@ test-pg-extended: ## Run sequential extended empirical test matrix (T11-T18) acr
 	@bash ./scripts/test_pg_extended_matrix.sh
 bench-pg-v2: ## Run sequential V2 empirical benchmark suite (Suites A-H, WAN & concurrency sweeps)
 	@bash ./scripts/bench_pg_optimized_runner.sh --topologies pg17-standalone,pg17-async-streaming,pg17-sync-streaming,pg17-logical,pg-birep,pgedge,bucardo,citus,yugabyte,cockroach
-bench-pg18: ## Run sequential empirical benchmarks across all 5 PG 18.6 topologies
+bench-pg18: ## Run sequential empirical benchmarks across all 5 PG 18.7 topologies
 	@bash ./scripts/bench_pg_optimized_runner.sh --topologies pg18-standalone,pg18-async-streaming,pg18-sync-streaming,pg18-logical,pg18-birep
-bench-yt-cluster: ## Run sequential empirical benchmarks on YT Cluster 1.21.3 (sync-2PC & async)
+bench-pg19: ## Run sequential empirical benchmarks across all 5 PG 19 topologies
+	@bash ./scripts/bench_pg_optimized_runner.sh --topologies pg19-standalone,pg19-async-streaming,pg19-sync-streaming,pg19-logical,pg19-birep
+bench-yt-cluster: ## Run sequential empirical benchmarks on YT Cluster 1.21.23 (sync-2PC & async)
 	@bash ./scripts/bench_pg_optimized_runner.sh --topologies yt-cluster,yt-cluster-async
-bench-pg-optimized: ## Run sequential production-tuned benchmarks across 18 PG topologies
+bench-pg-optimized: ## Run sequential production-tuned benchmarks across 23 PG topologies
 	@bash ./scripts/bench_pg_optimized_runner.sh
 clean-pg18: pg18-streaming-down pg18-logical-down pg18-birep-down yt-cluster-down ## Stop and remove all PG 18 / YT Cluster stacks and volumes
+clean-pg19: pg19-streaming-down pg19-logical-down pg19-birep-down ## Stop and remove all PG 19 stacks and volumes
 
 # --- Main Targets ---
 STANDALONE_PROFILES = mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres19 postgres18 postgres17 postgres16 postgres15
@@ -144,7 +147,7 @@ IMAGE_OPS = build pull check
         $(addsuffix -up,$(PG_STACKS)) $(addsuffix -down,$(PG_STACKS)) $(addsuffix -status,$(PG_STACKS)) $(addsuffix -logs,$(PG_STACKS)) $(addsuffix -ps,$(PG_STACKS)) $(addprefix test-,$(PG_STACKS)) $(addsuffix -test,$(PG_STACKS)) \
         $(addsuffix -up,$(HA_TOPOS)) $(addsuffix -down,$(HA_TOPOS)) $(addsuffix -status,$(HA_TOPOS)) $(addsuffix -logs,$(HA_TOPOS)) $(addsuffix -ps,$(HA_TOPOS)) $(addprefix test-,$(HA_TOPOS)) patroni-gen-certs patroni-test \
         $(addsuffix -up,$(MONGO_TOPOS)) $(addsuffix -down,$(MONGO_TOPOS)) $(addsuffix -status,$(MONGO_TOPOS)) $(addsuffix -logs,$(MONGO_TOPOS)) $(addsuffix -ps,$(MONGO_TOPOS)) $(addprefix test-,$(MONGO_TOPOS)) \
-        bench-pg-multimaster test-pg-extended bench-pg-v2 bench-pg18 bench-yt-cluster bench-pg-optimized clean-pg18 \
+        bench-pg-multimaster test-pg-extended bench-pg-v2 bench-pg18 bench-pg19 bench-yt-cluster bench-pg-optimized clean-pg18 clean-pg19 \
         clean-data full-galera full-repli clone-test-db inject-data $(addprefix inject-,$(INJECT_DBS)) inject-employee inject \
         gen-ssl clean-ssl renew-ssl $(addprefix gen-ssl-,$(SSL_TOPOS)) gen-ssl-all check-ssl-all \
         test-config test-all test-all-report test-failover test-backup-restore test-all-topologies test-all-environments \

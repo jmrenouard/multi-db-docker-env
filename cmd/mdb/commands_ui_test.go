@@ -11,7 +11,7 @@ func TestParseUIArgs(t *testing.T) {
 	if opts, err := parseUIArgs(nil, cat); err != nil || opts.Port != 8090 || opts.Env != "" {
 		t.Fatalf("defaults: %+v err=%v", opts, err)
 	}
-	for _, env := range []string{"innodb", "innodb97", "galera", "patroni", "postgres18"} {
+	for _, env := range []string{"innodb", "innodb97", "galera", "patroni", "postgres18", "postgres19"} {
 		if opts, err := parseUIArgs([]string{env, "--port", "9090"}, cat); err != nil || opts.Env != env || opts.Port != 9090 {
 			t.Fatalf("%s: %+v err=%v", env, opts, err)
 		}
