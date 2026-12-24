@@ -1348,6 +1348,10 @@
 - **Date / Action**: `2026-12-24` (`ACT-417` / `#1187`) | **Root Cause**: PG 19 adds `FOR ALL SEQUENCES` (`puballsequences`) and `ALTER SUBSCRIPTION ... REFRESH SEQUENCES` plus `sync_seq_error_count`/`confl_update_deleted` in `pg_stat_subscription_stats`, syncing sequences on initial subscription creation and explicit `REFRESH SEQUENCES` (must run outside TX blocks) rather than per WAL increment (`is_called` outputs `true`/`false` in `psql`).
 - **Fix / Test**: Added `tests/test_pg19_logical.sh` (`23/0/7`) verifying `FOR ALL SEQUENCES`, `REFRESH SEQUENCES`, `origin=none`, `substream=p`, `verify-ca` TLS, `L1-L8`, and `T11-T18`.
 
+### RCA-186 -- PG 19.0 Bidirectional `FOR ALL SEQUENCES` & Conflict Counters (`#1191`)
+- **Date / Action**: `2026-12-24` (`ACT-418` / `#1191`) | **Root Cause**: PG 19.0 permits `FOR ALL SEQUENCES` (`puballsequences=t`) and `REFRESH SEQUENCES` on bidirectional meshes, but sync is snapshot-only; active-active writes still need `INCREMENT BY 2` or `uuidv7()`.
+- **Fix / Test**: Added `tests/test_pg19_birep.sh` (`21/0/9`: `uuidv7()`, `FOR ALL SEQUENCES`/`REFRESH SEQUENCES`, `pg_stat_subscription_stats`, `verify-ca`, HAProxy RR, `L1-L8`, `T11-T18`).
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
