@@ -162,7 +162,7 @@ else: R["t_revert"]="SKIPPED"
 R["verified_sqlstates"]=";".join(sorted(STS)) if STS else "NONE"; print(f"PASS={C[0]} FAIL={C[1]} EL={C[2]} ST={R['verified_sqlstates']}",flush=True)
 if CSV:
  p=Path(CSV); p.parent.mkdir(parents=True,exist_ok=True)
- rd={"topology":"yt-cluster","solution_name":"YT Cluster 1.21.3 (PG 18.7)","nodes":"3 (yt1-3)","cap_pacelc":"CP-w/EL-r (half; NO_SC)",**{k:R.get(k,"") for k in COLS[4:]}}
+ rd={"topology":"yt-cluster","solution_name":"YT Cluster 1.21.23 (PG 18.7)","nodes":"3 (yt1-3)","cap_pacelc":"CP-w/EL-r (half; NO_SC)",**{k:R.get(k,"") for k in COLS[4:]}}
  with p.open("w",encoding="utf-8",newline="\n") as fh: w=csv.DictWriter(fh,COLS,lineterminator="\n"); w.writeheader(); w.writerow(rd)
 sys.exit(int(C[1]>0))
 PY

@@ -28,7 +28,7 @@ echo "[INFO] Waiting for 3 live nodes..."
 LIVE=0
 for _ in $(seq 1 60); do
     LIVE=$(docker exec crdb_node1 /cockroach/cockroach sql --certs-dir=/cockroach/certs --host=crdb_node1:26257 \
-        -e "SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;" --format=tsv 2>/dev/null | tail -n 1 || echo "0")
+        -e "SET allow_unsafe_internals = true; SELECT count(*) FROM crdb_internal.gossip_nodes WHERE is_live;" --format=tsv 2>/dev/null | tail -n 1 || echo "0")
     if [ "${LIVE:-0}" = "3" ]; then
         break
     fi

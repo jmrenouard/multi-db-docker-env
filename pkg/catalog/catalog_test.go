@@ -35,7 +35,7 @@ func TestCatalog_EntriesAndEOL(t *testing.T) {
 	if r, ok := c.Lookup("repli"); !ok || r.Container != "mariadb_01" {
 		t.Fatalf("repli: %v %+v", ok, r)
 	}
-	if crdb, _ := c.Lookup("cockroach"); !strings.Contains(crdb.Description, "v25.4") {
+	if crdb, _ := c.Lookup("cockroach"); !strings.Contains(crdb.Description, "v26.4") {
 		t.Fatal(crdb.Description)
 	}
 	for id, exp := range map[string][2]string{

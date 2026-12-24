@@ -3,7 +3,7 @@ networks:
     driver: bridge
 
 x-crdb-node: &crdb-node
-  image: cockroachdb/cockroach:latest-v25.4
+  image: cockroachdb/cockroach:latest-v26.4
   restart: unless-stopped
   mem_limit: ${CRDB_MEM_LIMIT:-3072m}
   healthcheck:

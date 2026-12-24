@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-410 -- Upgrade CockroachDB (`v26.4.3`), YugabyteDB (`2026.1.3.3-b3`) & YT Cluster (`1.21.23`) (`#1175`)
+- **Meta**: `2026-12-24` | `#1175` | `feat/issue-1175-upgrade-crdb-yb-yt` | upgraded `cockroach` (`latest-v26.4` `v26.4.3`), `yugabyte` (`2026.1.3.3-b3`, PG 15 YSQL ceiling), `yt-cluster` (`1.21.23`, PG `18.7`, no PG 19 upstream); added `allow_unsafe_internals = true` (`setup_cockroach.sh`, `test_cockroach.sh`, `pkg/dbclient/postgres.go`), updated `commands_images.go`, `catalog.go`, `test_pg_extended_matrix.sh`, `test_yt_cluster.sh`, and tests; live `test_cockroach` (`10/0`), `test_yugabyte` (`9/0`), `test_yt_cluster` (`13/0/5`), `make test-config`, `go test -race`, `unittest` pass (`< 15K`).
+
 ### ACT-409 -- Upgrade pgEdge (Spock 5 / PG 19) & Citus (15.0.0 / PG 19) (`#1173`)
 - **Meta**: `2026-12-24` | `#1173` | `feat/issue-1173-upgrade-pgedge-citus` | upgraded `pgedge` (`19-spock5-minimal`, `/var/lib/pgsql/19/data`, `$PGDATA` in `setup_pgedge.sh`) & `citus` (`15.0.0-pg19`, `/var/lib/postgresql`), fixed `EXP_W2_BAL` in `test_citus.sh`, updated `commands_images.go`, `catalog.go`, `test_pg_extended_matrix.sh`, `test_pgedge.sh`, and `test_repo_static.py`; verified `test_pgedge.sh` (`11/0/6`), `test_citus.sh` (`9/0`), PG 18 smokes (`18.7` + `5.0.15`/`15.0.0`), and `make test-config` (`< 15K`).
 
