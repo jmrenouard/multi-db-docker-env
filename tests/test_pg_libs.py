@@ -27,6 +27,7 @@ import bench_pg_opt_workloads as bow
 import bench_pg_optimized_lib as bopt
 import bench_pg_v2_lib as b2
 import test_pg_extended_lib as ext
+import test_pg_limits_lib as ll
 import test_pg_limits_probes as lp
 
 
@@ -797,6 +798,33 @@ class TestPgLimitsProbes(unittest.TestCase):
         with patch.object(lp, "PsqlConn", return_value=fake_c), patch.object(lp, "pq", return_value="dirty"), patch.object(lp, "pq_raw", return_value=(1, "", "", "23505")), patch.object(lp, "wait_eq", return_value=(False, 20.0)), patch.object(lp, "wait_ready"), patch.object(lp, "sh"), patch.object(lp.time, "sleep"), patch.object(lp.threading, "Thread", return_value=th_c):
             rf = lp.probe_t15_t18("19", "birep", nodes, "n1", set())
             self.assertTrue(rf["t16"].startswith("FAIL:") and rf["t17"].startswith("FAIL:") and rf["t18"].startswith("FAIL:"))
+
+
+class TestPgLimitsLib(unittest.TestCase):
+    def test_cols_specs_log_sub_and_cli(self):
+        c18, c19, xs = ll.cols_for_version("18"), ll.cols_for_version("19"), ("standalone", "async-streaming", "sync-streaming", "logical", "birep")
+        self.assertEqual((len(c18), len(c19), c18[4], c19[8]), (26, 26, "pg18_version", "pg19_logical_enhancements"))
+        self.assertRaises(ValueError, ll.cols_for_version, "17")
+        s18, s19 = ll.specs_for_version("18", "pw"), ll.specs_for_version("19", "pw")
+        self.assertEqual([s["topology"] for s in s18 + s19], [f"pg{v}-{x}" for v in (18, 19) for x in xs])
+        cmds, eps, icalls, tcalls, sp19_l, ns = [], [], [], [], s19[3], types.SimpleNamespace(stdout="net\n")
+        q_ext, nd = [], lambda ct: {"ct": ct, "host": ct, "port": 5432, "user": "postgres", "pw": "pw"}
+        with patch.object(ext, "pq", side_effect=lambda _n, q, **_k: q_ext.append(q) or "x"), patch.object(ext, "wait_eq", return_value=(True, 1.0)), patch.object(ext.time, "sleep"):
+            ext.init_ext_schema("log_uni", [nd("n1"), nd("n2")], log_sub="sub_pg19_logical")
+            ext.run_t12_tombstone("log_uni", [nd("n1"), nd("n2")], set(), log_sub="sub_pg19_logical")
+            qs = "\n".join(q_ext); self.assertTrue("sub_pg19_logical REFRESH PUBLICATION" in qs and "sub_pg19_logical DISABLE;" in qs)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            ok_s = dict(ensure_pki=lambda *a: eps.append(a), sh=lambda c, **_k: cmds.append(c) or ns, launch_ext_client=lambda *_: None, wait_ready=lambda *_: None, init_ext_schema=lambda *a, **kw: icalls.append((a, kw)))
+            with patch.multiple(ll, **ok_s, probe_pg_features=lambda *_: (_ for _ in ()).throw(RuntimeError("boom"))):
+                self.assertRaises(RuntimeError, ll.probe_topology, "19", sp19_l, Path(tmp)); self.assertTrue(eps and any("down" in c and "-v" in c for c in cmds))
+            ok_f = lambda *_: "ok"
+            with patch.multiple(ll, **ok_s, probe_pg_features=lambda *_: ("v", "a", "u", "c", "e"), probe_limits_l1_l8=lambda *_: {f"l{i}": "ok" for i in range(1, 9)}, run_t11_bulk=ok_f, run_t12_tombstone=lambda *a, **kw: tcalls.append(kw) or "ok", run_t13_fk_race=ok_f, run_t14_fidelity=ok_f, probe_t15_t18=lambda *_: {f"t{i}": "ok" for i in range(15, 19)}):
+                rk = ll.probe_topology("19", sp19_l, Path(tmp)); self.assertEqual((len(rk), rk["topology"], icalls[-1][1].get("log_sub"), tcalls[-1].get("log_sub")), (26, "pg19-logical", "sub_pg19_logical", "sub_pg19_logical"))
+            with patch.object(ll, "probe_topology", side_effect=lambda v, s, _r: dict(zip(ll.cols_for_version(v), [s["topology"], s["solution_name"], *(["ok"] * 24)]))):
+                self.assertEqual([ll.main(["--version", v, "--out-dir", tmp, "--topologies", t]) for v, t in (("19", "pg19-standalone"), ("19", "pg19-logical"), ("18", "pg18-standalone"))], [0, 0, 0])
+            with (Path(tmp) / "functional_limits_pg19.csv").open(encoding="utf-8", newline="") as f: r19 = list(csv.DictReader(f))
+            with (Path(tmp) / "functional_limits_pg18.csv").open(encoding="utf-8", newline="") as f: r18 = list(csv.DictReader(f))
+            self.assertEqual(([r["topology"] for r in r19], len(r19[0]), [r["topology"] for r in r18], len(r18[0])), (["pg19-standalone", "pg19-logical"], 26, ["pg18-standalone"], 26))
 
 
 class TestBenchResourceHygiene(unittest.TestCase):
