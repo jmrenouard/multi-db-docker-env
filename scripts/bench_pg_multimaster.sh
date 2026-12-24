@@ -98,7 +98,7 @@ def run_topo(t):
             if t == "pgedge":
                 pq(hs[0], pt, u, pw, f"ALTER TABLE {B}accounts ALTER COLUMN abalance SET (log_old_value=true,delta_apply_function=spock.delta_apply);")
                 rec("pgedge-delta-apply", "D_hot_conflict", 2, 4, 2, 15, "-f /tmp/s_hot.sql", "-f /tmp/s_hot.sql")
-            rows.append(run_sb(t, hs[0], pt, u, pw, SC, logf))
+            rows.append(run_sb(t, hs[0], pt, u, pw, SC, logf, hs=hs))
             if netem:
                 reset_ds(t, hs, pt, u, pw)
                 for pc in netem:
