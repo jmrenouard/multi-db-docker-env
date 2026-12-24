@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-415 -- Remove Stale PgPool-II `4.4.3` & `postgres:17-alpine` Entries (`#1177`)
+- **Meta**: `2026-12-24` | `#1177` | `chore/issue-1177-pgpool-image-cleanup` | removed obsolete `pgpool/pgpool:4.4.3`, `postgres:17` `pgpool` tag, and `postgres:17-alpine` from `cmd/mdb/commands_images.go`, updated `cmd/mdb/commands_images_test.go` (`pull=24`, `clusters=9`, `helpers=2`), and verified `make test-config`, `go test ./...`, and `unittest` (`Closes #1177`).
+
 ### ACT-414 -- Switch PgPool-II Cluster & WebUI Switchover to PG 19 / `pgpool2` 4.7.4 (`#1177`)
 - **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-pgpool-switchover` | switched `docker-compose-pgpool.yml` (`postgres:19`, `:/var/lib/postgresql`, `multi-db-pgpool:latest`), `setup_replication.sh`, `test_pgpool.sh` (`25/0`), `pkg/webui/engine_exec.go` (`switchoverPgPool` PG 19/17 fallback), `catalog_admin_test.go`, `test_repo_static.py`; `make test-config`, `go test ./...`, `unittest` pass (`<15K`; stale `commands_images` cleanup next).
 
