@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-421 -- Update EN/FR Topology & Port Matrices for PG 19 & Upgraded Stacks (`#1195`)
+- **Meta**: `2026-12-24` | `#1195` | `docs/issue-1195-pg19-topology-port-matrix` | added `postgres19`, `pg19-streaming`, `pg19-logical`, `pg19-birep` and updated `patroni`/`pgpool`/`pgedge`/`bucardo`/`citus`/`cockroach`/`yugabyte`/`yt-cluster` versions and 24 active TLS directory references in `topology-and-port-matrix.md` and `matrice-topologies-et-ports.md`; `make test-config` and Diataxis/hygiene/MkDocs tests pass (`< 15K`; `pg-multimaster` docs and `pkg/catalog` follow in PR 3-4).
+
 ### ACT-420 -- Register PG 19 & Upgraded Stack Versions in EN/FR Product Matrices (`#1195`)
 - **Meta**: `2026-12-24` | `#1195` | `docs/issue-1195-pg19-reference-matrices` | added `postgres19`, `pg19-streaming`, `pg19-logical`, `pg19-birep` and updated `pgedge`/`citus`/`cockroach`/`yugabyte`/`yt-cluster`/`patroni`/`pgpool`/`bucardo` versions and 32 E2E image counts in `supported-products-and-eol-matrix.md` and `produits-supportes-et-eol.md`; `make test-config` and Diataxis/hygiene/MkDocs tests pass (`< 15K`; `topology-and-port` matrices and `pkg/catalog` follow).
 
