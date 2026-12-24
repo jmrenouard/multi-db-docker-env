@@ -347,140 +347,84 @@ class TestWebUILiveClusterE2E(unittest.TestCase):
                 self.assertEqual(dc, 200, dr)
 
 
+def _assert_live_postgres_webui(case: unittest.TestCase, env_id: str, container: str, live_env_var: str) -> None:
+    """Run live Web UI endpoint assertions against a running standalone PostgreSQL container."""
+    mdb_bin = _find_mdb_bin()
+    docker_bin = shutil.which("docker")
+    pg_up = False
+    if docker_bin:
+        res = subprocess.run([docker_bin, "ps", "--format", "{{.Names}}"], capture_output=True, text=True, check=False)
+        pg_up = res.returncode == 0 and container in res.stdout.splitlines()
+    if mdb_bin is None or not pg_up:
+        if os.environ.get(live_env_var) == "1":
+            case.fail(f"{live_env_var}=1 requires bin/mdb(.exe) and running {container} container")
+        case.skipTest(f"{container} not running (set {live_env_var}=1 when running)")
+    port = _free_port()
+    proc = subprocess.Popen(
+        [str(mdb_bin), "ui", env_id, "--port", str(port)],
+        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    base_url = f"http://127.0.0.1:{port}"
+    try:
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                out, err = proc.communicate()
+                case.fail(f"mdb ui {env_id} exited ({proc.returncode}): {out}\n{err}")
+            try:
+                c, _ = _http_req(base_url, f"/api/status?env={env_id}", timeout=2.0)
+                if c == 200:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.25)
+        else:
+            case.fail(f"Timed out waiting for mdb ui {env_id}")
+
+        c, r = _http_req(base_url, f"/api/status?env={env_id}")
+        case.assertEqual(c, 200, r)
+        case.assertEqual(json.loads(r).get("engine"), "postgres")
+
+        c, r = _http_req(base_url, "/api/query", "POST", {"env": env_id, "target": container, "sql": "SELECT version();"})
+        case.assertEqual(c, 200, r)
+        case.assertTrue(json.loads(r).get("ok"), r)
+
+        c, r = _http_req(base_url, f"/api/datasets?env={env_id}")
+        case.assertEqual(c, 200, r)
+        case.assertTrue(json.loads(r).get("supported"), r)
+
+        c, r = _http_req(base_url, f"/api/admin/processlist?env={env_id}")
+        case.assertEqual(c, 200, r)
+        case.assertIn("processes", json.loads(r))
+
+        c, r = _http_req(base_url, f"/api/admin/gr?env={env_id}")
+        case.assertEqual(c, 200, r)
+        case.assertFalse(json.loads(r).get("supported"))
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None:
+                pipe.close()
+
+
 class TestWebUILivePostgres18E2E(unittest.TestCase):
     """Optional live E2E checks against a running postgres-18 container."""
 
     def test_postgres18_unified_webui_endpoints(self) -> None:
-        mdb_bin = _find_mdb_bin()
-        docker_bin = shutil.which("docker")
-        pg_up = False
-        if docker_bin:
-            res = subprocess.run([docker_bin, "ps", "--format", "{{.Names}}"], capture_output=True, text=True, check=False)
-            pg_up = res.returncode == 0 and "postgres-18" in res.stdout.splitlines()
-        if mdb_bin is None or not pg_up:
-            if os.environ.get("MDB_LIVE_PG18") == "1":
-                self.fail("MDB_LIVE_PG18=1 requires bin/mdb(.exe) and running postgres-18 container")
-            self.skipTest("postgres-18 not running (set MDB_LIVE_PG18=1 when running)")
-        port = _free_port()
-        proc = subprocess.Popen(
-            [str(mdb_bin), "ui", "postgres18", "--port", str(port)],
-            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        )
-        base_url = f"http://127.0.0.1:{port}"
-        try:
-            deadline = time.monotonic() + 20.0
-            while time.monotonic() < deadline:
-                if proc.poll() is not None:
-                    out, err = proc.communicate()
-                    self.fail(f"mdb ui postgres18 exited ({proc.returncode}): {out}\n{err}")
-                try:
-                    c, _ = _http_req(base_url, "/api/status?env=postgres18", timeout=2.0)
-                    if c == 200:
-                        break
-                except Exception:
-                    pass
-                time.sleep(0.25)
-            else:
-                self.fail("Timed out waiting for mdb ui postgres18")
-
-            c, r = _http_req(base_url, "/api/status?env=postgres18")
-            self.assertEqual(c, 200, r)
-            self.assertEqual(json.loads(r).get("engine"), "postgres")
-
-            c, r = _http_req(base_url, "/api/query", "POST", {"env": "postgres18", "target": "postgres-18", "sql": "SELECT version();"})
-            self.assertEqual(c, 200, r)
-            self.assertTrue(json.loads(r).get("ok"), r)
-
-            c, r = _http_req(base_url, "/api/datasets?env=postgres18")
-            self.assertEqual(c, 200, r)
-            self.assertTrue(json.loads(r).get("supported"), r)
-
-            c, r = _http_req(base_url, "/api/admin/processlist?env=postgres18")
-            self.assertEqual(c, 200, r)
-            self.assertIn("processes", json.loads(r))
-
-            c, r = _http_req(base_url, "/api/admin/gr?env=postgres18")
-            self.assertEqual(c, 200, r)
-            self.assertFalse(json.loads(r).get("supported"))
-        finally:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=5)
-            for pipe in (proc.stdout, proc.stderr):
-                if pipe is not None:
-                    pipe.close()
+        _assert_live_postgres_webui(self, "postgres18", "postgres-18", "MDB_LIVE_PG18")
 
 
 class TestWebUILivePostgres19E2E(unittest.TestCase):
     """Optional live E2E checks against a running postgres-19 container."""
 
     def test_postgres19_unified_webui_endpoints(self) -> None:
-        mdb_bin = _find_mdb_bin()
-        docker_bin = shutil.which("docker")
-        pg_up = False
-        if docker_bin:
-            res = subprocess.run([docker_bin, "ps", "--format", "{{.Names}}"], capture_output=True, text=True, check=False)
-            pg_up = res.returncode == 0 and "postgres-19" in res.stdout.splitlines()
-        if mdb_bin is None or not pg_up:
-            if os.environ.get("MDB_LIVE_PG19") == "1":
-                self.fail("MDB_LIVE_PG19=1 requires bin/mdb(.exe) and running postgres-19 container")
-            self.skipTest("postgres-19 not running (set MDB_LIVE_PG19=1 when running)")
-        port = _free_port()
-        proc = subprocess.Popen(
-            [str(mdb_bin), "ui", "postgres19", "--port", str(port)],
-            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        )
-        base_url = f"http://127.0.0.1:{port}"
-        try:
-            deadline = time.monotonic() + 20.0
-            while time.monotonic() < deadline:
-                if proc.poll() is not None:
-                    out, err = proc.communicate()
-                    self.fail(f"mdb ui postgres19 exited ({proc.returncode}): {out}\n{err}")
-                try:
-                    c, _ = _http_req(base_url, "/api/status?env=postgres19", timeout=2.0)
-                    if c == 200:
-                        break
-                except Exception:
-                    pass
-                time.sleep(0.25)
-            else:
-                self.fail("Timed out waiting for mdb ui postgres19")
-
-            c, r = _http_req(base_url, "/api/status?env=postgres19")
-            self.assertEqual(c, 200, r)
-            self.assertEqual(json.loads(r).get("engine"), "postgres")
-
-            c, r = _http_req(base_url, "/api/query", "POST", {"env": "postgres19", "target": "postgres-19", "sql": "SELECT version();"})
-            self.assertEqual(c, 200, r)
-            self.assertTrue(json.loads(r).get("ok"), r)
-
-            c, r = _http_req(base_url, "/api/datasets?env=postgres19")
-            self.assertEqual(c, 200, r)
-            self.assertTrue(json.loads(r).get("supported"), r)
-
-            c, r = _http_req(base_url, "/api/admin/processlist?env=postgres19")
-            self.assertEqual(c, 200, r)
-            self.assertIn("processes", json.loads(r))
-
-            c, r = _http_req(base_url, "/api/admin/gr?env=postgres19")
-            self.assertEqual(c, 200, r)
-            self.assertFalse(json.loads(r).get("supported"))
-        finally:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=5)
-            for pipe in (proc.stdout, proc.stderr):
-                if pipe is not None:
-                    pipe.close()
+        _assert_live_postgres_webui(self, "postgres19", "postgres-19", "MDB_LIVE_PG19")
 
 
 if __name__ == "__main__":
