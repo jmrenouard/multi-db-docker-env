@@ -202,6 +202,18 @@ grep -q "mariadb-dump" "$tmp/force.log"
             self.assertIn(":/var/lib/postgresql", block)
             self.assertNotIn(":/var/lib/postgresql/data", block)
 
+        for fname, svcs, req, banned in (
+            ("docker-compose-citus.yml", ("citus_coord", "citus_worker1", "citus_worker2"), ":/var/lib/postgresql", "/var/lib/postgresql/data"),
+            ("docker-compose-pgedge.yml", ("pgedge_node1", "pgedge_node2", "pgedge_node3"), ":/var/lib/pgsql/19/data", "/var/lib/pgsql/17/data"),
+        ):
+            txt = (ROOT / fname).read_text(encoding="utf-8")
+            self.assertNotIn(banned, txt, fname)
+            self.assertIn(req, txt, fname)
+            if yaml is not None:
+                c_svcs = yaml.safe_load(txt).get("services", {})
+                for svc in svcs:
+                    self.assertTrue(any(str(v).endswith(req) for v in c_svcs[svc].get("volumes", [])), f"{fname}:{svc}")
+
     def test_pg_compose_durable_tunings_and_haproxy_ram_caps(self):
         pg17_files = ("docker-compose-pg17-baseline.yml", "docker-compose-pg-streaming.yml", "docker-compose-pg-logical.yml", "docker-compose-pg-birep.yml")
         pg18_files = ("docker-compose-pg18-streaming.yml", "docker-compose-pg18-logical.yml", "docker-compose-pg18-birep.yml", "docker-compose-yt-cluster.yml")

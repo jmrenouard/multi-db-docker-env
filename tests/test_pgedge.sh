@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pgEdge (PG 17 + Spock 5 + Snowflake) functional and empirical limits test suite.
+# pgEdge (PG 19 + Spock 5 + Snowflake) functional and empirical limits test suite.
 set -euo pipefail
 
 [ -f .env ] && { set -a; . ./.env; set +a; }
