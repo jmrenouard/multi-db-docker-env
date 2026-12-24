@@ -31,8 +31,12 @@ func TestPostgresVerifier_VerifyCluster(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			exec := &mockExecutor{response: func(ctx context.Context, c string, e []string, cmd ...string) (string, error) {
-				if joined := strings.Join(cmd, " "); !strings.Contains(joined, tc.wantCmd) {
+				joined := strings.Join(cmd, " ")
+				if !strings.Contains(joined, tc.wantCmd) {
 					t.Fatalf("%s: got cmd %q, want substring %q", tc.name, joined, tc.wantCmd)
+				}
+				if tc.topo == "cockroach" && !strings.Contains(joined, "allow_unsafe_internals = true") {
+					t.Fatalf("%s: got cmd %q, want allow_unsafe_internals = true", tc.name, joined)
 				}
 				return tc.out, nil
 			}}
@@ -50,8 +54,12 @@ func TestPostgresVerifier_VerifyCluster(t *testing.T) {
 			{"yugabyte", "yb_node2", "-h yb-node2", "PGSSLMODE=verify-ca"},
 		} {
 			exec := &mockExecutor{response: func(_ context.Context, _ string, env []string, cmd ...string) (string, error) {
-				if joined := strings.Join(cmd, " "); !strings.Contains(joined, tc.want) {
+				joined := strings.Join(cmd, " ")
+				if !strings.Contains(joined, tc.want) {
 					t.Fatalf("%s: got %q, want %q", tc.topo, joined, tc.want)
+				}
+				if tc.topo == "cockroach" && !strings.Contains(joined, "allow_unsafe_internals = true") {
+					t.Fatalf("%s: got %q, want allow_unsafe_internals = true", tc.topo, joined)
 				}
 				if tc.wantEnv != "" {
 					joinedEnv := strings.Join(env, " ")

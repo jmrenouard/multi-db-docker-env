@@ -91,6 +91,10 @@ done
     echo "❌ No TLS certificates verified!" >&2
     exit 1
 }
+if [ -n "$TMP_SSL" ] && [ "$DIRS_CHECKED" -lt 24 ]; then
+    echo "❌ Expected at least 24 TLS directories from mdb pki gen all, got $DIRS_CHECKED!" >&2
+    exit 1
+fi
 
 if run_mdb pki verify all --dir "$AUDIT_DIR"; then
     echo "✅ mdb pki verify all passed"
