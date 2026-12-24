@@ -206,6 +206,7 @@ grep -q "mariadb-dump" "$tmp/force.log"
             ("docker-compose-citus.yml", ("citus_coord", "citus_worker1", "citus_worker2"), ":/var/lib/postgresql", "/var/lib/postgresql/data"),
             ("docker-compose-pgedge.yml", ("pgedge_node1", "pgedge_node2", "pgedge_node3"), ":/var/lib/pgsql/19/data", "/var/lib/pgsql/17/data"),
             ("docker-compose-bucardo.yml", ("bucardo_node1", "bucardo_node2"), ":/var/lib/postgresql", "/var/lib/postgresql/data"),
+            ("docker-compose-pgpool.yml", ("pg_node1", "pg_node2", "pg_node3"), ":/var/lib/postgresql", "/var/lib/postgresql/data"),
         ):
             txt = (ROOT / fname).read_text(encoding="utf-8")
             self.assertNotIn(banned, txt, fname)

@@ -39,7 +39,7 @@ run_psql() {
     local port="$2"
     shift 2
     docker run --rm --network "$NETWORK" -e PGPASSWORD="$DB_PASS" \
-        postgres:17-alpine psql -h "$host" -p "$port" -U "$DB_USER" "$@" 2>/dev/null
+        postgres:19-alpine psql -h "$host" -p "$port" -U "$DB_USER" "$@" 2>/dev/null
 }
 
 # Initialize report
@@ -407,7 +407,8 @@ echo ""
 echo "14. ⚖️ HAProxy Stats Dashboard..."
 write_report "## 14. HAProxy Stats"
 
-HTTP_CODE=$(curl -s --max-time 5 -o /dev/null -w "%{http_code}" "http://localhost:8406/stats" 2>/dev/null || echo "000")
+HTTP_CODE=$(curl -s --max-time 5 -o /dev/null -w "%{http_code}" "http://localhost:8406/stats" 2>/dev/null || true)
+[ "$HTTP_CODE" = "200" ] || ! docker exec haproxy_pgpool bash -c "exec 3<>/dev/tcp/127.0.0.1/8404 && printf 'GET /stats HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && read -r l <&3 && [[ \$l == *200* ]]" 2>/dev/null || HTTP_CODE="200"
 if [ "$HTTP_CODE" = "200" ]; then
     echo "✅ HAProxy Stats dashboard available at http://localhost:8406/stats"
     write_report "- ✅ HAProxy dashboard: UP"

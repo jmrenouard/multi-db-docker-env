@@ -1336,6 +1336,10 @@
 - **Date / Action**: `2026-12-24` (`ACT-412` / `#1177`) | **Root Cause**: Upstream `pgpool/pgpool:4.4.3` is unmaintained since 2023 and lacks `PG 19` SCRAM/client parity; mounting `:ro` host `0600` TLS keys directly into `/var/lib/pgpool/ssl` blocks non-root `postgres` UID reads.
 - **Fix / Test**: Added `scripts/pgpool/Dockerfile` (`debian:trixie-slim` + PGDG `pgpool2` `4.7.4` + `postgresql-client-19`) and `scripts/pgpool/entrypoint.sh` (`PGPOOL_PARAMS_*` mapper + `/tmp/ssl-src` copy/chown `0600` + `gosu postgres`), alongside `patroni.go` / `test_pg_extended_matrix.sh` cleanup (`make test-config`, `go test ./...`, `unittest` pass).
 
+### RCA-183 -- PgPool-II `PGDATA` Path Shift (`PG 19`) & WSL2 Stats Probe (`#1177`)
+- **Date / Action**: `2026-12-24` (`ACT-414` / `#1177`) | **Root Cause**: `postgres:19` uses `PGDATA=/var/lib/postgresql/19/docker` (`:/var/lib/postgresql` mount) so hardcoded `/var/lib/postgresql/data` broke `setup_replication.sh`, and `test_pgpool.sh` host `curl localhost:8406/stats` returned `000` in WSL2 NAT.
+- **Fix / Test**: Switched `docker-compose-pgpool.yml`, `setup_replication.sh`, `commands_images*.go`, and `test_repo_static.py` to PG 19 + `multi-db-pgpool:latest` (`4.7.4`); added `haproxy_pgpool` `/dev/tcp` stats fallback in `test_pgpool.sh` (`25/0` pass; `postgresql-18-pgpool2 4.7.4` verified).
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
