@@ -111,7 +111,7 @@ func inspectImageStatuses(ctx context.Context, client *docker.Client) ([]imageSt
 }
 
 func runImagesCmd(ctx context.Context, client *docker.Client, args []string, stdout io.Writer) error {
-	const usage = "usage: mdb images <list [--json]|build [all|mariadb|bucardo|patroni|bench]|pull [all|standalone|clusters|helpers]|check>"
+	const usage = "usage: mdb images <list [--json]|build [all|mariadb|bucardo|patroni|pgpool|bench]|pull [all|standalone|clusters|helpers]|check>"
 	if len(args) == 0 {
 		return errors.New(usage)
 	}

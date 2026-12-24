@@ -202,6 +202,8 @@ func TestCatalog_MetadataAndHelpers(t *testing.T) {
 		t.Fatalf("fb: %+v", fb)
 	} else if b, _ := c.Lookup("bucardo"); !b.ComposeBuild {
 		t.Fatal("bucardo")
+	} else if pp, _ := c.Lookup("pgpool"); pp.Version != "19" || !pp.ComposeBuild {
+		t.Fatalf("pgpool: %+v", pp)
 	}
 	for _, e := range c.Filter("", "", true, false) {
 		if len(e.Nodes) == 0 {
