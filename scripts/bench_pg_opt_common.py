@@ -13,7 +13,9 @@ from bench_pg_lib import (
 TOPO_ORDER = [
     "pg17-standalone", "pg17-async-streaming", "pg17-sync-streaming", "pg17-logical",
     "pg-birep", "pg18-standalone", "pg18-async-streaming", "pg18-sync-streaming",
-    "pg18-logical", "pg18-birep", "pgedge", "bucardo", "citus", "yugabyte",
+    "pg18-logical", "pg18-birep",
+    "pg19-standalone", "pg19-async-streaming", "pg19-sync-streaming", "pg19-logical", "pg19-birep",
+    "pgedge", "bucardo", "citus", "yugabyte",
     "cockroach", "cockroach-rc", "yt-cluster", "yt-cluster-async",
 ]
 SUITE_ORDER = [
@@ -24,23 +26,26 @@ SUITE_ORDER = [
     "G_conc_c1", "G_conc_c4", "G_conc_c8", "G_conc_c16", "G_conc_c32",
 ]
 CONC_LEVELS = [(1, 1), (4, 2), (8, 4), (16, 4), (32, 4)]
-STANDALONE_TOPOS = {"pg17-standalone", "pg18-standalone"}
+STANDALONE_TOPOS = {"pg17-standalone", "pg18-standalone", "pg19-standalone"}
 SINGLE_PRIMARY = {
     "pg17-standalone", "pg17-async-streaming", "pg17-sync-streaming", "pg17-logical",
-    "pg18-standalone", "pg18-async-streaming", "pg18-sync-streaming", "pg18-logical", "citus",
+    "pg18-standalone", "pg18-async-streaming", "pg18-sync-streaming", "pg18-logical",
+    "pg19-standalone", "pg19-async-streaming", "pg19-sync-streaming", "pg19-logical", "citus",
 }
 MULTI_WRITER = {
-    "pg-birep", "pg18-birep", "pgedge", "bucardo",
+    "pg-birep", "pg18-birep", "pg19-birep", "pgedge", "bucardo",
     "yugabyte", "cockroach", "cockroach-rc", "yt-cluster", "yt-cluster-async",
 }
 LOGICAL_SUB = {
     "pg17-logical": "sub_logical",
     "pg18-logical": "sub_pg18_logical",
+    "pg19-logical": "sub_pg19_logical",
     "pg-birep": "sub_from_node1",
     "pg18-birep": "sub_from_node1",
+    "pg19-birep": "sub_from_node1",
 }
 OPT_PFX = (
-    "pg17_", "pg18_", "pg_stream_", "pg_logical_", "pg_birep_", "haproxy_pg",
+    "pg17_", "pg18_", "pg19_", "pg_stream_", "pg_logical_", "pg_birep_", "haproxy_pg",
     "pgedge_", "haproxy_pgedge", "bucardo_", "citus_", "yb_", "crdb_",
     "haproxy_yugabyte", "haproxy_cockroach", "bench_client",
 )

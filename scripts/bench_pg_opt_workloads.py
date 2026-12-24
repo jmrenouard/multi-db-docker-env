@@ -46,7 +46,7 @@ def reset_ds_opt(t: str, hs: list[str], pt: int, u: str, pw: str) -> None:
             pq(h, pt, u, pw, f"BEGIN;SET LOCAL session_replication_role=replica;{rst};COMMIT;")
         time.sleep(0.5)
         return
-    if t in ("pg-birep", "pg18-birep", "pgedge") and len(hs) > 1:
+    if t in ("pg-birep", "pg18-birep", "pg19-birep", "pgedge") and len(hs) > 1:
         for _ in range(30):
             cnts = [int(pq(h, pt, u, pw, f"SELECT count(*) FROM {B}history;") or -1) for h in hs]
             if len(set(cnts)) == 1:
@@ -57,7 +57,7 @@ def reset_ds_opt(t: str, hs: list[str], pt: int, u: str, pw: str) -> None:
         time.sleep(1)
         for n in hs[1:]:
             wcnt_opt(n, pt, u, pw, f"{B}history", 0, to_s=120)
-        if t in ("pg-birep", "pg18-birep"):
+        if t in ("pg-birep", "pg18-birep", "pg19-birep"):
             bal_rst = f"UPDATE {B}accounts SET abalance=0 WHERE abalance<>0;UPDATE {B}branches SET bbalance=0;UPDATE {B}tellers SET tbalance=0;"
             for n in hs[1:]:
                 pq(n, pt, u, pw, bal_rst)
@@ -66,7 +66,7 @@ def reset_ds_opt(t: str, hs: list[str], pt: int, u: str, pw: str) -> None:
 
 def _drop_sb_sub(t: str, hs: list[str], pt: int, u: str, pw: str) -> None:
     """Drop sysbench tables cleanly and refresh logical/bi-dir subscriptions."""
-    drop_sb_sub(hs, pt, u, pw, LOGICAL_SUB[t], t in ("pg-birep", "pg18-birep"), pq_fn=pq)
+    drop_sb_sub(hs, pt, u, pw, LOGICAL_SUB[t], t in ("pg-birep", "pg18-birep", "pg19-birep"), pq_fn=pq)
 
 
 def _sb_cleanup(t: str, hs: list[str], pt: int, u: str, pw: str, cm: str) -> None:
@@ -104,7 +104,7 @@ def _sb_prepare(t: str, hs: list[str], pt: int, u: str, pw: str, cm: str, sb_sz:
         sp.run(["docker", "exec", "-i", "-e", f"PGPASSWORD={pw}", hs[1], "psql", "-U", u, "-d", "labdb", "-v", "ON_ERROR_STOP=1"], input=dump, text=True, check=True, stdout=sp.DEVNULL)
         ref_sub(hs[1], pt, u, pw, LOGICAL_SUB[t], "true")
         wait_sub_ready(hs[1], pt, u, pw, LOGICAL_SUB[t], pq_fn=pq)
-        if t in ("pg-birep", "pg18-birep"):
+        if t in ("pg-birep", "pg18-birep", "pg19-birep"):
             ref_sub(hs[0], pt, u, pw, "sub_from_node2")
     elif len(hs) > 1 and not t.startswith(("yugabyte", "cockroach", "bucardo")):
         for n in hs[1:]:
@@ -155,11 +155,11 @@ def run_append_only_opt(t: str, hs: list[str], pt: int, u: str, pw: str, sc: int
     tb, cols = "bench_append_events", "node_id INT NOT NULL,payload INT NOT NULL,created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
     if t == "bucardo":
         bctl("stop")
-    if t in ("pg-birep", "bucardo", "pg18-birep", "pg17-logical", "pg18-logical") or t.startswith("yt-cluster"):
+    if t in ("pg-birep", "bucardo", "pg18-birep", "pg19-birep", "pg17-logical", "pg18-logical", "pg19-logical") or t.startswith("yt-cluster"):
         for i, h in enumerate(hs, 1):
-            if t == "pg18-birep" or t.startswith("yt-cluster"):
+            if t in ("pg18-birep", "pg19-birep") or t.startswith("yt-cluster"):
                 ddl = f"DROP TABLE IF EXISTS {tb} CASCADE;CREATE TABLE {tb}(ev_id UUID PRIMARY KEY DEFAULT uuidv7(),{cols});"
-            elif t in ("pg17-logical", "pg18-logical"):
+            elif t in ("pg17-logical", "pg18-logical", "pg19-logical"):
                 ddl = f"DROP TABLE IF EXISTS {tb} CASCADE;CREATE TABLE {tb}(ev_id BIGSERIAL PRIMARY KEY,{cols});"
             else:
                 ddl = f"DROP TABLE IF EXISTS {tb} CASCADE;DROP SEQUENCE IF EXISTS {tb}_s CASCADE;CREATE SEQUENCE {tb}_s INCREMENT BY 2 START WITH {i};CREATE TABLE {tb}(ev_id BIGINT PRIMARY KEY DEFAULT nextval('{tb}_s'),{cols});"
@@ -172,7 +172,7 @@ def run_append_only_opt(t: str, hs: list[str], pt: int, u: str, pw: str, sc: int
             yt_setup_opt(hs, pt, u, pw, f"public.{tb}", yt_am)
         elif t in LOGICAL_SUB:
             ref_sub(hs[1], pt, u, pw, LOGICAL_SUB[t])
-            if t in ("pg-birep", "pg18-birep"):
+            if t in ("pg-birep", "pg18-birep", "pg19-birep"):
                 ref_sub(hs[0], pt, u, pw, "sub_from_node2")
             time.sleep(2)
     else:
