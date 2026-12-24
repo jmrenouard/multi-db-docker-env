@@ -83,7 +83,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| *None* | — | — | — | All current actions are completed and archived below. |
+| **ACT-427** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-opt-libs`) | `IN PROGRESS` | Add PG 19 support to `scripts/bench_pg_opt_*.py` and unit tests in `tests/test_pg_libs.py` (M3c PR 1). |
 
 ## 2. Completed Actions (`COMPLETED`)
 

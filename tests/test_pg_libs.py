@@ -240,16 +240,45 @@ class TestPgExtendedLib(unittest.TestCase):
 
 
 class TestBenchPgOptimizedLib(unittest.TestCase):
-    def test_expected_suites_318_and_zero_containers(self):
-        self.assertEqual(len(bopt.TOPO_ORDER), 18)
-        self.assertEqual(sum(len(bopt.expected_suites(t)) for t in bopt.TOPO_ORDER), 318)
-        self.assertEqual(len(bopt.expected_suites("pg18-standalone")), 15)
+    def test_expected_suites_405_and_zero_containers(self):
+        self.assertEqual((len(bopt.TOPO_ORDER), sum(len(bopt.expected_suites(t)) for t in bopt.TOPO_ORDER)), (23, 405))
+        self.assertEqual((len(bopt.expected_suites("pg18-standalone")), len(bopt.expected_suites("pg19-standalone"))), (15, 15))
         with patch.object(boc, "sh", return_value=sp.CompletedProcess([], 0, "lp_pg18_user_1\ntradingai\n", "")):
             bopt.assert_zero_opt_containers()
-        for bad in ("haproxy_yugabyte\n", "crdb_node1\n", "yt2\n", "bench_client\n"):
+        for bad in ("haproxy_yugabyte\n", "crdb_node1\n", "yt2\n", "bench_client\n", "pg19_stream_primary\n"):
             with patch.object(boc, "sh", return_value=sp.CompletedProcess([], 0, bad, "")):
                 with self.assertRaises(RuntimeError):
                     bopt.assert_zero_opt_containers()
+
+    def test_pg19_opt_dispatch_and_workloads(self):
+        for tp in ("pg19-standalone", "pg19-async-streaming", "pg19-sync-streaming", "pg19-logical"):
+            self.assertIn(tp, boc.SINGLE_PRIMARY); self.assertNotIn(tp, boc.MULTI_WRITER)
+        self.assertIn("pg19-birep", boc.MULTI_WRITER); self.assertIn("pg19_", boc.OPT_PFX)
+        self.assertEqual((boc.LOGICAL_SUB["pg19-logical"], boc.LOGICAL_SUB["pg19-birep"]), ("sub_pg19_logical", "sub_from_node1"))
+        hs, sqls, subs, wc, seen, ps, drops = ["n1", "n2"], [], [], [], [], [], []
+        with patch.object(bopt, "pq", side_effect=lambda *a: (sqls.append(a[4]), "1")[1]), \
+             patch.object(bopt, "ref_sub", side_effect=lambda *a: subs.append(a[4])), \
+             patch.object(bopt, "bc"), patch.object(bopt, "time"), \
+             patch.object(bopt, "wcnt_opt", side_effect=lambda *a, **_k: wc.append(a[0])):
+            for tp in ("pg19-birep", "pg19-logical", "pg19-async-streaming", "pg19-sync-streaming"):
+                bopt.init_ds_opt(tp, hs, 5432, "u", "pw", 20, 2000000)
+            self.assertTrue(any("DEFAULT uuidv7()" in q for q in sqls) and any("BIGSERIAL PRIMARY KEY" in q for q in sqls))
+            self.assertEqual((subs, wc), (["sub_from_node2", "sub_from_node1", "sub_pg19_logical"], ["n2"] * 4))
+        with patch.object(bow, "pq", side_effect=lambda *a: (seen.append((a[0], a[4])), "10")[1]), \
+             patch.object(bow, "wcnt_opt"), patch.object(bow, "time"), patch.object(bow, "bc", return_value=sp.CompletedProcess([], 0, "", "")), \
+             patch.object(bow, "de", return_value=sp.CompletedProcess([], 0, "", "")), patch.object(bow.sp, "run"), \
+             patch.object(bow, "wait_sub_ready"), patch.object(bow, "_sb_cleanup"), \
+             patch.object(bow, "ref_sub", side_effect=lambda *a: ps.append((a[0], a[4]))), \
+             patch.object(bow, "drop_sb_sub", side_effect=lambda *a, **_k: drops.append(a[4:])), \
+             patch.object(bow, "pb_run_opt", return_value=(125.0, 2.0, 0.2, 3.0, 10, 0, 0)) as m_pb:
+            bow.reset_ds_opt("pg19-birep", hs, 5432, "u", "pw")
+            self.assertTrue(any(h == "n2" and "UPDATE pgbench_accounts" in q for h, q in seen))
+            self.assertEqual((bow._sb_prepare("pg19-logical", hs, 5432, "u", "pw", "--tables=4", 25000, False), bow._sb_prepare("pg19-birep", hs, 5432, "u", "pw", "--tables=4", 25000, False)), (0, 0))
+            bow._drop_sb_sub("pg19-birep", hs, 5432, "u", "pw"); bow._drop_sb_sub("pg19-logical", hs, 5432, "u", "pw")
+            self.assertEqual(drops, [("sub_from_node1", True), ("sub_pg19_logical", False)])
+            rb, rl = bow.run_append_only_opt("pg19-birep", hs, 5432, "u", "pw", 20), bow.run_append_only_opt("pg19-logical", hs, 5432, "u", "pw", 20)
+            self.assertEqual((rb["convergence_status"], rl["convergence_status"], m_pb.call_args_list[0].args[2], m_pb.call_args_list[1].args[2]), ("PASS_CONVERGED", "PASS_SINGLE_PRIMARY", 2, 1))
+            self.assertEqual(ps, [("n2", "sub_pg19_logical"), ("n2", "sub_from_node1"), ("n1", "sub_from_node2"), ("n2", "sub_from_node1"), ("n1", "sub_from_node2"), ("n2", "sub_pg19_logical")])
 
     def test_completed_topologies_and_upsert_opt_csv(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:

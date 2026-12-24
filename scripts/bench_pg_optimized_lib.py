@@ -89,14 +89,14 @@ def init_ds_opt(t: str, hs: list[str], pt: int, u: str, pw: str, sc: int, na: in
         bc([*pbi, "-h", h1, "-p", str(pt)], pw)
         return
     drop = f"DROP TABLE IF EXISTS {B}history,{B}accounts,{B}tellers,{B}branches CASCADE;"
-    if t in ("pg-birep", "pg18-birep", "bucardo", "pg17-logical", "pg18-logical") or t.startswith("yt-cluster"):
+    if t in ("pg-birep", "pg18-birep", "pg19-birep", "bucardo", "pg17-logical", "pg18-logical", "pg19-logical") or t.startswith("yt-cluster"):
         if t == "bucardo":
             bctl("stop")
             sh(["docker", "exec", "bucardo_daemon", "bucardo", "set", "quick_delta_check=1", "ctl_sleep=0.1", "kid_sleep=0.1"])
         for i, h in enumerate(hs, 1):
-            if t == "pg18-birep" or t.startswith("yt-cluster"):
+            if t in ("pg18-birep", "pg19-birep") or t.startswith("yt-cluster"):
                 hsql = f"CREATE TABLE {B}history(hid UUID PRIMARY KEY DEFAULT uuidv7(),{hc});"
-            elif t in ("pg17-logical", "pg18-logical"):
+            elif t in ("pg17-logical", "pg18-logical", "pg19-logical"):
                 hsql = f"CREATE TABLE {B}history(hid BIGSERIAL PRIMARY KEY,{hc});"
             else:
                 hsql = f"DROP SEQUENCE IF EXISTS {B}history_hid_seq CASCADE;CREATE SEQUENCE {B}history_hid_seq INCREMENT BY 2 START WITH {i};CREATE TABLE {B}history(hid BIGINT PRIMARY KEY DEFAULT nextval('{B}history_hid_seq'),{hc});"
@@ -110,7 +110,7 @@ def init_ds_opt(t: str, hs: list[str], pt: int, u: str, pw: str, sc: int, na: in
             bctl("start")
         elif t.startswith("yt-cluster"):
             yt_setup_opt(hs, pt, u, pw, f"public.{B}%", yt_am)
-        elif t in ("pg17-logical", "pg18-logical"):
+        elif t in ("pg17-logical", "pg18-logical", "pg19-logical"):
             ref_sub(hs[1], pt, u, pw, LOGICAL_SUB[t])
             time.sleep(2)
             bc([*pbi, "-h", h1, "-p", str(pt)], pw)
@@ -144,7 +144,7 @@ def init_ds_opt(t: str, hs: list[str], pt: int, u: str, pw: str, sc: int, na: in
         _load_chunked(h1, pt, u, pw, sc, is_crdb=is_crdb)
     else:
         bc([*pbi, "-h", h1, "-p", str(pt)], pw)
-    if len(hs) > 1 and t in ("pg17-async-streaming", "pg17-sync-streaming", "pg18-async-streaming", "pg18-sync-streaming", "pgedge"):
+    if len(hs) > 1 and t in ("pg17-async-streaming", "pg17-sync-streaming", "pg18-async-streaming", "pg18-sync-streaming", "pg19-async-streaming", "pg19-sync-streaming", "pgedge"):
         for n in hs[1:]:
             wcnt_opt(n, pt, u, pw, f"{B}accounts", na, to_s=240)
 
