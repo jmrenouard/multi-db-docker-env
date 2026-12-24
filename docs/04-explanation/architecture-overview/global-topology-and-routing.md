@@ -21,7 +21,7 @@ flowchart LR
 | Probes | Container socket state | `httpchk` (`:8008`), `mysql-check`, `tcp-check` |
 | Concurrency | One profile per port | Multiple clusters concurrently |
 
-Traefik avoids port sprawl across 11 standalone profiles (`mysql84`–`postgres18`) at one active profile per port. HAProxy runs `mode tcp` with active probes so apps connect to fixed RW/RO ports.
+Traefik avoids port sprawl across 12 standalone profiles (`mysql84`–`postgres19`) at one active profile per port. HAProxy runs `mode tcp` with active probes so apps connect to fixed RW/RO ports.
 
 ## Cluster Topologies
 
@@ -55,7 +55,7 @@ graph TD
 
 ### PostgreSQL Patroni and PgPool-II
 
-Patroni pairs three `etcd` consensus nodes (`etcd1`–`3`) with three PostgreSQL 17 nodes (`node1`–`3`) behind `haproxy-patroni` (`resolvers docker`, ports `5000`/`5001`, HTTPS stats `7000`, mTLS REST `8008`). PgPool-II (`10.8.0.20:9999`) sits between `haproxy_pgpool` (`5100`/`5101`) and three streaming PostgreSQL 17 nodes (`pg_node1`–`3`, `10.8.0.11`–`13`) to add connection pooling and read load balancing.
+Patroni pairs three `etcd` consensus nodes (`etcd1`–`3`) with three PostgreSQL 19 nodes (`node1`–`3`) behind `haproxy-patroni` (`resolvers docker`, ports `5000`/`5001`, HTTPS stats `7000`, mTLS REST `8008`). PgPool-II `4.7.4` (`10.8.0.20:9999`) sits between `haproxy_pgpool` (`5100`/`5101`) and three streaming PostgreSQL 19 nodes (`pg_node1`–`3`, `10.8.0.11`–`13`) to add connection pooling and read load balancing.
 
 ## Observability and Repository Layout
 

@@ -7,7 +7,7 @@
 
 ## Context
 
-Supporting 31 environments across Linux, macOS, and Windows caused drift across `Makefile` snippets, legacy Python helpers, and scripts. Standalone profiles share `3306`/`5432`, while HA clusters need readiness polling and PKI setup.
+Supporting 36 active environments across Linux, macOS, and Windows caused drift across `Makefile` snippets, legacy Python helpers, and scripts. Standalone profiles share `3306`/`5432`, while HA clusters need readiness polling and PKI setup.
 
 ## Options and Trade-Offs
 
@@ -23,7 +23,7 @@ Adopt zero-dependency Go `./mdb` (`cmd/mdb/`) as the single CLI entry point back
 
 ## Consequences
 
-- **Positive**: Native Go PKI (`pkg/pki`), uniform EOL guards (`mysql57`–`percona80`), and 21 isolated stacks prevent cross-stack interference.
+- **Positive**: Native Go PKI (`pkg/pki`), uniform EOL guards (`mysql57`–`percona80`), and 24 isolated stacks prevent cross-stack interference.
 - **Negative**: New topologies must register in both `pkg/catalog/catalog.go` and a `docker-compose-<id>.yml` file.
 
 ## Related Reference and Procedures
