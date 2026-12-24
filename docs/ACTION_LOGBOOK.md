@@ -84,7 +84,7 @@
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
 | **ACT-427** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-opt-libs`) | `IN PROGRESS` | Add PG 19 support to `scripts/bench_pg_opt_*.py` and unit tests in `tests/test_pg_libs.py` (M3c PR 1). |
-| **ACT-428** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-runners-pki`) | `IN PROGRESS` | Add `scripts/bench_pg19_lib.py`, `ensure_pki` & `pg19-birep` reset in `scripts/bench_pg_lib.py`, and unit tests in `tests/test_pg_libs.py` (M3c PR 2a). |
+| **ACT-428** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-runners-pki`) | `IN PROGRESS` | Add validated `ensure_pki` & `pg19-birep` reset in `scripts/bench_pg_lib.py` and unit tests in `tests/test_pg_libs.py` (M3c PR 2a). |
 
 ## 2. Completed Actions (`COMPLETED`)
 

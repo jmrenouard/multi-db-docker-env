@@ -20,7 +20,6 @@ if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
 import bench_pg18_lib as b18
-import bench_pg19_lib as b19
 import bench_pg_lib as b1
 import bench_pg_opt_common as boc
 import bench_pg_opt_workloads as bow
@@ -660,24 +659,54 @@ class TestBenchPg18Lib(unittest.TestCase):
                 self.assertEqual(next(reader), b18.COLS)
 
 
-    def test_pg19_lib_and_ensure_pki(self):
-        with patch.object(b19, "sh", return_value=sp.CompletedProcess([], 0, "pg19_stream_primary\n", "")):
-            with self.assertRaises(RuntimeError): b19.assert_zero_pg19_containers()
-        with patch.object(b19, "pb_run", return_value=(1.0, 2.0, 0.5, 3.0, 10, 0, 0)) as mp:
-            b19.pb_run_pg19("pg19-logical", "B1_disjoint_rw", 2, 4, 2, 5, "a1", "a2", ["n1", "n2"], 5432, "u", "p"); self.assertEqual(mp.call_args.args[8], ["n1", "n1"])
-        sqls, subs, rq = [], [], []
-        with patch.object(b19, "pq", side_effect=lambda *a: sqls.append(a[4])), patch.object(b19, "ref_sub", side_effect=lambda *a, **_k: subs.append(a[4])), \
-             patch.object(b19, "bc"), patch.object(b19, "wcnt"), patch.object(b19.time, "sleep"):
-            b19.init_ds_pg19("pg19-birep", ["n1", "n2"], 5432, "u", "pw", 2, 200000); b19.init_ds_pg19("pg19-logical", ["n1", "n2"], 5432, "u", "pw", 2, 200000)
-            self.assertTrue(any("uuidv7()" in q for q in sqls) and subs == ["sub_from_node2", "sub_from_node1", "sub_pg19_logical"])
-        with patch.object(b1, "pq", side_effect=lambda *a: (rq.append((a[0], a[4])), "1")[1]), patch.object(b1, "wcnt"), patch.object(b1.time, "sleep"):
-            b1.reset_ds("pg19-birep", ["n1", "n2"], 5432, "u", "pw"); self.assertTrue(any(h == "n2" and "UPDATE pgbench_accounts" in q for h, q in rq))
-        with patch.object(b19, "pq", side_effect=["", "", "10", "10", "10", "10"]), patch.object(b19, "ref_sub"), \
-             patch.object(b19, "pb_run_pg19", return_value=(420.0, 2.0, 0.2, 3.5, 10, 0, 0)), patch.object(b19.time, "sleep"):
-            self.assertEqual(b19.run_append_only_pg19("pg19-birep", ["n1", "n2"], 5432, "u", "pw", 2)["convergence_status"], "PASS_CONVERGED")
+    def test_ensure_pki_and_pg19_birep_reset(self):
+        with self.assertRaises(ValueError):
+            b1.ensure_pki("../bad", Path("/tmp"))
+        with self.assertRaises(ValueError):
+            b1.ensure_pki("", Path("/tmp"))
+
+        rq = []
+        with patch.object(b1, "pq", side_effect=lambda *a: (rq.append((a[0], a[4])), "1")[1]), \
+             patch.object(b1, "wcnt"), patch.object(b1.time, "sleep"):
+            b1.reset_ds("pg19-birep", ["n1", "n2"], 5432, "u", "pw")
+            self.assertTrue(any(h == "n2" and "UPDATE pgbench_accounts" in q for h, q in rq))
+
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            root, calls = Path(tmp), []; (root / "mdb").write_text("#!/bin/sh\n", encoding="utf-8")
-            b1.ensure_pki("pg19-birep", root, sh_fn=calls.append); self.assertEqual(calls, [[str(root / "mdb"), "pki", "gen", "pg19-birep", "--dir", str(root / "ssl")]])
+            root = Path(tmp)
+            # Missing mdb and missing go -> RuntimeError
+            with patch.object(b1.shutil, "which", return_value=None):
+                with self.assertRaises(RuntimeError):
+                    b1.ensure_pki("pg19-streaming", root)
+
+            # Submodule env/multi-db-docker-env resolution + go run fallback + non-zero rc check
+            sub = root / "env" / "multi-db-docker-env"
+            (sub / "cmd" / "mdb").mkdir(parents=True)
+            calls = []
+            with patch.object(b1.shutil, "which", return_value="/usr/bin/go"):
+                b1.ensure_pki("pg19-streaming", root, sh_fn=lambda c: calls.append(c) or sp.CompletedProcess(c, 0, "", ""))
+                self.assertEqual(calls, [["go", "-C", str(sub), "run", "./cmd/mdb", "pki", "gen", "pg19-streaming", "--dir", str(sub / "ssl")]])
+                with self.assertRaises(RuntimeError):
+                    b1.ensure_pki("pg19-streaming", root, sh_fn=lambda c: sp.CompletedProcess(c, 1, "", "gen fail"))
+
+            # Direct root mdb happy path + missing post-generation certs check when sh_fn is None
+            (root / "mdb2").mkdir()
+            r2 = root / "mdb2"
+            (r2 / "mdb").write_text("#!/bin/sh\n", encoding="utf-8")
+            mdb_calls = []
+            b1.ensure_pki("pg19-birep", r2, sh_fn=mdb_calls.append)
+            self.assertEqual(mdb_calls, [[str(r2 / "mdb"), "pki", "gen", "pg19-birep", "--dir", str(r2 / "ssl")]])
+            with patch.object(b1, "sh", return_value=sp.CompletedProcess([], 0, "", "")):
+                with self.assertRaises(RuntimeError):
+                    b1.ensure_pki("pg19-birep", r2)
+
+            # Existing certs short-circuit without calling sh_fn
+            cdir = r2 / "ssl" / "pg19-birep"
+            cdir.mkdir(parents=True)
+            (cdir / "ca-cert.pem").write_text("CA", encoding="utf-8")
+            (cdir / "server.crt").write_text("SRV", encoding="utf-8")
+            called = []
+            b1.ensure_pki("pg19-birep", r2, sh_fn=called.append)
+            self.assertEqual(called, [])
 
 
 class TestBenchResourceHygiene(unittest.TestCase):
