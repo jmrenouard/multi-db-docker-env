@@ -83,9 +83,12 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| `ACT-418` | `2026-12-24` | `#1191` / `feat/issue-1191-pg19-birep` | `IN PROGRESS` | Add `pg19-birep` native bidirectional logical replication stack (PR 1: Compose/HAProxy/setup `Refs #1191`; PR 2: `tests/test_pg19_birep.sh` + `test_repo_static.py` + `RCA-186` `Closes #1191`). |
+| *None* | — | — | — | All current actions are completed and archived below. |
 
 ## 2. Completed Actions (`COMPLETED`)
+
+### ACT-418 -- Add `pg19-birep` Bidirectional Logical Replication Stack (`#1191`)
+- **Meta**: `2026-12-24` | `#1191` | `test/issue-1191-pg19-birep-guards` | PR `#1192` added `docker-compose-pg19-birep.yml`, `conf/haproxy/pg19_birep.cfg`, and `scripts/pg19_birep/setup_pg19_birep.sh`; PR `#1193` added `tests/test_pg19_birep.sh` (`21/0/9`, `uuidv7()`, `FOR ALL SEQUENCES`, `REFRESH SEQUENCES`, `pg_stat_subscription_stats`, `verify-ca` TLS, HAProxy RR, `L1-L8`, `T11-T18`) and `RCA-186`; PR 2b added `test_repo_static.py` PG 19 guards; `make test-config`, `go test ./...`, `unittest` pass (`Closes #1191`).
 
 ### ACT-417 -- Add `pg19-logical` Native Logical Replication Stack (`#1187`)
 - **Meta**: `2026-12-24` | `#1187` | `test/issue-1187-pg19-logical-guards` | PR `#1188` added `docker-compose-pg19-logical.yml`, `conf/haproxy/pg19_logical.cfg`, and `scripts/pg19_logical/setup_pg19_logical.sh`; PR `#1189` added `tests/test_pg19_logical.sh` (`23/0/7`, `FOR ALL SEQUENCES`, `REFRESH SEQUENCES`, `pg_stat_subscription_stats`, `origin=none`, `substream=p`, `verify-ca` TLS, `L1-L8`, `T11-T18`) and `RCA-185`; PR 2b added `test_repo_static.py` PG 19 guards; `make test-config`, `go test ./...`, `unittest` pass (`Closes #1187`).
