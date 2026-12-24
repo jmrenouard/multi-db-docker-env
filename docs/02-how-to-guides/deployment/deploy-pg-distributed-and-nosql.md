@@ -6,7 +6,7 @@ Refer to the [Topology and Port Matrix](../../03-reference/architecture-specs/to
 
 1. Docker Engine, Compose v2, and `./mdb` (`mdb.cmd`) are active on the host.
 2. File `.env` contains a custom `DB_ROOT_PASSWORD` value.
-3. Host ports `15434` through `15549`, `5491`, and `27100` through `27513` are free.
+3. Host ports `15434` through `15649`, `5491`, and `27100` through `27513` are free.
 
 ## Safety Precautions
 
@@ -24,7 +24,7 @@ Refer to the [Topology and Port Matrix](../../03-reference/architecture-specs/to
 ./mdb doctor
 ```
 
-2. Deploy a PostgreSQL 17 or 18.6 replication stack (`pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, or `pg18-birep`):
+2. Deploy a PostgreSQL 17, 18.7, or 19 replication stack (`pg-streaming`..`pg19-birep`):
 
 ```bash
 ./mdb up pg18-birep

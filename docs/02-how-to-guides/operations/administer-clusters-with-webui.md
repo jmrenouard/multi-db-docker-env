@@ -82,11 +82,11 @@ origins.
 **NOTE:** System schemas and protected accounts (`root`, `repl_user`,
 `mysql.*`) stay locked against drop actions. Non-GR stacks hide `GR Cluster`.
 
-## Control All 32 Solutions
+## Control All 36 Solutions
 
 ![Solutions Control Center view](../../assets/screenshots/webui-solutions.png)
 
-1. Open the `Solutions` view to inspect all 32 active catalog environments.
+1. Open the `Solutions` view to inspect all 36 active catalog environments.
 2. Filter the catalog by engine, category, active state, or search text.
 3. Click `Start`, `Stop`, `Restart`, or `Test` on a solution card.
 4. If you want to remove containers and volumes, click `Delete` and confirm.
