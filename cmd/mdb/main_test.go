@@ -304,8 +304,8 @@ func TestHelpAndCatalogCommands(t *testing.T) {
 		t.Fatalf("catalog json: %v", err)
 	}
 	var envs []catalog.Environment
-	if err := json.Unmarshal(buf.Bytes(), &envs); err != nil || len(envs) != 4 {
-		t.Fatalf("expected 4 pg envs, got %d err=%v", len(envs), err)
+	if err := json.Unmarshal(buf.Bytes(), &envs); err != nil || len(envs) != 5 {
+		t.Fatalf("expected 5 pg envs, got %d err=%v", len(envs), err)
 	}
 
 	buf.Reset()
@@ -865,7 +865,7 @@ func TestBenchRouting(t *testing.T) {
 	}
 	repTgts := defaultReportTargets(cat)
 	joinedRep := " " + strings.Join(repTgts, " ") + " "
-	if len(repTgts) != 32 || !strings.Contains(joinedRep, " mysql97 ") || !strings.Contains(joinedRep, " yt-cluster ") || strings.Contains(joinedRep, " mysql80 ") {
+	if len(repTgts) != 33 || !strings.Contains(joinedRep, " mysql97 ") || !strings.Contains(joinedRep, " postgres19 ") || !strings.Contains(joinedRep, " yt-cluster ") || strings.Contains(joinedRep, " mysql80 ") {
 		t.Fatalf("defaultReportTargets mismatch: len=%d %v", len(repTgts), repTgts)
 	}
 	if vt, ctr, err := resolveVerifierTarget(ctx, client, cat, "standalone"); err != nil || vt != "standalone" || ctr == "" {
