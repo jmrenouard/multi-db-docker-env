@@ -32,7 +32,7 @@ graph TD
     end
 ```
 
-- **Patroni & PgPool-II** : Patroni associe `etcd1`–`3` (consensus mTLS `:2379`), `node1`–`3` (REST mTLS `:8008`) et `haproxy-patroni` (`resolvers docker`, `5000`/`5001`/`7000` HTTPS). PgPool-II `4.4.3` (`10.8.0.20:9999`) ajoute pooling (`num_init_children=32`, `max_pool=4`, `connection_cache=on`) et répartition de charge devant `pg_node1`–`3`.
+- **Patroni & PgPool-II** : Patroni associe `etcd1`–`3` (consensus mTLS `:2379`), `node1`–`3` (PG 19, REST mTLS `:8008`) et `haproxy-patroni` (`resolvers docker`, `5000`/`5001`/`7000` HTTPS). PgPool-II `4.7.4` (`10.8.0.20:9999`) ajoute pooling (`num_init_children=32`, `max_pool=4`, `connection_cache=on`) et répartition de charge devant `pg_node1`–`3` (PG 19).
 - **InnoDB Cluster & MongoDB RS** : `innodb` (`10.9.0.0/24`) et `innodb97` (`10.12.0.0/24`) combinent Group Replication (`gtid-mode=ON`, `binlog-format=ROW`, `require_secure_transport=ON`) et sidecars L7 (`:9200`). `mongo` (`10.10.0.0/24`) et `mongo8` (`10.11.0.0/24`) exécutent un ReplicaSet `rs0` (priorités `2`/`1`, `keyFile`, `majority`).
 - **Observabilité** : `conf/gcustom_1.cnf`–`3` et `conf/custom_1.cnf`–`3` activent Performance Schema (`performance_schema = ON`) et les requêtes lentes (`long_query_time = 2.0`, `log_slow_rate_limit = 5`, `/var/lib/mysql/*.slow`).
 

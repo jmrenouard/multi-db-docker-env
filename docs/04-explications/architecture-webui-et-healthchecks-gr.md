@@ -31,7 +31,7 @@ architecture supprime toute dépendance Node.js ou CDN externe.
 
 `DetectEnv` et le paramètre `?env=<id>` pilotent les gestionnaires unifiés
 (`/api/status`, `/api/query`, `/api/datasets`, `/api/admin/*`, `/api/ops/*`) sur
-les 32 environnements. Dans le navigateur, le sélecteur `#env-select` bascule
+les 36 environnements. Dans le navigateur, le sélecteur `#env-select` bascule
 l'état actif entre moteurs et `jobStore` borne et masque les journaux.
 
 ### Couverture fonctionnelle des six vues
@@ -42,7 +42,7 @@ l'état actif entre moteurs et `jobStore` borne et masque les journaux.
 | **Workbench SQL** | Console SQL multi-onglets par cible | État isolé par onglet (nœuds et proxys), compatibilité multi-moteur (`?env=<id>`) |
 | **Bases test_db** | Injection asynchrone de jeux de données | `sakila`, `employees`, `employees_partitioned`, `employees_objects`, `pg_employees`, `sirene` |
 | **Admin** | Administration multi-moteur adaptative | 5 onglets (`GR Cluster` masqué hors InnoDB GR, `Processlist`, `Schemas`, `Users`, `Variables`) |
-| **Solutions** | Centre de contrôle des 32 environnements | Filtres sur 7 moteurs, jobs cycle de vie et espace à 2 onglets (`Nœuds`, `Logs Direct`) |
+| **Solutions** | Centre de contrôle des 36 environnements | Filtres sur 7 moteurs, jobs cycle de vie et espace à 2 onglets (`Nœuds`, `Logs Direct`) |
 | **Ops & Proxies** | Exploitation transverse et proxys | Sauvegarde/restauration `./backups/`, accès clients (`$DB_ROOT_PASSWORD`), `/api/ops/proxies/<ctr>/raw` |
 
 Un commutateur **Aide: ON/OFF** masque ou rétablit les descriptions
