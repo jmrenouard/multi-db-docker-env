@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bucardo 5 (PG 17 trigger-based multi-master) functional and limits suite.
+# Bucardo 5 (PG 18 trigger-based multi-master) functional and limits suite.
 set -euo pipefail
 
 [ -f .env ] && { set -a; . ./.env; set +a; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Setup Bucardo 5 multi-master replication between two PG 17 (plperl) nodes.
+# Setup Bucardo 5 multi-master replication between two PG 18 (plperl) nodes.
 set -euo pipefail
 
 [ -f .env ] && { set -a; . ./.env; set +a; }

@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-411 -- Upgrade Patroni (`5.0.0`/PG 19) & Bucardo (`5.6.0`/PG 18) (`#1177`)
+- **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-upgrade-patroni-pgpool-bucardo` | upgraded `patroni` (`postgres:19-trixie`, `5.0.0`) & `bucardo` (`postgres:18`, `plperl-18`, `/var/lib/postgresql`), updated `catalog.go`, `commands_images*.go`, `test_repo_static.py`; split `pgpool` (`pgpool2 4.7.4`/PG 19, `25/0`) to follow-up PR (`<15K`); `test_patroni.sh` (`14/0`), `test_bucardo.sh` (`7/0/7`), `make test-config`, `go test -race`, `unittest` pass.
+
 ### ACT-410 -- Upgrade CockroachDB (`v26.4.3`), YugabyteDB (`2026.1.3.3-b3`) & YT Cluster (`1.21.23`) (`#1175`)
 - **Meta**: `2026-12-24` | `#1175` | `feat/issue-1175-upgrade-crdb-yb-yt` | upgraded `cockroach` (`latest-v26.4` `v26.4.3`), `yugabyte` (`2026.1.3.3-b3`, PG 15 YSQL ceiling), `yt-cluster` (`1.21.23`, PG `18.7`, no PG 19 upstream); added `allow_unsafe_internals = true` (`setup_cockroach.sh`, `test_cockroach.sh`, `pkg/dbclient/postgres.go`), updated `commands_images.go`, `catalog.go`, `test_pg_extended_matrix.sh`, `test_yt_cluster.sh`, and tests; live `test_cockroach` (`10/0`), `test_yugabyte` (`9/0`), `test_yt_cluster` (`13/0/5`), `make test-config`, `go test -race`, `unittest` pass (`< 15K`).
 

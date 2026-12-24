@@ -1328,6 +1328,10 @@
 - **Date / Action**: `2026-12-24` (`ACT-410` / `#1175`) | **Root Cause**: `cockroach:latest-v26.4` (`v26.4.3`) restricts `crdb_internal.gossip_nodes` (`42501`); `yugabyte:2026.1.3.3-b3` stays on PG 15 YSQL (`15.12-YB-2026.1.3.3-b0`); `dbinvent/yt:1.21.23` ships PG `18.7` (`yt_cluster 1.21`) with no PG 19 image upstream.
 - **Fix / Test**: Added `SET allow_unsafe_internals = true;` (`setup_cockroach.sh`, `test_cockroach.sh`, `pkg/dbclient/postgres.go`), updated Compose/catalog/matrix tags and tests; live `test_cockroach` (`10/0`), `test_yugabyte` (`9/0`), `test_yt_cluster` (`13/0/5`), `make test-config`, `go test -race`, and `unittest` pass.
 
+### RCA-181 -- Bucardo 5.6.0 PG 19 `escape_string_warning` & Patroni/PgPool Probes (`#1177`)
+- **Date / Action**: `2026-12-24` (`ACT-411` / `#1177`) | **Root Cause**: `bucardo install` fails on `postgres:19` at `bucardo.schema:41` (`unrecognized configuration parameter "escape_string_warning"`); works on `postgres:18` (`/var/lib/postgresql`). `test_patroni.sh` host `curl https://127.0.0.1:7000/` returned `000` in WSL2 NAT.
+- **Fix / Test**: Upgraded `bucardo` to PG 18 (`7/0/7`) & `patroni` to PG 19 + `5.0.0` (`14/0` via `node1 curl` fallback; PG 18 OK); probed `pgpool2 4.7.4` (`25/0` PG 19; PG 18 pkg OK) for follow-up `<15K` PR.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
