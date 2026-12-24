@@ -1344,6 +1344,10 @@
 - **Date / Action**: `2026-12-24` (`ACT-416` / `#1183`) | **Root Cause**: `postgres:19` replaced `io_workers` with `io_min_workers`/`io_max_workers`, rejects `REPACK (CONCURRENTLY)` inside multi-statement TX blocks, exposes dynamic logical decoding via `effective_wal_level`, and adds `WAIT FOR LSN`.
 - **Fix / Test**: Configured `io_min_workers`/`io_max_workers`, added `test_pg19_streaming.sh` (`22/0/5`) + `test_repo_static.py` PG 19 guards; `make test-config`, `go test`, `unittest` pass.
 
+### RCA-185 -- PG 19.0 Logical Sequence Sync (`FOR ALL SEQUENCES` / `REFRESH SEQUENCES`) & Non-TX Guard (`#1187`)
+- **Date / Action**: `2026-12-24` (`ACT-417` / `#1187`) | **Root Cause**: PG 19 adds `FOR ALL SEQUENCES` (`puballsequences`) and `ALTER SUBSCRIPTION ... REFRESH SEQUENCES` plus `sync_seq_error_count`/`confl_update_deleted` in `pg_stat_subscription_stats`, syncing sequences on initial subscription creation and explicit `REFRESH SEQUENCES` (must run outside TX blocks) rather than per WAL increment (`is_called` outputs `true`/`false` in `psql`).
+- **Fix / Test**: Added `tests/test_pg19_logical.sh` (`23/0/7`) verifying `FOR ALL SEQUENCES`, `REFRESH SEQUENCES`, `origin=none`, `substream=p`, `verify-ca` TLS, `L1-L8`, and `T11-T18`.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
