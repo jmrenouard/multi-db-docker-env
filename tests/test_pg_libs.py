@@ -20,6 +20,7 @@ if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
 import bench_pg18_lib as b18
+import bench_pg19_lib as b19
 import bench_pg_lib as b1
 import bench_pg_opt_common as boc
 import bench_pg_opt_workloads as bow
@@ -707,6 +708,46 @@ class TestBenchPg18Lib(unittest.TestCase):
             called = []
             b1.ensure_pki("pg19-birep", r2, sh_fn=called.append)
             self.assertEqual(called, [])
+
+
+class TestBenchPg19Lib(unittest.TestCase):
+    def test_pg19_lib_full(self):
+        hs = ["n1", "n2"]
+        with patch.object(b19, "sh", return_value=sp.CompletedProcess([], 0, "pg18_standalone\n", "")): b19.assert_zero_pg19_containers()
+        with patch.object(b19, "sh", return_value=sp.CompletedProcess([], 0, "pg19_stream_primary\n", "")):
+            with self.assertRaises(RuntimeError): b19.assert_zero_pg19_containers()
+        with patch.object(b19, "pb_run", return_value=(1.0, 2.0, 0.5, 3.0, 10, 0, 0)) as mp:
+            for tp, exp in (("pg19-logical", ["n1", "n1"]), ("pg19-birep", hs)):
+                b19.pb_run_pg19(tp, "B1_disjoint_rw", 2, 4, 2, 5, "a1", "a2", hs, 5432, "u", "p"); self.assertEqual(mp.call_args.args[8], exp)
+        sqls, subs = [], []
+        with patch.object(b19, "pq", side_effect=lambda *a: sqls.append(a[4])), patch.object(b19, "ref_sub", side_effect=lambda *a, **_k: subs.append(a[4])), \
+             patch.object(b19, "bc"), patch.object(b19, "wcnt") as mw, patch.object(b19.time, "sleep"):
+            for tp in ("pg19-birep", "pg19-logical", "pg19-async-streaming"): b19.init_ds_pg19(tp, hs, 5432, "u", "pw", 2, 200000)
+            self.assertTrue(any("uuidv7()" in q for q in sqls) and any("BIGSERIAL" in q for q in sqls) and subs == ["sub_from_node2", "sub_from_node1", "sub_pg19_logical"] and mw.call_count == 3)
+        with patch.object(b19, "reset_ds"), patch.object(b19, "wcnt") as mw, patch.object(b19.time, "sleep"):
+            b19.reset_ds_pg19("pg19-sync-streaming", hs, 5432, "u", "pw"); b19.reset_ds_pg19("pg19-birep", hs, 5432, "u", "pw"); self.assertEqual(mw.call_count, 1)
+        with patch.object(b19, "conv_chk", return_value=("PASS_CONVERGED", 0, "ok")) as mc:
+            self.assertEqual((b19.conv_chk_pg19("pg19-birep", 10, hs, 5432, "u", "pw")[0], mc.call_args.kwargs["wait_s"]), ("PASS_CONVERGED", 35))
+        with patch.object(b19, "pq", side_effect=["", "", "10", "10", "10", "10"]), patch.object(b19, "ref_sub") as mr, \
+             patch.object(b19, "pb_run_pg19", return_value=(420.0, 2.0, 0.2, 3.5, 10, 0, 0)), patch.object(b19.time, "sleep"):
+            rk = b19.run_append_only_pg19("pg19-birep", hs, 5432, "u", "pw", 2); self.assertEqual((rk["convergence_status"], mr.call_count, "uuidv7 2n" in rk["notes"]), ("PASS_CONVERGED", 2, True))
+        with patch.object(b19, "pq", side_effect=lambda *a: "5" if "count(*)" in a[4] else ""), patch.object(b19, "ref_sub"), \
+             patch.object(b19, "pb_run_pg19", return_value=(200.0, 3.0, 0.2, 4.0, 8, 0, 0)), patch.object(b19.time, "sleep"):
+            self.assertEqual(b19.run_append_only_pg19("pg19-logical", hs, 5432, "u", "pw", 2)["balance_drift"], -3)
+        tc_ops, sb_out = [], "transactions: 100 (10.00 per sec.)\nqueries: 2000 (200.00 per sec.)\nignored errors: 1 (0.10 per sec.)\navg: 5.0\n95th percentile: 9.0\n"
+        with patch.object(b19, "reset_ds_pg19"), patch.object(b19, "tc_netem", side_effect=lambda pc, im, args, chk=True, **_k: tc_ops.append((pc, args[0]))), \
+             patch.object(b19, "pb_run_pg19", return_value=(50.0, 2.0, 0.1, 3.0, 100, 0, 0)), patch("bench_pg_lib.time.sleep"):
+            self.assertEqual((b19.run_wan_netem_pg19("pg19-birep", 10, 10, hs, 5432, "u", "pw", 2, ["n2"], "img")["convergence_status"], tc_ops), ("PASS_NETEM_10MS", [("n2", "replace"), ("n2", "del")]))
+        refs, drops, dumps = [], [], []
+        fk = lambda a, pw="", chk=True: sp.CompletedProcess(a, 1 if ("run >/tmp/sb_r.out" in " ".join(a) and "--db-ps-mode=disable" not in " ".join(a)) else 0, sb_out if a == ["cat", "/tmp/sb_r.out"] else "", "")
+        with patch.object(b19, "bc", side_effect=fk), patch.object(b19, "de", side_effect=lambda *a: (dumps.append(a[0]), sp.CompletedProcess([], 0, "CREATE TABLE sbtest1;", ""))[1]), \
+             patch.object(b19.sp, "run"), patch.object(b19, "pq", return_value="1"), patch.object(b19, "ref_sub", side_effect=lambda *a, **_k: refs.append((a[0], a[4], a[5]))), \
+             patch.object(b19, "wait_sub_ready") as mw, patch.object(b19, "wait_wal_replay") as mr, patch.object(b19, "drop_sb_sub", side_effect=lambda *a, **_k: drops.append((a[4], a[5]))):
+            res = b19.run_sysbench_pg19("pg19-birep", hs, 5432, "u", "pw", 2, [("E_sysbench_oltp_rw", "oltp_read_write", 8, 15, False)])
+        self.assertEqual((res["E_sysbench_oltp_rw"]["tps"], res["E_sysbench_oltp_rw"]["notes"], dumps, refs, mw.call_count, mr.call_count, drops), (10.0, "oltp_read_write ps=off", ["n1"], [("n2", "sub_from_node1", "true"), ("n1", "sub_from_node2", "false")], 1, 1, [("sub_from_node1", True), ("sub_from_node1", True)]))
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            p = Path(tmp) / "pg19.csv"; b19.upsert_pg19_csv(p, "pg19-birep", [rk], ["pg19-birep"], ["H_append_only_insert"])
+            with p.open(encoding="utf-8", newline="") as fh: self.assertEqual(next(csv.reader(fh)), b19.COLS)
 
 
 class TestBenchResourceHygiene(unittest.TestCase):
