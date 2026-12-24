@@ -84,7 +84,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| `ACT-436` | `2026-12-24` | `#1216` / `docs/issue-1216-v2.8.0-release-docs` | `IN PROGRESS` | **Request**: M4 `v2.8.0` EN/FR docs & release sync. **Merged**: `#1217`, `#1218`, `#1219` (`README*.md`, `ROADMAP.md`, `docs/index*.md`, `docs/01-*`). **PR 1d**: `docs/02-*`, `docs/03-reference*/index.md`. |
+| `ACT-436` | `2026-12-24` | `#1216` / `docs/issue-1216-v2.8.0-release-docs` | `IN PROGRESS` | **Request**: M4 `v2.8.0` EN/FR docs & release sync. **Merged**: `#1217`–`#1220` (`README*.md`, `ROADMAP.md`, `docs/index*.md`, `docs/01..02*`, `docs/03-reference*/index.md`). **PR 1e**: `docs/04-explanation/`. |
 
 ## 2. Completed Actions (`COMPLETED`)
 

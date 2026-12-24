@@ -7,7 +7,7 @@
 
 ## Context
 
-Operating 32 database stacks across 7 engines through raw shell scripts creates
+Operating 36 database stacks across 7 engines through raw shell scripts creates
 friction during live demos, failover drills, and multi-node diagnostics.
 Operators need one local browser workspace for HAProxy routing, multi-tab SQL,
 `test_db` loading, Group Replication controls, and logical backups.
@@ -21,7 +21,7 @@ ports such as `127.0.0.1:8407`. Second, Layer-4 HAProxy TCP checks on port
 ## Constraints
 
 - Zero external build toolchains (`node`, `npm`, or webpack) and zero extra
-  Docker image pulls beyond the 31 pinned laboratory images.
+  Docker image pulls beyond the 32 pinned laboratory images.
 - Localhost-only exposure (`127.0.0.1`) with strict `Origin` checks, password
   redaction, and non-root sidecar execution (`user: mysql`).
 - Full support for Single-Primary switchover, Multi-Primary routing, and
@@ -57,7 +57,7 @@ flowchart LR
    `Ops & Proxies`) from `./mdb` with Go `embed.FS`, `html/template`, and
    vanilla JavaScript. `NewServer` registers unified handlers (`/api/status`,
    `/api/query`, `/api/datasets`, `/api/admin/*`, `/api/ops/*`) that resolve
-   containers across all 32 environments with `DetectEnv` and `?env=<id>`.
+   containers across all 36 environments with `DetectEnv` and `?env=<id>`.
 
 2. **Adaptive Frontend State and Job Isolation**: `#env-select` synchronizes
    active environment state across `Overview`, `SQL Workbench`, `Test DBs`, and
