@@ -1,0 +1,230 @@
+networks:
+  pg19_streaming_net:
+    driver: bridge
+
+services:
+  pg19_standalone:
+    image: postgres:19
+    container_name: pg19_standalone
+    hostname: pg19_standalone
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      POSTGRES_DB: ${PG_DB:-labdb}
+    entrypoint:
+      - sh
+      - -c
+      - mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key && exec docker-entrypoint.sh "$$@"
+      - _
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINT_WORK_MEM:-128MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-200}
+      - -c
+      - wal_compression=${PG_WAL_COMPRESSION:-lz4}
+      - -c
+      - wal_buffers=${PG_WAL_BUFFERS:-16MB}
+      - -c
+      - max_wal_size=${PG_MAX_WAL_SIZE:-2GB}
+      - -c
+      - min_wal_size=${PG_MIN_WAL_SIZE:-512MB}
+      - -c
+      - checkpoint_completion_target=${PG_CHECKPOINT_COMPLETION_TARGET:-0.9}
+      - -c
+      - random_page_cost=${PG_RANDOM_PAGE_COST:-1.1}
+      - -c
+      - effective_io_concurrency=${PG_EFFECTIVE_IO_CONCURRENCY:-16}
+      - -c
+      - jit=${PG_JIT:-off}
+      - -c
+      - io_method=${PG19_IO_METHOD:-worker}
+      - -c
+      - io_min_workers=${PG19_IO_MIN_WORKERS:-2}
+      - -c
+      - io_max_workers=${PG19_IO_MAX_WORKERS:-4}
+      - -c
+      - log_error_verbosity=verbose
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/var/lib/postgresql/ssl/server.crt
+      - -c
+      - ssl_key_file=/var/lib/postgresql/ssl/server.key
+      - -c
+      - ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:15631:5432"
+    volumes:
+      - pg19_standalone_data:/var/lib/postgresql
+      - ./ssl/pg19-streaming:/tmp/ssl-src:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks:
+      - pg19_streaming_net
+
+  pg19_stream_primary:
+    image: postgres:19
+    container_name: pg19_stream_primary
+    hostname: pg19_stream_primary
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      POSTGRES_DB: ${PG_DB:-labdb}
+    entrypoint:
+      - bash
+      - -c
+      - |
+        mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key
+        mkdir -p /docker-entrypoint-initdb.d
+        printf 'echo "host replication all all scram-sha-256" >> "$$PGDATA/pg_hba.conf"\n' > /docker-entrypoint-initdb.d/01_rep_hba.sh
+        chmod +x /docker-entrypoint-initdb.d/01_rep_hba.sh
+        exec /usr/local/bin/docker-entrypoint.sh postgres \
+          -c wal_level=replica \
+          -c max_wal_senders=10 \
+          -c max_replication_slots=10 \
+          -c hot_standby=on \
+          -c wal_keep_size=${PG_WAL_KEEP_SIZE:-256MB} \
+          -c shared_buffers=${PG_SHARED_BUFFERS:-512MB} \
+          -c effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB} \
+          -c work_mem=${PG_WORK_MEM:-16MB} \
+          -c maintenance_work_mem=${PG_MAINT_WORK_MEM:-128MB} \
+          -c max_connections=${PG_MAX_CONNECTIONS:-200} \
+          -c wal_compression=${PG_WAL_COMPRESSION:-lz4} \
+          -c wal_buffers=${PG_WAL_BUFFERS:-16MB} \
+          -c max_wal_size=${PG_MAX_WAL_SIZE:-2GB} \
+          -c min_wal_size=${PG_MIN_WAL_SIZE:-512MB} \
+          -c checkpoint_completion_target=${PG_CHECKPOINT_COMPLETION_TARGET:-0.9} \
+          -c random_page_cost=${PG_RANDOM_PAGE_COST:-1.1} \
+          -c effective_io_concurrency=${PG_EFFECTIVE_IO_CONCURRENCY:-16} \
+          -c jit=${PG_JIT:-off} \
+          -c io_method=${PG19_IO_METHOD:-worker} \
+          -c io_min_workers=${PG19_IO_MIN_WORKERS:-2} \
+          -c io_max_workers=${PG19_IO_MAX_WORKERS:-4} \
+          -c log_error_verbosity=verbose \
+          -c ssl=on \
+          -c ssl_cert_file=/var/lib/postgresql/ssl/server.crt \
+          -c ssl_key_file=/var/lib/postgresql/ssl/server.key \
+          -c ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:15634:5432"
+    volumes:
+      - pg19_stream_primary_data:/var/lib/postgresql
+      - ./ssl/pg19-streaming:/tmp/ssl-src:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks:
+      - pg19_streaming_net
+
+  pg19_stream_standby:
+    image: postgres:19
+    container_name: pg19_stream_standby
+    hostname: pg19_stream_standby
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      POSTGRES_DB: ${PG_DB:-labdb}
+    entrypoint:
+      - bash
+      - -c
+      - |
+        mkdir -p /var/lib/postgresql/ssl && cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/postgresql/ssl/ && chown -R postgres:postgres /var/lib/postgresql/ssl && chmod 600 /var/lib/postgresql/ssl/*.key
+        PGD="$${PGDATA:-/var/lib/postgresql/19/docker}"
+        if [ ! -f "$$PGD/PG_VERSION" ]; then
+          mkdir -p "$$PGD"
+          t=0
+          until pg_isready -h pg19_stream_primary -p 5432 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"; do
+            t=$$((t+1)); [ "$$t" -ge 30 ] && { echo "Primary timeout" >&2; exit 1; }
+            sleep 1
+          done
+          t=0
+          until PGPASSWORD="$$POSTGRES_PASSWORD" PGSSLMODE=verify-ca PGSSLROOTCERT=/var/lib/postgresql/ssl/ca-cert.pem psql -h pg19_stream_primary -p 5432 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc \
+            "SELECT pg_create_physical_replication_slot('slot_pg19_standby') WHERE NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name='slot_pg19_standby');" >/dev/null 2>&1; do
+            t=$$((t+1)); [ "$$t" -ge 30 ] && { echo "Slot timeout" >&2; exit 1; }
+            sleep 1
+          done
+          t=0
+          until rm -rf "$$PGD"/* && PGPASSWORD="$$POSTGRES_PASSWORD" PGSSLMODE=verify-ca PGSSLROOTCERT=/var/lib/postgresql/ssl/ca-cert.pem pg_basebackup -h pg19_stream_primary -p 5432 -U "$$POSTGRES_USER" -D "$$PGD" -Fp -Xs -P -R -S slot_pg19_standby; do
+            t=$$((t+1)); [ "$$t" -ge 30 ] && { echo "pg_basebackup timeout" >&2; exit 1; }
+            sleep 1
+          done
+          esc_lp() { local s="$${1//\\/\\\\}"; s="$${s//\'/\\\'}"; printf '%s' "$${s// /\\ }"; }
+          esc_guc() { local s="$${1//\\/\\\\}"; printf '%s' "$${s//\'/\'\'}"; }
+          u_e="$$(esc_guc "$$(esc_lp "$$POSTGRES_USER")")"
+          p_e="$$(esc_guc "$$(esc_lp "$$POSTGRES_PASSWORD")")"
+          printf "primary_conninfo = 'host=pg19_stream_primary port=5432 user=%s password=%s application_name=pg19_stream_standby sslmode=verify-ca sslrootcert=/var/lib/postgresql/ssl/ca-cert.pem'\n" "$$u_e" "$$p_e" >> "$$PGD/postgresql.auto.conf"
+          printf "primary_slot_name = 'slot_pg19_standby'\n" >> "$$PGD/postgresql.auto.conf"
+          chown -R postgres:postgres /var/lib/postgresql
+          chmod 700 "$$PGD"
+        fi
+        exec /usr/local/bin/docker-entrypoint.sh postgres \
+          -c hot_standby=on \
+          -c shared_buffers=${PG_SHARED_BUFFERS:-512MB} \
+          -c effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB} \
+          -c work_mem=${PG_WORK_MEM:-16MB} \
+          -c maintenance_work_mem=${PG_MAINT_WORK_MEM:-128MB} \
+          -c max_connections=${PG_MAX_CONNECTIONS:-200} \
+          -c wal_compression=${PG_WAL_COMPRESSION:-lz4} \
+          -c wal_buffers=${PG_WAL_BUFFERS:-16MB} \
+          -c max_wal_size=${PG_MAX_WAL_SIZE:-2GB} \
+          -c min_wal_size=${PG_MIN_WAL_SIZE:-512MB} \
+          -c checkpoint_completion_target=${PG_CHECKPOINT_COMPLETION_TARGET:-0.9} \
+          -c random_page_cost=${PG_RANDOM_PAGE_COST:-1.1} \
+          -c effective_io_concurrency=${PG_EFFECTIVE_IO_CONCURRENCY:-16} \
+          -c jit=${PG_JIT:-off} \
+          -c io_method=${PG19_IO_METHOD:-worker} \
+          -c io_min_workers=${PG19_IO_MIN_WORKERS:-2} \
+          -c io_max_workers=${PG19_IO_MAX_WORKERS:-4} \
+          -c log_error_verbosity=verbose \
+          -c ssl=on \
+          -c ssl_cert_file=/var/lib/postgresql/ssl/server.crt \
+          -c ssl_key_file=/var/lib/postgresql/ssl/server.key \
+          -c ssl_ca_file=/var/lib/postgresql/ssl/ca-cert.pem
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:15635:5432"
+    volumes:
+      - pg19_stream_standby_data:/var/lib/postgresql
+      - ./ssl/pg19-streaming:/tmp/ssl-src:ro
+    depends_on:
+      pg19_stream_primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - pg19_streaming_net
+
+  haproxy_pg19_streaming:
+    image: haproxy:lts-alpine
+    container_name: haproxy_pg19_streaming
+    hostname: haproxy_pg19_streaming
+    restart: unless-stopped
+    mem_limit: ${HAPROXY_MEM_LIMIT:-64m}
+    ports: ["${BIND_ADDR:-127.0.0.1}:15630:5432", "${BIND_ADDR:-127.0.0.1}:15632:5433", "${BIND_ADDR:-127.0.0.1}:15639:8404"]
+    volumes: ["./conf/haproxy/pg19_streaming.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    depends_on: {pg19_stream_primary: {condition: service_healthy}, pg19_stream_standby: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8404/stats >/dev/null || exit 1"], interval: 5s, timeout: 3s, retries: 10}
+    networks: [pg19_streaming_net]
+
+volumes:
+  pg19_standalone_data:
+  pg19_stream_primary_data:
+  pg19_stream_standby_data:
