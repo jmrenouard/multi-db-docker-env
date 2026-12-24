@@ -84,7 +84,7 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| `ACT-436` | `2026-12-24` | `#1216` / `docs/issue-1216-v2.8.0-release-docs` | `IN PROGRESS` | **Request**: M4 `v2.8.0` EN/FR docs & release sync. **Merged**: `#1217`–`#1223` (`README*.md`, `ROADMAP.md`, `docs/index*.md`, `docs/01..02*`, `docs/04-*`, EN `03-reference/` specs). **PR 1h**: FR `pg-multimaster-et-benchmarks`, `matrice-environnement-et-tls`, `tde-et-chiffrement`. |
+| `ACT-436` | `2026-12-24` | `#1216` / `docs/issue-1216-v2.8.0-release-docs` | `IN PROGRESS` | **Request**: M4 `v2.8.0` EN/FR docs & release sync. **Merged**: `#1217`–`#1224` (`README*.md`, `ROADMAP.md`, `docs/index*.md`, `docs/01..04*` specs). **PR 1i**: CLI and Makefile EN/FR references (`mdb-cli-and-makefile-reference`, `cli-mdb-et-makefile`). |
 
 ## 2. Completed Actions (`COMPLETED`)
 

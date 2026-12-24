@@ -6,7 +6,7 @@ CLI unifiée (`./mdb`, `mdb.cmd` sous Windows) et wrappers de compatibilité [Ma
 
 | Commande | Options / Arguments | Rôle |
 |---|---|---|
-| `catalog` | `[--category standalone\|cluster] [--engine <e>] [--eol] [--all] [--json]` | Liste les 32 envs actifs + 5 EOL (`alias` : `list`, `envs`, `environments`, `topologies`). |
+| `catalog` | `[--category standalone\|cluster] [--engine <e>] [--eol] [--all] [--json]` | Liste les 36 envs actifs + 5 EOL (`alias` : `list`, `envs`, `environments`, `topologies`). |
 | `up` / `start` / `setup` | `<env>` (`mariadb114` par défaut) | Génère PKI, rejette EOL, démarre/configure. |
 | `down` / `stop` | `[env\|all]` | Arrête la cible ou toutes les piles Compose actives. |
 | `status` / `info` / `logs` | `[env\|svc] [--json] [--tail N] [-f]` | Inspecte conteneurs et journaux. |
@@ -14,7 +14,7 @@ CLI unifiée (`./mdb`, `mdb.cmd` sous Windows) et wrappers de compatibilité [Ma
 | `lint` / `doctor` / `config` | `[--env <path>]` | Vérifie `.sh` + Compose, outils hôtes, `.env`. |
 | `test <env>` | `[--suite]` | Vérification Go (`--suite` lance `tests/test_<env>.sh`). |
 | `bench <env>` | `[--workload <w>] [--threads <n>] [--duration <d>]` | Exécute Sysbench, PG V2/PG18/YT ou MongoDB. |
-| `pki` / `images` | `<generate\|verify> [topo] [--dir <d>]` / `<list\|build\|pull\|check>` | Gère PKI x509 et les 31 images E2E. |
+| `pki` / `images` | `<generate\|verify> [topo] [--dir <d>]` / `<list\|build\|pull\|check>` | Gère PKI x509 et les 32 images E2E. |
 | `backup` / `restore` / `clean` | `<galera\|repli> [db\|file] [--physical]` / `<cible>` | Dumps, MariaBackup, nettoyage. |
 | `inject` / `audit` / `report` | `<employees\|sakila>` / `<galera\|innodb\|repli\|all>` / `[--json\|--html]` | Injection datasets, MySQLTuner, rapports. |
 | `ui` | `[env] [--port 8090] [--stats-port N] [--test-db DIR]` | Console Web locale (`127.0.0.1:8090`). |
@@ -37,7 +37,7 @@ ATTENTION : Sauvegardez les sauvegardes requises avant d'exécuter `make clean-d
 
 ### Cibles standalone et EOL
 
-- Cibles standalone actives : `make mysql97`, `make mysql84`, `make mariadb123`, `make mariadb118`, `make mariadb114`, `make mariadb1011`, `make percona84`, `make postgres18`, `make postgres17`, `make postgres16`, `make postgres15`.
+- Cibles standalone actives : `make mysql97`, `make mysql84`, `make mariadb123`, `make mariadb118`, `make mariadb114`, `make mariadb1011`, `make percona84`, `make postgres19`, `make postgres18`, `make postgres17`, `make postgres16`, `make postgres15`.
 - Anciennes cibles EOL (`mysql57`, `mysql80`, `mysql96`, `mariadb106`, `percona80`) : affichent la date EOL et le remplacement, puis retournent `exit 1` ([Produits supportés](produits-supportes-et-eol.md)).
 
 ### Cibles Galera, Réplication et clusters HA
@@ -52,12 +52,12 @@ ATTENTION : Sauvegardez les sauvegardes requises avant d'exécuter `make clean-d
 | **MongoDB** | `make mongo-up`, `make mongo-down`, `make mongo-status`, `make test-mongo`, `make test-perf-mongo`, `make mongo8-up`, `make mongo8-down`, `make mongo8-status`, `make test-mongo8`. |
 | **MySQLTuner** | `make mysqltuner-galera`, `make mysqltuner-innodb`, `make mysqltuner-repli`, `make mysqltuner-all`. |
 
-### 13 piles PostgreSQL réplication, multi-maître et SQL distribué
+### 16 piles PostgreSQL réplication, multi-maître et SQL distribué
 
-Piles : `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster`.
+Piles : `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `pg19-streaming`, `pg19-logical`, `pg19-birep`, `yt-cluster`.
 
 - Cycle de vie et tests : `make <stack>-up`, `make <stack>-down`, `make up-<stack>`, `make setup-<stack>`, `make down-<stack>`, `make <stack>-status`, `make <stack>-ps`, `make <stack>-logs`, `make test-<stack>` (`<stack>-test`).
-- Matrice étendue et benchmarks : `make test-pg-extended` (`T11`–`T18`), `make bench-pg-multimaster`, `make bench-pg-v2`, `make bench-pg18`, `make bench-yt-cluster`, `make clean-pg18`.
+- Matrice étendue et benchmarks : `make test-pg-extended` (`T11`–`T18`), `make bench-pg-multimaster`, `make bench-pg-v2`, `make bench-pg18`, `make bench-pg19`, `make bench-yt-cluster`, `make bench-pg-optimized`, `make clean-pg18`, `make clean-pg19`.
 
 ## Codes de sortie
 
