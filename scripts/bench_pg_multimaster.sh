@@ -19,7 +19,7 @@ from pathlib import Path
 
 R = Path(os.environ["BENCH_ROOT"])
 sys.path.insert(0, str(R / "scripts"))
-from bench_pg_lib import B, COLS, bc, conv_chk, de, init_ds, launch_bench_client, mk_scripts, pb_run, pq, reset_ds, row, run_sb, sh, wlog
+from bench_pg_lib import B, COLS, bc, conv_chk, de, ensure_pki, init_ds, launch_bench_client, mk_scripts, pb_run, pq, reset_ds, row, run_sb, sh, wlog
 
 SC = int(os.environ["PG_SCALE"])
 NA, HF = 100000 * SC, 50000 * SC
@@ -54,6 +54,7 @@ def run_topo(t):
     rows = []
     with open(LOGD / f"{t}.log", "w", encoding="utf-8") as logf:
         logf.write(f"=== [{t}] Start ===\n")
+        ensure_pki(cf_n, R)
         sh(["docker", "compose", "-f", cf, "up", "-d", *svcs])
         try:
             if ss and Path(ss).is_file():

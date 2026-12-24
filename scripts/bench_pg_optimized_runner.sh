@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sequential production-tuned benchmark runner across all 18 PG/Multi-Master topologies.
+# Sequential production-tuned benchmark runner across all 23 PG/Multi-Master topologies.
 set -euo pipefail
 
 export BENCH_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,6 +29,7 @@ LOGD = Path(os.environ["BENCH_LOG_DIR"])
 LOGD.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(R / "scripts"))
 
+from bench_pg_lib import ensure_pki
 import bench_pg_optimized_lib as opt
 
 SC, SB_SZ, WARM = int(os.environ["PG_SCALE"]), int(os.environ["SB_TABLE_SIZE"]), int(os.environ["WARMUP_S"])
@@ -119,6 +120,7 @@ def run_topo(t: str) -> None:
     with (LOGD / f"{t}.log").open("w", encoding="utf-8", newline="\n") as logf:
         try:
             logf.write(f"=== [{t}] Start (PG_SCALE={SC}, SB={SB_SZ}, WARM={WARM}s) ===\n")
+            ensure_pki(cf_n, R)
             opt.sh(["docker", "compose", "-f", cf, "up", "-d", *svcs])
             if ss_cmd:
                 opt.sh(["bash", *ss_cmd.split()])
@@ -178,7 +180,7 @@ def run_topo(t: str) -> None:
     opt.upsert_opt_csv(OUT_CSV, t, rows)
 
 
-ap = argparse.ArgumentParser(description="Optimized 18-topology PG/Multi-Master benchmark runner.")
+ap = argparse.ArgumentParser(description="Optimized 23-topology PG/Multi-Master benchmark runner.")
 ap.add_argument("topo_pos", nargs="?", default=None, help="Topology list or 'all'.")
 ap.add_argument("--topologies", default=None, help="Comma-separated topologies or 'all'.")
 ap.add_argument("--resume", action="store_true", help="Skip topologies already complete in BENCH_OUT_CSV.")

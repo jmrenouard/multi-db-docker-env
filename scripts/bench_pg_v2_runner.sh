@@ -23,7 +23,7 @@ LOGD = OUT / "logs"
 LOGD.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(R / "scripts"))
 
-from bench_pg_lib import de, launch_bench_client, row, sh, wlog
+from bench_pg_lib import de, ensure_pki, launch_bench_client, row, sh, wlog
 from bench_pg_v2_lib import (
     SINGLE_PRIMARY, append_summary_preserving, assert_zero_poc_containers,
     conv_chk_v2, init_ds_v2, mk_scripts_v2, pb_run_v2, reset_ds_v2,
@@ -82,6 +82,7 @@ def run_topo(t: str, logf=None) -> None:
     try:
         if logf is not None:
             logf.write(f"=== [{t}] Start ===\n")
+        ensure_pki(cf_n, R)
         sh(["docker", "compose", "-f", cf, "up", "-d", *svcs])
         if ss_cmd:
             out = sh(["bash", *ss_cmd.split()]).stdout

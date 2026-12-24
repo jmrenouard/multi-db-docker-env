@@ -20,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(os.environ["EXT_ROOT"])
 sys.path.insert(0, str(ROOT / "scripts"))
+from bench_pg_lib import ensure_pki
 from test_pg_extended_lib import (
     PsqlConn, bkick, init_ext_schema, launch_ext_client, pq, pq_raw, run_t11_bulk,
     run_t12_tombstone, run_t13_fk_race, run_t14_fidelity, sh, wait_eq, wait_ready,
@@ -196,6 +197,7 @@ def run_one(spec: tuple) -> dict:
     topo, label, kind, cf, svcs, setup_cmd, nodes, kill_ct = spec
     cf_path = str(ROOT / cf)
     print(f"=== [{topo}] Starting ===", flush=True)
+    ensure_pki(cf.removeprefix("docker-compose-").removesuffix(".yml"), ROOT)
     sh(["docker", "compose", "-f", cf_path, "up", "-d", *svcs])
     st_set: set[str] = set()
     try:
