@@ -14,7 +14,7 @@ CLI (`./mdb`, `mdb.cmd`) and [Makefile](../../../Makefile).
 | `lint` / `doctor` / `config` | `[--env <path>]` | Check `.sh` + Compose, tools, `.env`. |
 | `test <env>` | `[--suite]` | Health check (`--suite`: cluster `test_*.sh`). |
 | `bench <env>` | `[--workload <w>] [--threads <n>] [--duration <d>]` | Run Sysbench, PG, or Mongo bench. |
-| `pki` / `images` | `<generate\|verify> [topo] [--dir <d>]` / `<list\|build\|pull\|check>` | Manage PKI and 31 images. |
+| `pki` / `images` | `<generate\|verify> [topo] [--dir <d>]` / `<list\|build\|pull\|check>` | Manage PKI and 32 images. |
 | `backup` / `restore` / `clean` | `<galera\|repli> [db\|file] [--physical]` / `<target>` | Dumps, MariaBackup, cleanup. |
 | `inject` / `audit` / `report` | `<employees\|sakila>` / `<galera\|innodb\|repli\|all>` / `[--json\|--html]` | Seed DBs, MySQLTuner, reports. |
 | `ui` | `[env] [--port 8090] [--stats-port N] [--test-db DIR]` | Serve local Web UI ([Web UI Reference](webui-api-and-admin-reference.md)). |
@@ -37,7 +37,7 @@ CAUTION: Save required backups before you run `make clean-data`, `make clean-gal
 
 ### Standalone and Decommissioned EOL Targets
 
-- Active standalone targets: `make mysql97`, `make mysql84`, `make mariadb123`, `make mariadb118`, `make mariadb114`, `make mariadb1011`, `make percona84`, `make postgres18`, `make postgres17`, `make postgres16`, `make postgres15`.
+- Active standalone targets: `make mysql97`, `make mysql84`, `make mariadb123`, `make mariadb118`, `make mariadb114`, `make mariadb1011`, `make percona84`, `make postgres19`, `make postgres18`, `make postgres17`, `make postgres16`, `make postgres15`.
 - Decommissioned EOL targets (`mysql57`, `mysql80`, `mysql96`, `mariadb106`, `percona80`) print their EOL date and replacement, then exit `1` ([Supported Products](../architecture-specs/supported-products-and-eol-matrix.md)).
 
 ### Galera, Replication, and Cluster Targets
@@ -52,12 +52,12 @@ CAUTION: Save required backups before you run `make clean-data`, `make clean-gal
 | **MongoDB** | `make mongo-up`, `make mongo-down`, `make mongo-status`, `make test-mongo`, `make test-perf-mongo`, `make mongo8-up`, `make mongo8-down`, `make mongo8-status`, `make test-mongo8`. |
 | **MySQLTuner** | `make mysqltuner-galera`, `make mysqltuner-innodb`, `make mysqltuner-repli`, `make mysqltuner-all`. |
 
-### 13 PostgreSQL Replication, Multi-Master, and Distributed SQL Stacks
+### 16 PostgreSQL Replication, Multi-Master, and Distributed SQL Stacks
 
-Stacks: `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster`.
+Stacks: `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pgedge`, `bucardo`, `citus`, `cockroach`, `yugabyte`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `pg19-streaming`, `pg19-logical`, `pg19-birep`, `yt-cluster`.
 
 - Lifecycle & tests: `make <stack>-up`, `make <stack>-down`, `make up-<stack>`, `make setup-<stack>`, `make down-<stack>`, `make <stack>-status`, `make <stack>-ps`, `make <stack>-logs`, `make test-<stack>` (`<stack>-test`).
-- Extended matrix & benchmarks: `make test-pg-extended` (`T11`–`T18`), `make bench-pg-multimaster`, `make bench-pg-v2`, `make bench-pg18`, `make bench-yt-cluster`, `make clean-pg18`.
+- Extended matrix & benchmarks: `make test-pg-extended` (`T11`–`T18`), `make bench-pg-multimaster`, `make bench-pg-v2`, `make bench-pg18`, `make bench-pg19`, `make bench-yt-cluster`, `make bench-pg-optimized`, `make clean-pg18`, `make clean-pg19`.
 
 ## Exit Codes
 
