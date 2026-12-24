@@ -2,13 +2,14 @@
 set -euo pipefail
 if [ -d /tmp/ssl-src ]; then
     mkdir -p /var/lib/pgpool/ssl
-    cp /tmp/ssl-src/* /var/lib/pgpool/ssl/
+    cp /tmp/ssl-src/ca-cert.pem /tmp/ssl-src/server.crt /tmp/ssl-src/server.key /var/lib/pgpool/ssl/
     chown -R postgres:postgres /var/lib/pgpool/ssl
-    chmod 600 /var/lib/pgpool/ssl/*.key 2>/dev/null || true
     chmod 644 /var/lib/pgpool/ssl/*.crt /var/lib/pgpool/ssl/*.pem 2>/dev/null || true
+    chmod 600 /var/lib/pgpool/ssl/*.key /var/lib/pgpool/ssl/*-key.pem 2>/dev/null || true
 fi
 CONF="/etc/pgpool2/pgpool.conf"
 cp /etc/pgpool2/pgpool.conf.orig "$CONF"
+cp /etc/pgpool2/pcp.conf.orig /etc/pgpool2/pcp.conf
 while IFS= read -r -d '' e; do
     k="${e%%=*}"; v="${e#*=}"
     [[ "$k" == PGPOOL_PARAMS_* ]] || continue
