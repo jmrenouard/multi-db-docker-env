@@ -83,9 +83,12 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| `ACT-416` | `2026-12-24` | `#1183` / `feat/issue-1183-pg19-streaming` | `IN PROGRESS` | Add `postgres19` standalone service and `pg19-streaming` native cluster stack (PR 1: Compose/HAProxy/setup `Refs #1183`; PR 2: `tests/test_pg19_streaming.sh` + `test_repo_static.py` `Closes #1183`). |
+| *None* | — | — | — | All current actions are completed and archived below. |
 
 ## 2. Completed Actions (`COMPLETED`)
+
+### ACT-416 -- Add `postgres19` & `pg19-streaming` Native Stack (`#1183`)
+- **Meta**: `2026-12-24` | `#1183` | `test/issue-1183-pg19-streaming-guards` | PR `#1184` added `postgres19` + `pg19-streaming` Compose/HAProxy/setup; PR `#1185` added `tests/test_pg19_streaming.sh` (`22/0/5`, `L1-L8`, `T11-T18`, `WAIT FOR LSN`, `REPACK`, `effective_wal_level`, `pg_promote()`), `100755` script modes, and `RCA-184`; PR 2b added `test_repo_static.py` PG 19 guards; `make test-config`, `go test ./...`, `unittest` pass (`Closes #1183`).
 
 ### ACT-415 -- Remove Stale PgPool-II `4.4.3` & `postgres:17-alpine` Entries (`#1177`)
 - **Meta**: `2026-12-24` | `#1177` | `chore/issue-1177-pgpool-image-cleanup` | removed obsolete `pgpool/pgpool:4.4.3`, `postgres:17` `pgpool` tag, and `postgres:17-alpine` from `cmd/mdb/commands_images.go`, updated `cmd/mdb/commands_images_test.go` (`pull=24`, `clusters=9`, `helpers=2`), and verified `make test-config`, `go test ./...`, and `unittest` (`Closes #1177`).
