@@ -1340,6 +1340,10 @@
 - **Date / Action**: `2026-12-24` (`ACT-414` / `#1177`) | **Root Cause**: `postgres:19` uses `/var/lib/postgresql/19/docker` (`:/var/lib/postgresql`), breaking `setup_replication.sh` and `switchoverPgPool` (`/var/lib/postgresql/data`, `postgres:17`); `test_pgpool.sh` `curl localhost:8406/stats` returned `000` in WSL2 NAT.
 - **Fix / Test**: Switched Compose, `setup_replication.sh`, `engine_exec.go` (`switchoverPgPool` PG 19/17 fallback), `catalog_admin_test.go`, `test_repo_static.py`, and `test_pgpool.sh` (`/dev/tcp` fallback); `test_pgpool.sh` (`25/0`), `postgresql-18-pgpool2 4.7.4`, `go test`, `unittest` pass.
 
+### RCA-184 -- PG 19.0 `io_workers` Removal, `effective_wal_level`, `WAIT FOR LSN` & `REPACK` TX Guard (`#1183`)
+- **Date / Action**: `2026-12-24` (`ACT-416` / `#1183`) | **Root Cause**: `postgres:19` replaced `io_workers` with `io_min_workers`/`io_max_workers`, rejects `REPACK (CONCURRENTLY)` inside multi-statement TX blocks, exposes dynamic logical decoding via `effective_wal_level`, and adds `WAIT FOR LSN`.
+- **Fix / Test**: Configured `io_min_workers`/`io_max_workers`, added `test_pg19_streaming.sh` (`22/0/5`) + `test_repo_static.py` PG 19 guards; `make test-config`, `go test`, `unittest` pass.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
