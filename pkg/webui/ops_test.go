@@ -355,8 +355,8 @@ func TestOpsTopologySpecsAndPortParser(t *testing.T) {
 	}
 	envs := opsCatalogEnvs()
 	wantEnvs := catalog.DefaultCatalog().Filter("", "", true, false)
-	if len(envs) != 34 || len(envs) != len(wantEnvs) {
-		t.Fatalf("expected 34 active catalog solutions matching pkg/catalog, got %d vs %d", len(envs), len(wantEnvs))
+	if len(envs) != 35 || len(envs) != len(wantEnvs) {
+		t.Fatalf("expected 35 active catalog solutions matching pkg/catalog, got %d vs %d", len(envs), len(wantEnvs))
 	}
 	hasInnoDB97 := false
 	for i, e := range envs {
