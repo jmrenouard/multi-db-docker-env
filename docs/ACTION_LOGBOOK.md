@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-420 -- Register PG 19 & Upgraded Stack Versions in EN/FR Product Matrices (`#1195`)
+- **Meta**: `2026-12-24` | `#1195` | `docs/issue-1195-pg19-reference-matrices` | added `postgres19`, `pg19-streaming`, `pg19-logical`, `pg19-birep` and updated `pgedge`/`citus`/`cockroach`/`yugabyte`/`yt-cluster`/`patroni`/`pgpool`/`bucardo` versions and 32 E2E image counts in `supported-products-and-eol-matrix.md` and `produits-supportes-et-eol.md`; `make test-config` and Diataxis/hygiene/MkDocs tests pass (`< 15K`; `topology-and-port` matrices and `pkg/catalog` follow).
+
 ### ACT-419 -- Register PostgreSQL 19 PKI, DBClient Verifiers & Makefile Targets (`#1195`)
 - **Meta**: `2026-12-24` | `#1195` | `feat/issue-1195-pg19-catalog-pki` | added `postgres19`/`postgres-19` SANs and `pg19-streaming`/`pg19-logical`/`pg19-birep` PKI specs (`pkg/pki/cert*.go`, 24 TLS dirs), registered `pg19-*` verifiers (`pkg/dbclient/*.go`), and added `postgres19`/`pg19-*` targets in `Makefile` (`STANDALONE_PROFILES`, `PG_STACKS`, `-status`); `make test-config`, `mdb pki gen/verify all`, `go test ./...`, and `unittest` pass (`< 15K`; EN/FR parity docs and `pkg/catalog` follow in PR 2-4).
 

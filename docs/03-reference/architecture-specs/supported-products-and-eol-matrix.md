@@ -13,17 +13,18 @@ Active database engines, infrastructure images, and decommissioned EOL versions 
 | MariaDB | `11.4` LTS | `mariadb:11.4` | `3306` | `2029-05-29` |
 | MariaDB | `10.11` LTS | `mariadb:10.11` | `3306` | `2028-02-16` |
 | Percona Server | `8.4` LTS | `percona/percona-server:8.4` | `3306` | `2029-04-30` |
-| PostgreSQL | `18` | `postgres:18` | `5432` / `pg18-*` | `2030-11-14` |
-| PostgreSQL | `17` | `postgres:17` | `5432` / `patroni` / `pgpool` | `2029-11-08` |
+| PostgreSQL | `19` | `postgres:19` | `5432` / `pg19-*` / `patroni` / `pgpool` | `2031-11-13` |
+| PostgreSQL | `18` | `postgres:18` | `5432` / `pg18-*` / `bucardo` | `2030-11-14` |
+| PostgreSQL | `17` | `postgres:17` | `5432` / `pg17-baseline` | `2029-11-08` |
 | PostgreSQL | `16` | `postgres:16` | `5432` | `2028-11-09` |
 | PostgreSQL | `15` | `postgres:15` | `5432` | `2027-11-11` |
 | MongoDB | `8.0` LTS | `mongo:8.0` | `mongo8` (`27200`, `27511`–`27513`) | `2029-10-31` |
 | MongoDB | `7.0` | `mongo:7.0` | `mongo` (`27100`, `27411`–`27413`) | `2027-08-31` |
 
-- **Distributed PG / Multi-Master**: `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `yt-cluster` (`dbinvent/yt:1.21.3`, PG `18.7`), `pgedge` (Spock `5.0.14`), `bucardo` (`5.6.0`), `citus` (`14.2.0-pg17`), `cockroach` (`latest-v25.4`), `yugabyte` (`2026.1.3.0-b100`).
+- **Distributed PG / Multi-Master**: `pg17-baseline`, `pg-streaming`, `pg-logical`, `pg-birep`, `pg18-streaming`, `pg18-logical`, `pg18-birep`, `pg19-streaming`, `pg19-logical`, `pg19-birep`, `yt-cluster` (`dbinvent/yt:1.21.23`, PG `18.7`), `pgedge` (Spock `5.0.15`, PG `19`), `bucardo` (`5.6.0`, PG `18`), `citus` (`15.0.0-pg19`), `cockroach` (`latest-v26.4`), `yugabyte` (`2026.1.3.3-b3`).
 - **`yt-cluster` Licensing**: Bundles MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) single-DB leaf with PolyForm Noncommercial `1.0.0` / Commercial `ytserv`/`ytctl` ([Overview](https://dbinvent.com/30p), [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) `49/49` with `cursor-stability` skipped).
 
-## Infrastructure and 31 E2E Images (`./mdb images`)
+## Infrastructure and 32 E2E Images (`./mdb images`)
 
 | Component | Image | Role | Ports |
 |---|---|---|---|
@@ -31,7 +32,7 @@ Active database engines, infrastructure images, and decommissioned EOL versions 
 | HAProxy | `haproxy:lts` / `haproxy:lts-alpine` | Cluster TCP load balancer | Per topology |
 | ETCD | `quay.io/coreos/etcd:v3.5.17` | Patroni consensus (`scripts/patroni/Dockerfile.etcd`) | `2379`, `2380` |
 
-`./mdb images list|build|pull|check` (`make build-images`, `make pull-images`, `make check-images`) manages all **31** E2E images (`7` custom builds: `mariadb_ssh:004`, `multi-db-bucardo-pg17:latest`, `multi-db-bucardo-daemon:latest`, `patroni-rhel8-etcd:latest`, `patroni-rhel8-postgresql:latest`, `patroni-rhel8-haproxy:latest`, `multi-db-pgbench-sysbench:latest`, plus `24` pinned upstream images).
+`./mdb images list|build|pull|check` (`make build-images`, `make pull-images`, `make check-images`) manages all **32** E2E images (`8` custom builds: `mariadb_ssh:004`, `multi-db-bucardo-pg18:latest`, `multi-db-bucardo-daemon:latest`, `patroni-rhel8-etcd:latest`, `patroni-rhel8-postgresql:latest`, `patroni-rhel8-haproxy:latest`, `multi-db-pgpool:latest`, `multi-db-pgbench-sysbench:latest`, plus `24` pinned upstream images).
 
 ## Decommissioned Versions (End-of-Life)
 
