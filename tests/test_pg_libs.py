@@ -755,12 +755,20 @@ class TestBenchPg19Lib(unittest.TestCase):
 class TestPgLimitsProbes(unittest.TestCase):
     def test_pg18_and_pg19_probes(self):
         nd = lambda ct: {"ct": ct, "host": ct, "port": 5432, "user": "postgres", "pw": "pw"}
-        n1, n2, st19, st18 = nd("n1"), nd("n2"), set(), set()
-        q19 = lambda _n, q: "PostgreSQL 19.0 (Debian 19.0) on x" if "version" in q else ("2" if "io_min" in q else ("4" if "io_max" in q else ("replica" if "wal_level" in q else "1")))
+        n1, n2, st19, st18, qlog = nd("n1"), nd("n2"), set(), set(), []
+        def q19(_n, q):
+            qlog.append(q)
+            return "PostgreSQL 19.0 (Debian 19.0) on x" if "version" in q else ("2" if "io_min" in q else ("4" if "io_max" in q else ("replica" if "wal_level" in q else ("0/16B" if "wal_lsn" in q else "1"))))
         with patch.object(lp, "pq", side_effect=q19), patch.object(lp, "pq_raw", return_value=(0, "", "", "")), patch.object(lp, "wait_eq", return_value=(True, 1.0)):
             v19, a19, u19, c19, _ = lp.probe_pg_features("19", "single", [n1], st19)
+            self.assertIn("REPACK (CONCURRENTLY) lim_repk;", qlog); qlog.clear()
+            _, a19p, _, _, _ = lp.probe_pg_features("19", "phys_async", [n1, n2], st19)
+            self.assertLess(next(i for i, q in enumerate(qlog) if "INSERT INTO lim_u7" in q), next(i for i, q in enumerate(qlog) if "WAIT FOR LSN" in q))
             _, _, u19b, cb, eb = lp.probe_pg_features("19", "birep", [n1, n2], st19)
-            self.assertTrue(v19.startswith("PostgreSQL 19.0") and "REPACK(CONCURRENTLY)=PASS" in a19 and "uuidv7()" in u19 and c19.startswith("N/A") and "50/50" in u19b and "VERIFIED:" in cb and "FOR ALL SEQUENCES" in eb)
+            self.assertTrue(v19.startswith("PostgreSQL 19.0") and "REPACK(CONCURRENTLY)=PASS" in a19 and "WAIT_FOR_LSN=PASS" in a19p and "uuidv7()" in u19 and c19.startswith("N/A") and "50/50" in u19b and "VERIFIED:" in cb and "FOR ALL SEQUENCES" in eb)
+        with patch.object(lp, "pq", side_effect=q19), patch.object(lp, "pq_raw", return_value=(0, "", "", "")), patch.object(lp, "wait_eq", return_value=(False, 20.0)):
+            _, _, uf_b, _, _ = lp.probe_pg_features("19", "birep", [n1, n2], st19); _, _, uf_p, _, _ = lp.probe_pg_features("19", "phys_async", [n1, n2], st19)
+            self.assertTrue(uf_b.startswith("FAIL:") and uf_p.startswith("FAIL:"))
         q18 = lambda _n, q: "PostgreSQL 18.7 (Debian 18.7) on x" if "version" in q else ("3" if "io_workers" in q else "1")
         with patch.object(lp, "pq", side_effect=q18), patch.object(lp, "pq_raw", return_value=(1, "", "err", "42601")), patch.object(lp, "wait_eq", return_value=(True, 1.0)):
             v18, a18, _, _, e18 = lp.probe_pg_features("18", "log_uni", [n1, n2], st18)

@@ -33,21 +33,22 @@ def probe_pg_features(ver: str, kind: str, nodes: list[dict], st_set: set[str]) 
         pq(n1, "SELECT pg_create_logical_replication_slot('lim_dyn_slot','pgoutput');")
         ewl1 = pq(n1, "SHOW effective_wal_level;")
         pq(n1, "SELECT pg_drop_replication_slot('lim_dyn_slot');")
-        pq(n1, "DROP TABLE IF EXISTS lim_repk;CREATE TABLE lim_repk(id INT PRIMARY KEY,v TEXT);INSERT INTO lim_repk SELECT g,'x' FROM generate_series(1,50) g;REPACK (CONCURRENTLY) lim_repk;")
+        pq(n1, "DROP TABLE IF EXISTS lim_repk;CREATE TABLE lim_repk(id INT PRIMARY KEY,v TEXT);INSERT INTO lim_repk SELECT g,'x' FROM generate_series(1,50) g;")
+        pq(n1, "REPACK (CONCURRENTLY) lim_repk;")
         aio += f"; effective_wal_level={ewl0}->{ewl1}; REPACK(CONCURRENTLY)=PASS"
-    elif ver == "19" and kind in ("phys_async", "phys_sync"):
-        pq(nodes[1], f"WAIT FOR LSN '{pq(n1, 'SELECT pg_current_wal_lsn();')}' WITH (MODE 'standby_replay', TIMEOUT '15s');")
-        aio += "; WAIT_FOR_LSN=PASS"
 
     _dtable(nodes, kind, ver, "lim_u7", "id UUID PRIMARY KEY DEFAULT uuidv7(),src TEXT")
     if kind == "birep":
         for _ in range(25): pq(nodes[0], "INSERT INTO lim_u7(src) VALUES('n1');"); pq(nodes[1], "INSERT INTO lim_u7(src) VALUES('n2');")
         ok50 = wait_eq(nodes[0], "SELECT count(*) FROM lim_u7;", "50", 20)[0] and wait_eq(nodes[1], "SELECT count(*) FROM lim_u7;", "50", 20)[0]
-        u7 = f"PASS: 50/50 dual-node uuidv7() converged (ok={ok50})"
+        u7 = f"{'PASS' if ok50 else 'FAIL'}: 50/50 dual-node uuidv7() converged (ok={ok50})"
     else:
         pq(n1, "INSERT INTO lim_u7(src) VALUES('p1');")
-        if len(nodes) > 1: wait_eq(nodes[1], "SELECT count(*) FROM lim_u7;", "1", 15)
-        u7 = "PASS: native uuidv7() RFC 9562 time-ordered UUID works"
+        if ver == "19" and kind in ("phys_async", "phys_sync"):
+            pq(nodes[1], f"WAIT FOR LSN '{pq(n1, 'SELECT pg_current_wal_lsn();')}' WITH (MODE 'standby_replay', TIMEOUT '15s');")
+            aio += "; WAIT_FOR_LSN=PASS"
+        ok_rep = wait_eq(nodes[1], "SELECT count(*) FROM lim_u7;", "1", 15)[0] if len(nodes) > 1 else True
+        u7 = f"{'PASS' if ok_rep else 'FAIL'}: native uuidv7() RFC 9562 time-ordered UUID {'works' if ok_rep else 'replication timed out'}"
 
     if kind in ("log_uni", "birep"):
         sn = f"sub_pg{ver}_logical" if kind == "log_uni" else "sub_from_node1"
