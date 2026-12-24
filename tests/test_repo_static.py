@@ -195,14 +195,23 @@ grep -q "mariadb-dump" "$tmp/force.log"
                 any("/var/lib/postgresql/data" in v for v in volumes),
                 f"postgres18 must not mount /var/lib/postgresql/data, got: {volumes}",
             )
+            self.assertIn("postgres19", services, "postgres19 service missing from docker-compose.yml")
+            p19_vols = [str(v) for v in services["postgres19"].get("volumes", [])]
+            self.assertTrue(any(v.endswith(":/var/lib/postgresql") for v in p19_vols), f"postgres19: {p19_vols}")
+            self.assertFalse(any("/var/lib/postgresql/data" in v for v in p19_vols), f"postgres19: {p19_vols}")
         else:
             m = re.search(r"(?ms)^  postgres18:\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)", compose_text)
             self.assertIsNotNone(m, "postgres18 service missing from docker-compose.yml")
             block = m.group(1)
             self.assertIn(":/var/lib/postgresql", block)
             self.assertNotIn(":/var/lib/postgresql/data", block)
+            m19 = re.search(r"(?ms)^  postgres19:\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)", compose_text)
+            self.assertIsNotNone(m19, "postgres19 service missing from docker-compose.yml")
+            self.assertIn(":/var/lib/postgresql", m19.group(1))
+            self.assertNotIn(":/var/lib/postgresql/data", m19.group(1))
 
         for fname, svcs, req, banned in (
+            ("docker-compose-pg19-streaming.yml", ("pg19_standalone", "pg19_stream_primary", "pg19_stream_standby"), ":/var/lib/postgresql", "/var/lib/postgresql/data"),
             ("docker-compose-citus.yml", ("citus_coord", "citus_worker1", "citus_worker2"), ":/var/lib/postgresql", "/var/lib/postgresql/data"),
             ("docker-compose-pgedge.yml", ("pgedge_node1", "pgedge_node2", "pgedge_node3"), ":/var/lib/pgsql/19/data", "/var/lib/pgsql/17/data"),
             ("docker-compose-bucardo.yml", ("bucardo_node1", "bucardo_node2"), ":/var/lib/postgresql", "/var/lib/postgresql/data"),
@@ -219,8 +228,9 @@ grep -q "mariadb-dump" "$tmp/force.log"
     def test_pg_compose_durable_tunings_and_haproxy_ram_caps(self):
         pg17_files = ("docker-compose-pg17-baseline.yml", "docker-compose-pg-streaming.yml", "docker-compose-pg-logical.yml", "docker-compose-pg-birep.yml")
         pg18_files = ("docker-compose-pg18-streaming.yml", "docker-compose-pg18-logical.yml", "docker-compose-pg18-birep.yml", "docker-compose-yt-cluster.yml")
+        pg19_files = ("docker-compose-pg19-streaming.yml",)
         mm_files = ("docker-compose-pgedge.yml", "docker-compose-bucardo.yml", "docker-compose-citus.yml", "docker-compose-yugabyte.yml", "docker-compose-cockroach.yml")
-        for fname in pg17_files + pg18_files + mm_files:
+        for fname in pg17_files + pg18_files + pg19_files + mm_files:
             txt = (ROOT / fname).read_text(encoding="utf-8")
             self.assertNotRegex(txt, r"(?i)\b(?:fsync\s*=\s*off|full_page_writes\s*=\s*off|fs_sync\s*=\s*false)\b", fname)
         for fname in pg17_files:
@@ -230,6 +240,12 @@ grep -q "mariadb-dump" "$tmp/force.log"
             txt = (ROOT / fname).read_text(encoding="utf-8")
             self.assertIn("io_method", txt, fname)
             self.assertIn("io_workers", txt, fname)
+        for fname in pg19_files:
+            txt = (ROOT / fname).read_text(encoding="utf-8")
+            self.assertIn("io_method", txt, fname)
+            self.assertIn("io_min_workers", txt, fname)
+            self.assertIn("io_max_workers", txt, fname)
+            self.assertNotIn("io_workers", txt, fname)
         yt_txt = (ROOT / "docker-compose-yt-cluster.yml").read_text(encoding="utf-8")
         self.assertIn('YT_MAX_PREPARED: "${YT_MAX_PREPARED:-300}"', yt_txt)
         self.assertNotIn("shared_preload_libraries", yt_txt)
@@ -241,6 +257,7 @@ grep -q "mariadb-dump" "$tmp/force.log"
             ("pg_streaming", "docker-compose-pg-streaming.yml", "option pgsql-check user postgres"),
             ("pg_logical", "docker-compose-pg-logical.yml", "option pgsql-check user postgres"),
             ("pg18_streaming", "docker-compose-pg18-streaming.yml", "option pgsql-check user postgres"),
+            ("pg19_streaming", "docker-compose-pg19-streaming.yml", "option pgsql-check user postgres"),
             ("pg18_logical", "docker-compose-pg18-logical.yml", "option pgsql-check user postgres"),
             ("pg_birep", "docker-compose-pg-birep.yml", "option pgsql-check user postgres"),
             ("pg18_birep", "docker-compose-pg18-birep.yml", "option pgsql-check user postgres"),
@@ -304,6 +321,7 @@ grep -q "mariadb-dump" "$tmp/force.log"
             "docker-compose-yt-cluster.yml",
             "docker-compose-bucardo.yml",
             "docker-compose-pg18-birep.yml",
+            "docker-compose-pg19-streaming.yml",
             "docker-compose-pgedge.yml",
             "scripts/citus/setup_citus.sh",
             "scripts/yt_cluster/setup_yt_cluster.sh",
@@ -320,6 +338,7 @@ grep -q "mariadb-dump" "$tmp/force.log"
             "tests/test_pg_streaming.sh",
             "tests/test_pg18_logical.sh",
             "tests/test_pg18_streaming.sh",
+            "tests/test_pg19_streaming.sh",
         ):
             txt = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("${DB_ROOT_PASSWORD:-rootpass}", txt, rel)
