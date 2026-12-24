@@ -1350,7 +1350,7 @@
 
 ### RCA-186 -- PG 19.0 Bidirectional `FOR ALL SEQUENCES` & Conflict Counters (`#1191`)
 - **Date / Action**: `2026-12-24` (`ACT-418` / `#1191`) | **Root Cause**: PG 19.0 permits `FOR ALL SEQUENCES` (`puballsequences=t`) and `REFRESH SEQUENCES` on bidirectional meshes, but sync is snapshot-only; active-active writes still need `INCREMENT BY 2` or `uuidv7()`.
-- **Fix / Test**: Added `tests/test_pg19_birep.sh` (`21/0/9`) covering `uuidv7()`, `FOR ALL SEQUENCES`/`REFRESH SEQUENCES`, `pg_stat_subscription_stats`, `verify-ca` TLS, HAProxy RR, `L1-L8`, and `T11-T18`.
+- **Fix / Test**: Added `tests/test_pg19_birep.sh` (`21/0/9`: `uuidv7()`, `FOR ALL SEQUENCES`/`REFRESH SEQUENCES`, `pg_stat_subscription_stats`, `verify-ca`, HAProxy RR, `L1-L8`, `T11-T18`).
 
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 

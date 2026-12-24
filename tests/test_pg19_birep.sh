@@ -31,11 +31,12 @@ rsub() { q1q "ALTER SUBSCRIPTION $S1 REFRESH PUBLICATION WITH (copy_data=false);
 psub() { qn "$1" "ALTER SUBSCRIPTION $2 DISABLE;" >/dev/null; wsub "$1" "$2" 0; }
 pboth() { psub "$N1" "$S1"; psub "$N2" "$S2"; }
 en() { qn "$1" "ALTER SUBSCRIPTION $2 ENABLE;" >/dev/null; }
-skerr() { local lsn="" i=0; while [ "$i" -lt 5 ]; do lsn="$(docker logs --tail 60 "$1" 2>&1 | sed -n 's/.*finished at \([0-9A-F]\+\/[0-9A-F]\+\).*/\1/p' | tail -n 1 || true)"; [ -n "$lsn" ] && qn "$1" "ALTER SUBSCRIPTION $2 SKIP (lsn='$lsn');" >/dev/null 2>&1 && return 0; sleep 1; i=$((i + 1)); done; return 0; }
-rec1() { en "$N1" "$S1"; skerr "$N1" "$S1"; wsub "$N1" "$S1" 1; }
+flsn() { docker logs --tail 60 "$1" 2>&1 | sed -n 's/.*finished at \([0-9A-F]\+\/[0-9A-F]\+\).*/\1/p' | tail -n 1 || true; }
+skerr() { local lsn="" i=0; while [ "$i" -lt 5 ]; do lsn="$(flsn "$1")"; [ -n "$lsn" ] && [ "$lsn" != "${3:-}" ] && qn "$1" "ALTER SUBSCRIPTION $2 SKIP (lsn='$lsn');" >/dev/null 2>&1 && return 0; sleep 1; i=$((i + 1)); done; return 0; }
+rec1() { local p; p="$(flsn "$N1")"; en "$N1" "$S1"; skerr "$N1" "$S1" "$p"; wsub "$N1" "$S1" 1; }
 cs() { qn "$1" "SELECT $3 FROM pg_stat_subscription_stats WHERE subname='$2';"; }
 pcs() { local v=0; for _ in $(seq 1 10); do v="$(cs "$1" "$2" "$3")"; [ "${v:-0}" -ge "$4" ] && break; sleep 1; done; echo "${v:-0}"; }
-echo "# pg19-birep Report ($(date -u +%Y-%m-%dT%H:%M:%SZ))" > "$REP"
+echo "# pg19-birep ($(date -u +%FT%TZ))" > "$REP"
 
 # 1. PG 19 baseline, TLS verify-ca, HAProxy RR
 ver="$(q1 "SELECT version();")"; wl="$(q1 "SHOW wal_level;")"; tc="$(q1 "SHOW track_commit_timestamp;")"; iom="$(q1 "SHOW io_method;")"
@@ -70,14 +71,14 @@ inv="$(q1 "WITH o AS (SELECT ns,sn,id,lag(id) OVER (PARTITION BY ns ORDER BY sn)
 # 3. L1/SERIAL (23505), L5 keyless (55000)->PK, L6 Lost Update, UNIQUE, confl_multiple_unique_conflicts
 psub "$N2" "$S2"; q1q "INSERT INTO ucs(src) VALUES ('n1');"; q2q "INSERT INTO ucs(src) VALUES ('n2');"
 en "$N2" "$S2"; ec="$(pcs "$N2" "$S2" confl_insert_exists 1)"
-[ "$ec" -ge 1 ] && lim "L1/SERIAL: 23505 (cie=$ec)" || bad "Expected 23505"
+[ "$ec" -ge 1 ] && lim "L1/SERIAL: 23505 (cie=$ec)" || bad "23505"
 q2q "DELETE FROM ucs WHERE id=1 AND src='n2';"; skerr "$N1" "$S1"; weq "$N2" "SELECT src FROM ucs WHERE id=1;" "n1" 15 || true
 
 q1q "INSERT INTO nk VALUES (1,1,1,50);"; wc2 nk 1 && ok "Keyless INSERT OK" || bad "Keyless INSERT"
 ue="$(qraw "$N1" "UPDATE nk SET delta=999 WHERE aid=1;")"; de="$(qraw "$N1" "DELETE FROM nk WHERE aid=1;")"
-echo "$ue" | grep -q "55000" && echo "$de" | grep -q "55000" && lim "L5: keyless 55000" || bad "Expected 55000"
+echo "$ue" | grep -q "55000" && echo "$de" | grep -q "55000" && lim "L5: keyless 55000" || bad "55000"
 qb "ALTER TABLE nk ADD COLUMN hid BIGSERIAL PRIMARY KEY;"; rsub; q1q "UPDATE nk SET delta=999 WHERE aid=1;"
-weq "$N2" "SELECT delta FROM nk WHERE aid=1;" "999" 15 && ok "Surrogate PK fixed UPDATE" || bad "PK UPDATE"
+weq "$N2" "SELECT delta FROM nk WHERE aid=1;" "999" 15 && ok "PK UPDATE OK" || bad "PK UPDATE"
 
 iai "$N1" "(9001,'lww','lww@lab',1000.00)"; weq "$N2" "SELECT balance::int FROM accounts WHERE id=9001;" "1000" 15; pboth
 q1q "UPDATE accounts SET balance=balance+100 WHERE id=9001;"; q2q "UPDATE accounts SET balance=balance-30 WHERE id=9001;"
@@ -93,22 +94,22 @@ rec1 || bad "$S1 stalled after 9102"
 
 pboth; iai "$N2" "(9201,'m1','m1@lab',10),(9202,'m2','m2@lab',20)"; iai "$N1" "(9201,'m_both','m2@lab',30)"
 en "$N2" "$S2"; muc="$(pcs "$N2" "$S2" confl_multiple_unique_conflicts 1)"
-[ "$muc" -ge 1 ] && lim "PG 19 confl_multiple_unique_conflicts=$muc" || bad "Expected muc>=1"
+[ "$muc" -ge 1 ] && lim "PG 19 confl_multiple_unique_conflicts=$muc" || bad "muc<1"
 q2q "DELETE FROM accounts WHERE id IN (9201,9202);"; weq "$N2" "SELECT owner FROM accounts WHERE id=9201;" "m_both" 15 || true
-rec1 && ok "Worker recovered; stats=$(cs "$N2" "$S2" "sync_seq_error_count||'|'||confl_update_deleted||'|'||confl_multiple_unique_conflicts")" || bad "$S1 stalled"
+rec1 && ok "Recovered; stats=$(cs "$N2" "$S2" "sync_seq_error_count||'|'||confl_update_deleted||'|'||confl_multiple_unique_conflicts")" || bad "$S1 stalled"
 
 # 4. L7 DDL, T18 FOR ALL SEQUENCES / REFRESH SEQUENCES, T11-T17, L2-L4, L8/T16
 q1q "INSERT INTO dp VALUES (1,'a'),(2,'b');"; wc2 dp 2
 q1q "ALTER TABLE dp ADD COLUMN extra TEXT DEFAULT 'v1';"; sleep 2
-[ "$(q2 "SELECT count(*) FROM pg_attribute WHERE attrelid='dp'::regclass AND attname='extra';")" = "0" ] && lim "L7: DDL not propagated" || bad "Unexpected DDL"
-q2q "ALTER TABLE dp ADD COLUMN extra TEXT DEFAULT 'v1';"; q1q "TRUNCATE dp;"; wc2 dp 0 && ok "TRUNCATE propagated" || bad "TRUNCATE"
+[ "$(q2 "SELECT count(*) FROM pg_attribute WHERE attrelid='dp'::regclass AND attname='extra';")" = "0" ] && lim "L7: DDL not propagated" || bad "DDL"
+q2q "ALTER TABLE dp ADD COLUMN extra TEXT DEFAULT 'v1';"; q1q "TRUNCATE dp;"; wc2 dp 0 && ok "TRUNCATE OK" || bad "TRUNCATE"
 
 qb "CREATE PUBLICATION pub_seq FOR ALL SEQUENCES;"; psf="$(q1 "SELECT puballsequences FROM pg_publication WHERE pubname='pub_seq';")"; q1q "SELECT setval('sm',40);"
-ESC_P="$(printf '%s' "$P" | sed "s/\\\\/\\\\\\\\/g; s/'/\\\\'/g")"
+ESC_P="$(printf '%s' "$P" | sed "s/'/''/g")"
 q2q "CREATE SUBSCRIPTION sub_seq1 CONNECTION 'host=$N1 port=5432 dbname=$D user=$U password=${ESC_P} sslmode=verify-ca sslrootcert=/var/lib/postgresql/ssl/ca-cert.pem' PUBLICATION pub_seq WITH (origin=none);"
-weq "$N2" "SELECT last_value FROM sm;" "40" 15 && [ "$psf" = "t" ] && ok "T18: FOR ALL SEQUENCES seq=40 ($psf)" || bad "T18 seq init"
+weq "$N2" "SELECT last_value FROM sm;" "40" 15 && [ "$psf" = "t" ] && ok "T18: FOR ALL SEQUENCES seq=40 ($psf)" || bad "T18 init"
 q1q "SELECT setval('sm',75);"; sleep 1
-[ "$(q2 "SELECT last_value FROM sm;")" = "40" ] && lim "T18: Mesh sequences snapshot-only until REFRESH SEQUENCES (use INCREMENT BY 2/uuidv7)" || bad "Seq sync"
+[ "$(q2 "SELECT last_value FROM sm;")" = "40" ] && lim "T18: Mesh seqs snapshot-only until REFRESH SEQUENCES (use INCREMENT BY 2/uuidv7)" || bad "Seq sync"
 q2q "ALTER SUBSCRIPTION sub_seq1 REFRESH SEQUENCES;"
 weq "$N2" "SELECT last_value FROM sm;" "75" 15 && ok "T18: REFRESH SEQUENCES seq=75" || bad "REFRESH SEQUENCES"
 q2q "DROP SUBSCRIPTION sub_seq1;"; qb "DROP PUBLICATION pub_seq;"
