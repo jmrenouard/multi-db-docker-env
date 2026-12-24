@@ -3,12 +3,12 @@ package topology
 type PgPoolTopology struct{ *BaseTopology }
 
 func NewPgPoolTopology() *PgPoolTopology {
-	return &PgPoolTopology{
-		BaseTopology: NewBaseTopology(
-			"pgpool",
-			"PostgreSQL 17 High Availability cluster with PgPool-II load balancer",
-			[]string{"docker-compose-pgpool.yml"},
-			[]string{"pgpool"},
-		),
-	}
+	bt := NewBaseTopology(
+		"pgpool",
+		"PostgreSQL 19 High Availability cluster with PgPool-II load balancer",
+		[]string{"docker-compose-pgpool.yml"},
+		[]string{"pgpool"},
+	)
+	bt.composeBuild = true
+	return &PgPoolTopology{BaseTopology: bt}
 }

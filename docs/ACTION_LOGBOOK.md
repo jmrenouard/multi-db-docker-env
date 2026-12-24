@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-413 -- Register `multi-db-pgpool:latest` (`4.7.4`) & PG 19 Catalog/Topology (`#1177`)
+- **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-pgpool-pg19` | registered `multi-db-pgpool:latest` + `postgres:19` in `commands_images.go` / `commands_images_test.go` (keeping `pgpool/pgpool:4.4.3` until Compose switchover PR) and updated `catalog.go` (`pgpool` `19`, `ComposeBuild: true`) + `pkg/topology/pgpool.go`; `make test-config`, `go test ./...`, and `unittest` pass (`< 15K`).
+
 ### ACT-412 -- Prep PGDG `pgpool2` 4.7.4 Image & Patroni/Bucardo Metadata Cleanup (`#1177`)
 - **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-pgpool-prep` | added self-contained `scripts/pgpool/Dockerfile` (`debian:trixie-slim` + PGDG `pgpool2` 4.7.4 + `postgresql-client-19`) and `scripts/pgpool/entrypoint.sh` (`PGPOOL_PARAMS_*` -> `pgpool.conf`, `0600` TLS key chown), updated `pkg/topology/patroni.go` (`PostgreSQL 19`) and `scripts/test_pg_extended_matrix.sh` (`Bucardo ... PG 18`), logged `RCA-182`; `make test-config`, `go test ./...`, and `unittest` pass (`< 15K`; Compose switchover in PR 2).
 

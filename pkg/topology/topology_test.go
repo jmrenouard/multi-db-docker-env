@@ -233,8 +233,12 @@ func TestBaseTopology_AutoCertsMongo8PgPoolAndTimeout(t *testing.T) {
 	if !strings.Contains(strings.Join(mock.Calls[len(mock.Calls)-2], " "), "setup_rs.sh mongo8_n1 mongo8_n2 mongo8_n3") {
 		t.Fatal(mock.Calls)
 	}
+	mock.Calls = nil
 	if err := NewPgPoolTopology().Up(ctx, client); err != nil || !filesExist("ssl/pgpool/ca-cert.pem", "ssl/pgpool/server.crt") {
 		t.Fatal(err)
+	}
+	if got := strings.Join(mock.Calls[0], " "); !strings.Contains(got, "up -d --build") {
+		t.Fatalf("expected pgpool up -d --build, got %s", got)
 	}
 	if err := NewPatroniTopology().EnsureCerts(ctx, client); err != nil || !filesExist("ssl/patroni/ca.crt", "ssl/patroni/postgresql-server.crt", "ssl/patroni/haproxy.pem") {
 		t.Fatal(err)
