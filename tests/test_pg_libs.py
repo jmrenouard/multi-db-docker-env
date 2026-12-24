@@ -839,9 +839,16 @@ class TestBenchResourceHygiene(unittest.TestCase):
             ("bench_pg19_runner.sh", "launch_bench_client(net, IMG, R, t)"),
             ("bench_pg18_runner.sh", "ensure_pki(cf_n, R)"),
             ("bench_pg19_runner.sh", "ensure_pki(cf_n, R)"),
+            ("bench_pg_optimized_runner.sh", "ensure_pki(cf_n, R)"),
+            ("bench_pg_v2_runner.sh", "ensure_pki(cf_n, R)"),
+            ("bench_pg_multimaster.sh", "ensure_pki(cf_n, R)"),
+            ("bench_yt_runner.sh", 'ensure_pki("yt-cluster",R)'),
+            ("bench_yt_runner.sh", "YT Cluster 1.21.23"),
+            ("test_pg_extended_matrix.sh", 'ensure_pki(cf.removeprefix("docker-compose-").removesuffix(".yml"), ROOT)'),
             ("test_pg_extended_matrix.sh", "launch_ext_client(net, ROOT, kind)"),
         ):
             self.assertIn(tok, (sdir / fn).read_text(encoding="utf-8"))
+        self.assertNotIn("1.21.3", (sdir / "bench_yt_runner.sh").read_text(encoding="utf-8"))
         pg19_txt = (sdir / "bench_pg19_runner.sh").read_text(encoding="utf-8")
         self.assertIn("io_min_workers", pg19_txt)
         self.assertIn("io_max_workers", pg19_txt)

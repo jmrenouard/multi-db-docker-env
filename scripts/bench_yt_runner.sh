@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sequential empirical PG_SCALE=2 benchmark runner for 3-node YT Cluster 1.21.3 (PG 18).
+# Sequential empirical PG_SCALE=2 benchmark runner for 3-node YT Cluster 1.21.23 (PG 18).
 set -euo pipefail
 export BENCH_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$BENCH_ROOT"
@@ -17,7 +17,7 @@ from pathlib import Path
 R,OUT,LOG=Path(os.environ["BENCH_ROOT"]),Path(os.environ["BENCH_OUT_CSV"]),Path(os.environ["BENCH_LOG_FILE"])
 OUT.parent.mkdir(parents=True,exist_ok=True); LOG.parent.mkdir(parents=True,exist_ok=True)
 sys.path.insert(0,str(R/"scripts"))
-from bench_pg_lib import B,COLS,YT_RETRY_PY as RETRY_PY,bc,de,mk_scripts,pb_run,pq,row,sh,write_csv_atomic
+from bench_pg_lib import B,COLS,YT_RETRY_PY as RETRY_PY,bc,de,ensure_pki,mk_scripts,pb_run,pq,row,sh,write_csv_atomic
 
 SC,PW,IMG=int(os.environ["PG_SCALE"]),os.environ["PG_PASS"],os.environ["BENCH_IMAGE"]
 NA,HF,NS,U,PT,J=100000*SC,50000*SC,["yt1","yt2","yt3"],"postgres",5432,"/".join
@@ -168,7 +168,8 @@ if miss_only and ex_path.is_file():
 rows=list(kept.values()); assert_zero()
 with LOG.open("w",encoding="utf-8",newline="\n") as lf:
   try:
-    lf.write("=== YT Cluster 1.21.3 Empirical Benchmark (3-Node PG 18, PG_SCALE=2) ===\n")
+    lf.write("=== YT Cluster 1.21.23 Empirical Benchmark (3-Node PG 18, PG_SCALE=2) ===\n")
+    ensure_pki("yt-cluster",R)
     sh(["docker","compose","-f",CF,"up","-d"]); sh(["bash",str(R/"scripts/yt_cluster/setup_yt_cluster.sh")])
     ver=de("yt1",["psql","-X","-q","-U",U,"-d","labdb","-tAc","SELECT version();"],PW).stdout.strip().split(" on ")[0]
     dcc=de("yt1",["psql","-X","-q","-U",U,"-d","postgres","-tAc","SELECT e->>'value' FROM jsonb_array_elements(yt_info('d')::jsonb) e WHERE e->>'name'='def_cluster_commit';"],PW).stdout.strip()

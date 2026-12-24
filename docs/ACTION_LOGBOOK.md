@@ -87,6 +87,7 @@
 | **ACT-428** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-runners-pki`) | `IN PROGRESS` | Add validated `ensure_pki` & `pg19-birep` reset in `scripts/bench_pg_lib.py` and unit tests in `tests/test_pg_libs.py` (M3c PR 2a). |
 | **ACT-429** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-bench-lib`) | `IN PROGRESS` | Add `scripts/bench_pg19_lib.py` & `TestBenchPg19Lib` in `tests/test_pg_libs.py` (M3c PR 2b). |
 | **ACT-430** | `2026-12-24` | `#1206` (`feat/issue-1206-pg19-runner-pki`) | `IN PROGRESS` | Add `scripts/bench_pg19_runner.sh`, wire `ensure_pki` & `launch_bench_client` in `bench_pg18_runner.sh` and `bench_pg19_runner.sh`, and update `tests/test_pg_libs.py` (M3c PR 2c). |
+| **ACT-431** | `2026-12-24` | `#1206` (`feat/issue-1206-pg-runners-pki-wiring`) | `IN PROGRESS` | Wire `ensure_pki` across `bench_pg_optimized_runner.sh`, `bench_pg_v2_runner.sh`, `bench_pg_multimaster.sh`, `bench_yt_runner.sh` (`1.21.23`), and `test_pg_extended_matrix.sh` with unit assertions (M3c PR 2d). |
 
 ## 2. Completed Actions (`COMPLETED`)
 
