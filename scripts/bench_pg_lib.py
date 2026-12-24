@@ -31,6 +31,16 @@ def de(ct, a, pw="", chk=True): return sh(["docker", "exec", "-e", f"PGPASSWORD=
 def bc(a, pw="", chk=True): return de("bench_client", a, pw, chk)
 
 
+def ensure_pki(pki_topo, root_dir, sh_fn=None):
+    """Ensure TLS certificates exist for a compose topology via mdb pki gen."""
+    root = Path(root_dir)
+    mdb = root / "mdb"
+    if not mdb.is_file():
+        mdb = root / "env" / "multi-db-docker-env" / "mdb"
+    if mdb.is_file():
+        (sh_fn or sh)([str(mdb), "pki", "gen", pki_topo, "--dir", str(root / "ssl")])
+
+
 def launch_client_container(name, net, img, root_dir, crdb=False, cap_net_admin=False, owner="", extra_args=(), cmd_args=(), sh_fn=None):
     """Launch a transient SQL client container with CockroachDB mTLS mounts when required."""
     run = sh_fn or sh
@@ -241,17 +251,17 @@ def reset_ds(t, hs, pt, u, pw):
             pq(h, pt, u, pw, sql)
         bctl("start")
         return
-    if t in ("pg-birep", "pg18-birep", "pgedge") and len(hs) > 1:
+    if t in ("pg-birep", "pg18-birep", "pg19-birep", "pgedge") and len(hs) > 1:
         for _ in range(30):
             cnts = [int(pq(h, pt, u, pw, f"SELECT count(*) FROM {B}history;") or -1) for h in hs]
             if len(set(cnts)) == 1:
                 break
             time.sleep(1)
     pq(hs[0], pt, u, pw, rst + ";")
-    if t in ("pg-birep", "pg18-birep", "pgedge") and len(hs) > 1:
+    if t in ("pg-birep", "pg18-birep", "pg19-birep", "pgedge") and len(hs) > 1:
         time.sleep(2)
         wcnt(hs[1], pt, u, pw, f"{B}history", 0)
-        if t in ("pg-birep", "pg18-birep"):
+        if t in ("pg-birep", "pg18-birep", "pg19-birep"):
             bal_rst = f"UPDATE {B}accounts SET abalance=0 WHERE abalance<>0;UPDATE {B}branches SET bbalance=0;UPDATE {B}tellers SET tbalance=0;"
             for n in hs[1:]:
                 pq(n, pt, u, pw, bal_rst)
