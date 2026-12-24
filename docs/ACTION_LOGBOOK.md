@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-412 -- Prep PGDG `pgpool2` 4.7.4 Image & Patroni/Bucardo Metadata Cleanup (`#1177`)
+- **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-pgpool-prep` | added self-contained `scripts/pgpool/Dockerfile` (`debian:trixie-slim` + PGDG `pgpool2` 4.7.4 + `postgresql-client-19`) and `scripts/pgpool/entrypoint.sh` (`PGPOOL_PARAMS_*` -> `pgpool.conf`, `0600` TLS key chown), updated `pkg/topology/patroni.go` (`PostgreSQL 19`) and `scripts/test_pg_extended_matrix.sh` (`Bucardo ... PG 18`), logged `RCA-182`; `make test-config`, `go test ./...`, and `unittest` pass (`< 15K`; Compose switchover in PR 2).
+
 ### ACT-411 -- Upgrade Patroni (`5.0.0`/PG 19) & Bucardo (`5.6.0`/PG 18) (`#1177`)
 - **Meta**: `2026-12-24` | `#1177` | `feat/issue-1177-upgrade-patroni-pgpool-bucardo` | upgraded `patroni` (`postgres:19-trixie`, `5.0.0`) & `bucardo` (`postgres:18`, `plperl-18`, `/var/lib/postgresql`), updated `catalog.go`, `commands_images*.go`, `test_repo_static.py`; split `pgpool` (`pgpool2 4.7.4`/PG 19, `25/0`) to follow-up PR (`<15K`); `test_patroni.sh` (`14/0`), `test_bucardo.sh` (`7/0/7`), `make test-config`, `go test -race`, `unittest` pass.
 

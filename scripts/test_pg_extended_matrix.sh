@@ -61,7 +61,7 @@ SPECS = [
     ("pgedge", "pgEdge Spock 5.0.15 + Snowflake (PG 19, 3-Node Mesh)", "pgedge",
      "docker-compose-pgedge.yml", [], ["bash", "scripts/pgedge/setup_pgedge.sh"],
      [nd("pgedge_node1"), nd("pgedge_node2"), nd("pgedge_node3")], "pgedge_node1"),
-    ("bucardo", "Bucardo 5.6.0 Trigger Multi-Master (PG 17)", "bucardo",
+    ("bucardo", "Bucardo 5.6.0 Trigger Multi-Master (PG 18)", "bucardo",
      "docker-compose-bucardo.yml", [], ["bash", "scripts/bucardo/setup_bucardo.sh"],
      [nd("bucardo_node1"), nd("bucardo_node2")], "bucardo_node1"),
     ("citus", "Citus 15.0.0 Distributed PostgreSQL 19", "citus",

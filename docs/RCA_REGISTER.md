@@ -1332,6 +1332,10 @@
 - **Date / Action**: `2026-12-24` (`ACT-411` / `#1177`) | **Root Cause**: `bucardo install` fails on `postgres:19` at `bucardo.schema:41` (`unrecognized configuration parameter "escape_string_warning"`); works on `postgres:18` (`/var/lib/postgresql`). `test_patroni.sh` host `curl https://127.0.0.1:7000/` returned `000` in WSL2 NAT.
 - **Fix / Test**: Upgraded `bucardo` to PG 18 (`7/0/7`) & `patroni` to PG 19 + `5.0.0` (`14/0` via `node1 curl` fallback; PG 18 OK); probed `pgpool2 4.7.4` (`25/0` PG 19; PG 18 pkg OK) for follow-up `<15K` PR.
 
+### RCA-182 -- Stale `pgpool/pgpool:4.4.3` Image & Non-Root TLS Key Prep (`#1177`)
+- **Date / Action**: `2026-12-24` (`ACT-412` / `#1177`) | **Root Cause**: Upstream `pgpool/pgpool:4.4.3` is unmaintained since 2023 and lacks `PG 19` SCRAM/client parity; mounting `:ro` host `0600` TLS keys directly into `/var/lib/pgpool/ssl` blocks non-root `postgres` UID reads.
+- **Fix / Test**: Added `scripts/pgpool/Dockerfile` (`debian:trixie-slim` + PGDG `pgpool2` `4.7.4` + `postgresql-client-19`) and `scripts/pgpool/entrypoint.sh` (`PGPOOL_PARAMS_*` mapper + `/tmp/ssl-src` copy/chown `0600` + `gosu postgres`), alongside `patroni.go` / `test_pg_extended_matrix.sh` cleanup (`make test-config`, `go test ./...`, `unittest` pass).
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

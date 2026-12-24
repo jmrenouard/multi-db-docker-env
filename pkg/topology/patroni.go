@@ -6,7 +6,7 @@ import (
 	"github.com/jmrenouard/multi-db-docker-env/pkg/docker"
 )
 
-// PatroniTopology manages the 3-node PostgreSQL 17 Patroni HA cluster with etcd and HAProxy.
+// PatroniTopology manages the 3-node PostgreSQL 19 Patroni HA cluster with etcd and HAProxy.
 type PatroniTopology struct{ *BaseTopology }
 
 var patroniBuildImages = []struct{ tag, dockerfile, dir string }{
@@ -20,7 +20,7 @@ func NewPatroniTopology() *PatroniTopology {
 	return &PatroniTopology{
 		BaseTopology: NewBaseTopology(
 			"patroni",
-			"PostgreSQL 17 Patroni High Availability cluster with etcd and HAProxy",
+			"PostgreSQL 19 Patroni High Availability cluster with etcd and HAProxy",
 			[]string{"docker-compose-patroni.yml"},
 			[]string{"patroni"},
 		),
