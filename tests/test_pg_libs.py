@@ -413,6 +413,7 @@ class TestBenchPgOptimizedLib(unittest.TestCase):
             ("bench_pg_multimaster.sh", "PG_PASS", True),
             ("bench_pg_v2_runner.sh", "PG_PASS", True),
             ("bench_pg18_runner.sh", "PG_PASS", True),
+            ("bench_pg19_runner.sh", "PG_PASS", True),
             ("bench_yt_runner.sh", "PG_PASS", False),
             ("bench_pg_optimized_runner.sh", "PG_PASS", True),
             ("test_pg_extended_matrix.sh", "PG_LAB_PASSWORD", False),
@@ -834,9 +835,17 @@ class TestBenchResourceHygiene(unittest.TestCase):
         for fn, tok in (
             ("bench_pg_multimaster.sh", "launch_bench_client(net, IMG, R, t)"),
             ("bench_pg_v2_runner.sh", "launch_bench_client(net, IMG, R, t)"),
+            ("bench_pg18_runner.sh", "launch_bench_client(net, IMG, R, t)"),
+            ("bench_pg19_runner.sh", "launch_bench_client(net, IMG, R, t)"),
+            ("bench_pg18_runner.sh", "ensure_pki(cf_n, R)"),
+            ("bench_pg19_runner.sh", "ensure_pki(cf_n, R)"),
             ("test_pg_extended_matrix.sh", "launch_ext_client(net, ROOT, kind)"),
         ):
             self.assertIn(tok, (sdir / fn).read_text(encoding="utf-8"))
+        pg19_txt = (sdir / "bench_pg19_runner.sh").read_text(encoding="utf-8")
+        self.assertIn("io_min_workers", pg19_txt)
+        self.assertIn("io_max_workers", pg19_txt)
+        self.assertNotIn("io_workers", pg19_txt)
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ LOGD = OUT / "logs"
 LOGD.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(R / "scripts"))
 
-from bench_pg_lib import de, row, sh, wlog
+from bench_pg_lib import de, ensure_pki, launch_bench_client, row, sh, wlog
 from bench_pg18_lib import (
     SINGLE_PRIMARY, assert_zero_pg18_containers, conv_chk_pg18, init_ds_pg18,
     mk_scripts_pg18, pb_run_pg18, reset_ds_pg18, run_append_only_pg18,
@@ -70,6 +70,7 @@ def run_topo(t: str, logf) -> None:
     rows = []
     try:
         logf.write(f"=== [{t}] Start ===\n")
+        ensure_pki(cf_n, R)
         sh(["docker", "compose", "-f", cf, "up", "-d", *svcs])
         if ss_cmd:
             sh(["bash", *ss_cmd.split()])
@@ -83,8 +84,7 @@ def run_topo(t: str, logf) -> None:
         chk = de(nc, ["psql", "-U", u, "-d", "labdb", "-tAc", "SHOW data_checksums;"], pw).stdout.strip()
         logf.write(f"  env: {ver.split(' on ')[0]} | io_method={iom} | checksums={chk}\n")
         net = sh(["docker", "inspect", "-f", "{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}", nc]).stdout.strip()
-        sh(["docker", "rm", "-f", "bench_client"], False)
-        sh(["docker", "run", "-d", "--name", "bench_client", "--network", net, "--cap-add", "NET_ADMIN", IMG])
+        launch_bench_client(net, IMG, R, t)
         mk_scripts_pg18()
         init_ds_pg18(t, hs, pt, u, pw, SC, NA)
         de("bench_client", ["pgbench", "-h", hs[0], "-p", str(pt), "-U", u, "-d", "labdb", "-n", "-c", "4", "-j", "2", "-T", "4", "-q"], pw, False)
