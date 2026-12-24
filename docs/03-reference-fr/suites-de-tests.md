@@ -23,7 +23,7 @@ Exécuter `./mdb test patroni --suite` (et `bash ./tests/test_failover.sh patron
 4. Isolation d'écriture (`5001` rejette les écritures, `pg_is_in_recovery()`)
 5. Réplication DDL
 6. Opérations CRUD (`INSERT`/`UPDATE`/`DELETE`)
-7. Cohérence de version (`17.x`)
+7. Cohérence de version (`19.x`)
 8. Cohérence de configuration (`max_connections`, `shared_buffers`, `wal_level`)
 9. Statistiques HTTPS HAProxy (`https://127.0.0.1:7000/`)
 10. Écritures concurrentes (`30/30`)

@@ -23,7 +23,7 @@ Run `./mdb test patroni --suite` (plus `bash ./tests/test_failover.sh patroni` f
 4. Write Isolation (`5001` rejects writes, `pg_is_in_recovery()`)
 5. DDL Replication
 6. CRUD Operations (`INSERT`/`UPDATE`/`DELETE`)
-7. Version Consistency (`17.x`)
+7. Version Consistency (`19.x`)
 8. Config Consistency (`max_connections`, `shared_buffers`, `wal_level`)
 9. HAProxy HTTPS Stats (`https://127.0.0.1:7000/`)
 10. Concurrent Writes (`30/30` parallel writes)
