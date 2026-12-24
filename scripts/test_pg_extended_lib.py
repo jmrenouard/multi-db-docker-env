@@ -120,7 +120,7 @@ def bkick(kind: str, sec: int = 5) -> None:
         sh(["docker", "exec", "bucardo_daemon", "bucardo", "kick", "sync_ext", str(sec)], chk=False)
 
 
-def init_ext_schema(kind: str, nodes: list[dict]) -> None:
+def init_ext_schema(kind: str, nodes: list[dict], log_sub: str = "sub_logical") -> None:
     """Create all T11-T18 tables across the active topology."""
     fk = "" if kind == "citus" else "REFERENCES ext_parent(id)"
     tbs = ("bulk", "tombstone", "parent", "child", "fidelity", "raw_lag", "crash", "longtx", "t18")
@@ -144,7 +144,7 @@ def init_ext_schema(kind: str, nodes: list[dict]) -> None:
         for s in ddls:
             pq(nd, s)
     if kind == "log_uni":
-        pq(nodes[1], "ALTER SUBSCRIPTION sub_logical REFRESH PUBLICATION WITH (copy_data=false);")
+        pq(nodes[1], f"ALTER SUBSCRIPTION {log_sub} REFRESH PUBLICATION WITH (copy_data=false);")
         wait_eq(nodes[1], "SELECT count(*) FROM pg_subscription_rel WHERE srsubstate<>'r';", "0", 20)
     elif kind == "birep":
         for nd, s in ((nodes[0], "sub_from_node2"), (nodes[1], "sub_from_node1")):
@@ -185,7 +185,7 @@ def _spock_subs(nodes: list[dict], fn: str) -> None:
                 pq(nodes[d - 1], f"SELECT spock.{fn}('sub_n{d}_n{s}', true);")
 
 
-def run_t12_tombstone(kind: str, nodes: list[dict], st_set: set[str]) -> str:
+def run_t12_tombstone(kind: str, nodes: list[dict], st_set: set[str], log_sub: str = "sub_logical") -> str:
     n1, qv = nodes[0], "SELECT COALESCE(min(val),'DELETED') FROM ext_tombstone WHERE id=1;"
     pq(n1, "INSERT INTO ext_tombstone VALUES(1,'init');")
     if len(nodes) > 1:
@@ -205,7 +205,7 @@ def run_t12_tombstone(kind: str, nodes: list[dict], st_set: set[str]) -> str:
         return f"PASS: {ro}primary row-lock serialized (final={pq(n1, qv)})"
     u1, d1 = "UPDATE ext_tombstone SET val='upd_n1' WHERE id=1;", "DELETE FROM ext_tombstone WHERE id=1;"
     if kind in ("log_uni", "birep"):
-        subs = ((nodes[1], "sub_logical"),) if kind == "log_uni" else ((n1, "sub_from_node2"), (nodes[1], "sub_from_node1"))
+        subs = ((nodes[1], log_sub),) if kind == "log_uni" else ((n1, "sub_from_node2"), (nodes[1], "sub_from_node1"))
         for nd, sub in subs:
             pq(nd, f"ALTER SUBSCRIPTION {sub} DISABLE;")
             wait_eq(nd, "SELECT count(*) FROM pg_stat_subscription WHERE pid IS NOT NULL;", "0", 10)

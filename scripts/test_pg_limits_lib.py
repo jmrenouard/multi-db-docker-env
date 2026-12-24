@@ -13,7 +13,7 @@ from test_pg_extended_lib import (
     init_ext_schema, launch_ext_client, run_t11_bulk, run_t12_tombstone,
     run_t13_fk_race, run_t14_fidelity, sh, wait_ready,
 )
-from test_pg_limits_probes import probe_limits_l1_l8, probe_pg_features, probe_t15_t18, rsub
+from test_pg_limits_probes import probe_limits_l1_l8, probe_pg_features, probe_t15_t18
 
 
 def cols_for_version(ver: str) -> list[str]:
@@ -33,14 +33,9 @@ def cols_for_version(ver: str) -> list[str]:
 
 def specs_for_version(ver: str, pw: str) -> list[dict]:
     """Return the 5 native topology specs for PG 18 or PG 19."""
-    if ver not in ("18", "19"):
-        raise ValueError(f"Unsupported PostgreSQL version: {ver}")
+    if ver not in ("18", "19"): raise ValueError(f"Unsupported PostgreSQL version: {ver}")
     p, s_cf, st = f"PostgreSQL {ver}", f"docker-compose-pg{ver}-streaming.yml", [f"pg{ver}_stream_primary", f"pg{ver}_stream_standby"]
-    sp = lambda t, sol, cap, kind, cf, svcs, setup, cts: {
-        "topology": t, "solution_name": sol, "nodes_cnt": str(len(cts)), "cap_pacelc": cap, "kind": kind,
-        "cf": cf, "svcs": svcs, "setup": setup, "kill_ct": cts[0],
-        "nodes": [{"ct": c, "host": c, "port": 5432, "user": "postgres", "pw": pw} for c in cts],
-    }
+    sp = lambda t, sol, cap, kind, cf, svcs, setup, cts: {"topology": t, "solution_name": sol, "nodes_cnt": str(len(cts)), "cap_pacelc": cap, "kind": kind, "cf": cf, "svcs": svcs, "setup": setup, "kill_ct": cts[0], "nodes": [{"ct": c, "host": c, "port": 5432, "user": "postgres", "pw": pw} for c in cts]}
     return [
         sp(f"pg{ver}-standalone", f"{p} Standalone", "CA (Single Node)", "single", s_cf, [f"pg{ver}_standalone"], None, [f"pg{ver}_standalone"]),
         sp(f"pg{ver}-async-streaming", f"{p} Async Physical Streaming", "AP / PC+EL (Async WAL)", "phys_async", s_cf, [], ["bash", f"scripts/pg{ver}_streaming/setup_pg{ver}_streaming.sh", "async"], st),
@@ -54,28 +49,25 @@ def probe_topology(ver: str, spec: dict, root: Path) -> dict[str, str]:
     """Start one PG 18/19 topology, execute all probes, and tear down cleanly."""
     topo, kind, cf, nodes = spec["topology"], spec["kind"], spec["cf"], spec["nodes"]
     ensure_pki(cf.removeprefix("docker-compose-").removesuffix(".yml"), root)
-    sh(["docker", "compose", "-f", str(root / cf), "up", "-d", *spec["svcs"]])
-    st: set[str] = set()
+    st, lsub = set(), f"sub_pg{ver}_logical"
     try:
-        if spec["setup"]:
-            sh([spec["setup"][0], str(root / spec["setup"][1]), *spec["setup"][2:]], to=240)
+        sh(["docker", "compose", "-f", str(root / cf), "up", "-d", *spec["svcs"]])
+        if spec["setup"]: sh([spec["setup"][0], str(root / spec["setup"][1]), *spec["setup"][2:]], to=240)
         net = sh(["docker", "inspect", "-f", "{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}", nodes[0]["ct"]]).stdout.strip()
         launch_ext_client(net, root, kind)
         for n in nodes: wait_ready(n, 60)
-        init_ext_schema(kind, nodes)
-        if kind in ("log_uni", "birep"): rsub(kind, nodes, ver)
+        init_ext_schema(kind, nodes, log_sub=lsub)
         pv, aio, u7, cs, en = probe_pg_features(ver, kind, nodes, st)
         lm, tr = probe_limits_l1_l8(ver, kind, nodes, st), probe_t15_t18(ver, kind, nodes, spec["kill_ct"], st)
-        t1_4 = (run_t11_bulk(kind, nodes, st), run_t12_tombstone(kind, nodes, st), run_t13_fk_race(kind, nodes, st), run_t14_fidelity(kind, nodes, st))
+        t1_4 = (run_t11_bulk(kind, nodes, st), run_t12_tombstone(kind, nodes, st, log_sub=lsub), run_t13_fk_race(kind, nodes, st), run_t14_fidelity(kind, nodes, st))
         vals = (topo, spec["solution_name"], spec["nodes_cnt"], spec["cap_pacelc"], pv, aio, u7, cs, en, *(lm[f"l{i}"] for i in range(1, 9)), *t1_4, *(tr[f"t{i}"] for i in range(15, 19)), ";".join(sorted(st)) if st else "NONE")
         return dict(zip(cols_for_version(ver), vals))
     finally:
-        sh(["docker", "rm", "-f", "ext_client"], chk=False, to=30)
-        sh(["docker", "compose", "-f", str(root / cf), "down", "-v"], chk=False, to=120)
+        sh(["docker", "rm", "-f", "ext_client"], chk=False, to=30); sh(["docker", "compose", "-f", str(root / cf), "down", "-v"], chk=False, to=120)
 
 
 def write_limits_csv(out_csv: Path, ver: str, rows_by_topo: dict[str, dict[str, str]], specs: list[dict]) -> list[dict[str, str]]:
-    """Write ordered 26-column functional limits rows to CSV cleanly."""
+    """Write ordered 26-column functional limits rows to CSV."""
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     ordered = [rows_by_topo[s["topology"]] for s in specs if s["topology"] in rows_by_topo]
     with out_csv.open("w", encoding="utf-8", newline="") as f:
@@ -86,20 +78,18 @@ def write_limits_csv(out_csv: Path, ver: str, rows_by_topo: dict[str, dict[str, 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for PG 18/19 functional limits validation."""
     root = Path(os.environ.get("LIMITS_ROOT", str(Path(__file__).resolve().parent.parent)))
-    ap = argparse.ArgumentParser(description="Run PostgreSQL 18/19 functional limits tests.")
+    ap = argparse.ArgumentParser()
     ap.add_argument("--version", choices=["18", "19"], default="19")
     ap.add_argument("--out-dir", default=os.environ.get("LIMITS_OUT_DIR", str(root / "reports")))
     ap.add_argument("--topologies", default="all")
     args = ap.parse_args(argv)
-    pw = os.environ.get("DB_ROOT_PASSWORD") or os.environ.get("PG_LAB_PASSWORD") or "rootpass"
-    specs = specs_for_version(args.version, pw)
+    specs = specs_for_version(args.version, os.environ.get("DB_ROOT_PASSWORD") or os.environ.get("PG_LAB_PASSWORD") or "rootpass")
     wanted = {s["topology"] for s in specs} if args.topologies == "all" else set(args.topologies.split(","))
     out_csv, rows = Path(args.out_dir) / f"functional_limits_pg{args.version}.csv", {}
     if args.topologies != "all" and out_csv.exists():
         with out_csv.open(encoding="utf-8", newline="") as f: rows = {r["topology"]: r for r in csv.DictReader(f)}
     for s in specs:
-        if s["topology"] in wanted:
-            rows[s["topology"]] = probe_topology(args.version, s, root); write_limits_csv(out_csv, args.version, rows, specs)
+        if s["topology"] in wanted: rows[s["topology"]] = probe_topology(args.version, s, root); write_limits_csv(out_csv, args.version, rows, specs)
     return 0
 
 
