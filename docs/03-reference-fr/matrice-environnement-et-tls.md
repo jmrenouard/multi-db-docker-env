@@ -9,13 +9,13 @@ Clés de configuration chargées depuis [config.go](../../pkg/config/config.go) 
 | `DB_ROOT_PASSWORD` | `rootpass` | Global | Mot de passe superutilisateur (`ROOT_PASSWORD`). |
 | `DEFAULT_SERVICE` | `mariadb114` | `./mdb start` | Cible autonome par défaut (`DEFAULT_DB`). |
 | `TRAEFIK_MYSQL_PORT` | `3306` | `docker-compose.yml` | Port hôte MySQL/MariaDB/Percona autonome. |
-| `TRAEFIK_PG_PORT` | `5432` | `docker-compose.yml` | Port hôte PostgreSQL 15–18 autonome. |
+| `TRAEFIK_PG_PORT` | `5432` | `docker-compose.yml` | Port hôte PostgreSQL 15–19 autonome. |
 | `TRAEFIK_DASHBOARD_PORT` | `8088` | `docker-compose.yml` | Port hôte de l'interface Traefik v3. |
 | `GALERA_LB_PORT` | `3307` | `docker-compose-galera.yml` | Port hôte HAProxy pour Galera. |
 | `HAPROXY_STATS_AUTH` | `admin:adminpass` | `docker-compose-patroni.yml` | Identifiants HTTPS des stats HAProxy Patroni. |
 | `SSL_DIR` / `REPORTS_DIR` | `ssl` / `reports` | `./mdb` | Dossiers locaux PKI et rapports. |
 | `EXTRA_SANS` | `""` | `./mdb pki gen patroni` | Entrées SAN DNS/IP supplémentaires. |
-| `PG_SCALE` / `PG18_IO_METHOD` | `2` / `worker` | PG 18 et benchs | Facteur d'échelle et méthode AIO PG 18. |
+| `PG_SCALE` / `PG18_IO_METHOD` | `2` / `worker` | PG 18/19 et benchs | Facteur d'échelle et méthode AIO PG 18/19 (`PG19_IO_METHOD`). |
 
 ## Matrice des dossiers et fichiers TLS PKI
 

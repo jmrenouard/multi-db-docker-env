@@ -19,8 +19,8 @@ Le moteur chiffre les pages et journaux avec des clés locales (`DEK`), tandis q
 | **MySQL** | `mysql:8.4`, `9.7` | Fichier local seul (`component_keyring_file`) | Keyring Components Enterprise (`mysqld.my`) | `component_keyring_encrypted_file`, `KMIP`, `AWS`/`OCI` KMS |
 | **MariaDB** | `mariadb:10.11`–`12.3` | Oui (InnoDB, Aria, binlogs, rotation `11.8`/`12.3`) | Plugins Community + Enterprise KMS | `file_key_management`, `AWS KMS`, KMS externe |
 | **Percona MySQL** | `percona/percona-server:8.4` | Oui (open-source) | Keyring Components (`mysqld.my`) | `component_keyring_file`, `KMIP`, `OpenBao` |
-| **PostgreSQL** | `postgres:15`–`18` | Non (LUKS / ZFS) | Percona PG + `pg_tde` `2.1` (`tde_heap`, `pg_tde.wal_encrypt = on`) | `KMIP`, `OpenBao`, fichier clé (`pg_tde_basebackup`, `pg_tde_waldump`, `pg_tde_upgrade`) |
-| **SQL distribué** | `yugabyte:2026.1.3`, `cockroach:v25.4` | YB oui / CRDB Ent. | KMS DocDB YB / CRDB `--enterprise-encryption` ou CMEK | `KMIP`, `AWS`/`GCP`/`Azure` KMS |
+| **PostgreSQL** | `postgres:15`–`19` | Non (LUKS / ZFS) | Percona PG + `pg_tde` `2.1` (`tde_heap`, `pg_tde.wal_encrypt = on`) | `KMIP`, `OpenBao`, fichier clé (`pg_tde_basebackup`, `pg_tde_waldump`, `pg_tde_upgrade`) |
+| **SQL distribué** | `yugabyte:2026.1.3.3`, `cockroach:v26.4` | YB oui / CRDB Ent. | KMS DocDB YB / CRDB `--enterprise-encryption` ou CMEK | `KMIP`, `AWS`/`GCP`/`Azure` KMS |
 | **MongoDB** | `mongo:7.0`, `8.0` | Non (LUKS / `CSFLE`) | MongoDB Ent. / Percona MongoDB (`--enableEncryption`) | `KMIP`, `AWS KMS`, `Azure KMS` |
 
 ## Modèles de configuration minimaux
