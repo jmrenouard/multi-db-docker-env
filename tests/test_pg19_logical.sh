@@ -106,8 +106,9 @@ ws "SELECT owner FROM accounts WHERE id=9501;" "pub_win" 20 && ok "Deleting coll
 qp "INSERT INTO accounts(id,owner,email,balance) VALUES (9502,'mu','mu@lab',10),(9503,'md','md@lab',10);" >/dev/null
 ws "SELECT count(*) FROM accounts WHERE id IN (9502,9503);" "2"
 qs "DELETE FROM accounts WHERE id IN (9502,9503);" >/dev/null
-qp "UPDATE accounts SET balance=99 WHERE id=9502; DELETE FROM accounts WHERE id=9503;" >/dev/null; sleep 2
-lim "Missing-row counters: $(qs "SELECT confl_update_missing||'|'||confl_delete_missing FROM pg_stat_subscription_stats WHERE subname='sub_pg19_logical';")"
+qp "UPDATE accounts SET balance=99 WHERE id=9502; DELETE FROM accounts WHERE id=9503;" >/dev/null
+um=0; dm=0; for _ in $(seq 1 10); do md="$(qs "SELECT confl_update_missing||'|'||confl_delete_missing FROM pg_stat_subscription_stats WHERE subname='sub_pg19_logical';")"; um="${md%%|*}"; dm="${md##*|}"; [ "${um:-0}" -ge 1 ] && [ "${dm:-0}" -ge 1 ] && break; sleep 1; done
+[ "${um:-0}" -ge 1 ] && [ "${dm:-0}" -ge 1 ] && lim "Missing-row counters: $um|$dm" || bad "Missing counters <1: $um|$dm"
 
 # 5. T11-T15, T17 logical probes & node-local locks/NOTIFY/TEMP
 qb "CREATE TABLE IF NOT EXISTS t11_bulk(id INT PRIMARY KEY,payload TEXT); CREATE TABLE IF NOT EXISTS t12_tomb(id INT PRIMARY KEY,val TEXT); CREATE TABLE IF NOT EXISTS t13_p(id INT PRIMARY KEY); CREATE TABLE IF NOT EXISTS t13_c(id INT PRIMARY KEY,pid INT REFERENCES t13_p(id)); CREATE TABLE IF NOT EXISTS t14_fidelity(id INT PRIMARY KEY,j JSONB,b BYTEA,ts TIMESTAMPTZ,u TEXT); CREATE TABLE IF NOT EXISTS t17_longtx(id INT PRIMARY KEY,v TEXT);"
@@ -139,7 +140,7 @@ si="$(qp "SELECT active::text||'|'||pg_wal_lsn_diff(pg_current_wal_lsn(),restart
 sa="${si%%|*}"; wb="${si##*|}"
 ( [ "$sa" = "false" ] || [ "$sa" = "f" ] ) && [ "${wb:-0}" -gt 0 ] && ok "L8: Outage WAL retained=${wb}B" || bad "L8: $si"
 docker start "$SUB" >/dev/null
-until docker exec -e PGPASSWORD="$P" "$SUB" pg_isready -U "$U" -d "$D" >/dev/null 2>&1; do sleep 1; done
+i=0; until docker exec -e PGPASSWORD="$P" "$SUB" pg_isready -U "$U" -d "$D" >/dev/null 2>&1; do i=$((i + 1)); [ "$i" -ge 30 ] && break; sleep 1; done
 ws "SELECT count(*) FROM accounts WHERE owner LIKE 'outage_%';" "5" 30 && ok "T16: Caught up 5/5 outage rows" || bad "T16 failed"
 
 echo "pg19-logical Summary: PASS=$PASS FAIL=$FAIL EXPECTED_LIMITATION=$LIMIT (Report: $REP)"
