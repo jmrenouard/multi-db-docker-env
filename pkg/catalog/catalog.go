@@ -194,6 +194,7 @@ var baseEnvs = []Environment{
 	sEnv("mariadb114", "mariadb", "11.4"),
 	sEnv("mariadb1011", "mariadb", "10.11"),
 	sEnv("percona84", "percona", "8.4"),
+	sEnv("postgres19", "postgres", "19"),
 	sEnv("postgres18", "postgres", "18"),
 	sEnv("postgres17", "postgres", "17"),
 	sEnv("postgres16", "postgres", "16"),

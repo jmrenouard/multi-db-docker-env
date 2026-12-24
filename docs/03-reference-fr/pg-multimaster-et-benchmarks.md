@@ -1,8 +1,8 @@
 # Référence PostgreSQL multi-maître et benchmarks
 
-Les 13 piles Compose PostgreSQL de réplication, multi-maître et SQL distribué ([ClusterPostgreSQL-Series](https://github.com/jmrenouard/ClusterPostgreSQL-Series)). Voir [Référence TDE](tde-et-chiffrement.md) pour le chiffrement.
+Les 16 piles Compose PostgreSQL de réplication, multi-maître et SQL distribué ([ClusterPostgreSQL-Series](https://github.com/jmrenouard/ClusterPostgreSQL-Series)). Voir [Référence TDE](tde-et-chiffrement.md) pour le chiffrement.
 
-## 13 piles Compose PostgreSQL
+## 16 piles Compose PostgreSQL
 
 | Topologie | Image | Nœuds et routage | CAP / PACELC | Ports localhost |
 |---|---|---|---|---|
@@ -13,6 +13,9 @@ Les 13 piles Compose PostgreSQL de réplication, multi-maître et SQL distribué
 | `pg18-streaming` | `postgres:18` (`18.6`, AIO `worker`, checksums `on`) | Standalone + Primaire RW + Standby RO | `AP` / `CP` | `15531`, `15534` (pri), `15535` (stb) |
 | `pg18-logical` | `postgres:18` (`18.6`, `substream=p`, `pubgencols=s`) | `pub_pg18_logical` -> `sub_pg18_logical` | `AP` / `PA-EL` | `15536` (pub), `15537` (sub) |
 | `pg18-birep` | `postgres:18` (`18.6`, `uuidv7()`) + `haproxy:lts-alpine` | 2 actif-actif (`origin=none`) + HAProxy RR | `AP` / `PA-EL` | `15540` (LB), `15541`–`15542`, `15549` |
+| `pg19-streaming` | `postgres:19` (AIO `worker`, `WAIT` LSN) | Autonome + Primaire RW + Standby RO + HAProxy | `AP` / `CP` | `15630` (RW), `15631`, `15632` (RO), `15634`–`15635` |
+| `pg19-logical` | `postgres:19` (`FOR ALL SEQUENCES`, `substream=p`) | `pg19_logical_pub` -> `pg19_logical_sub` + HAProxy | `AP` / `PA-EL` | `15633` (LB), `15636`–`15637`, `15638` |
+| `pg19-birep` | `postgres:19` (`uuidv7()`, `FOR ALL SEQUENCES`) | 2 actif-actif (`origin=none`) + HAProxy RR | `AP` / `PA-EL` | `15640` (LB), `15641`–`15642`, `15649` |
 | `yt-cluster` | `dbinvent/yt:1.21.3` (PG `18.7` + `yt_cluster`/`ytserv`) | 3 actif-actif (`cc=half` 2PC / `cc=nodes>=0` async) | `CP` / `AP` | `5491`–`5493` (`127.0.0.1`) |
 | `pgedge` | `ghcr.io/pgedge/pgedge-postgres:17-spock5-minimal` | 3 nœuds Spock `5.0.14` + Snowflake `2.6.1` | `AP` / `PA-EL` | `15450` (LB), `15451`–`15453` |
 | `bucardo` | Custom `postgres:17` (`plperl`) + Bucardo `5.6.0` | 2 sources PG 17 + daemon Perl async | `AP` / `PA-EL` | `15461`–`15462` |

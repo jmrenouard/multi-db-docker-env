@@ -10,7 +10,7 @@ import (
 
 func TestCatalog_EntriesAndEOL(t *testing.T) {
 	c := DefaultCatalog()
-	if len(c.All()) != 37 || len(NewCatalog(false).All()) != 37 {
+	if len(c.All()) != 38 || len(NewCatalog(false).All()) != 38 {
 		t.Fatalf("counts: %d", len(c.All()))
 	}
 	if yt, ok := c.Lookup("yt-cluster"); !ok || yt.DefaultPort != 5491 {
@@ -19,10 +19,10 @@ func TestCatalog_EntriesAndEOL(t *testing.T) {
 	if pb, ok := c.Lookup("pg17-baseline"); !ok || pb.Container != "pg17_standalone" || pb.DefaultPort != 15431 || pb.ComposeFiles[0] != "docker-compose-pg17-baseline.yml" {
 		t.Fatalf("pg17-baseline: %v %+v", ok, pb)
 	}
-	if len(c.Filter(CategoryStandalone, "", true, false)) != 11 || len(c.Filter(CategoryCluster, "", true, false)) != 21 || len(c.Filter("", "", false, true)) != 5 {
+	if len(c.Filter(CategoryStandalone, "", true, false)) != 12 || len(c.Filter(CategoryCluster, "", true, false)) != 21 || len(c.Filter("", "", false, true)) != 5 {
 		t.Fatal("counts mismatch")
 	}
-	for _, id := range strings.Fields("mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres18 postgres17 postgres16 postgres15") {
+	for _, id := range strings.Fields("mysql97 mysql84 mariadb123 mariadb118 mariadb114 mariadb1011 percona84 postgres19 postgres18 postgres17 postgres16 postgres15") {
 		if e, ok := c.Lookup(id); !ok || e.Profile != id || e.ComposeFiles[0] != "docker-compose.yml" || e.Container == "" || e.DefaultPort <= 0 {
 			t.Fatalf("standalone %s", id)
 		}
@@ -64,7 +64,7 @@ func TestDefaultCatalog_FilterLookupRender(t *testing.T) {
 		act, eol bool
 		want     int
 	}{
-		{"", "postgresql", true, false, 17}, {CategoryStandalone, "pg", true, false, 4},
+		{"", "postgresql", true, false, 18}, {CategoryStandalone, "pg", true, false, 5},
 		{CategoryCluster, "mongo", true, false, 2}, {"", "mysql", true, true, 7}, {"", "", false, false, 0},
 	} {
 		if got := len(c.Filter(tc.cat, tc.eng, tc.act, tc.eol)); got != tc.want {
@@ -102,7 +102,7 @@ func TestDefaultCatalog_FilterLookupRender(t *testing.T) {
 			t.Fatalf("%s DefaultDB=%q", id, e.DefaultDB)
 		}
 	}
-	for _, id := range strings.Fields("postgres15 postgres16 postgres17 postgres18 patroni pgpool") {
+	for _, id := range strings.Fields("postgres15 postgres16 postgres17 postgres18 postgres19 patroni pgpool") {
 		if e, ok := c.Lookup(id); !ok || e.DefaultDB != "" {
 			t.Fatalf("%s DefaultDB=%q want empty", id, e.DefaultDB)
 		}

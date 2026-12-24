@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-422 -- Add PG 19 Multi-Master Docs & Register Standalone `postgres19` in Catalog (`#1195`)
+- **Meta**: `2026-12-24` | `#1195` | `feat/issue-1195-pg19-catalog-part1` | updated EN/FR `pg-multimaster` reference docs for 16 PG stacks (`pg19-streaming`, `pg19-logical`, `pg19-birep`), registered standalone `postgres19` in `pkg/catalog/catalog*.go` (`32 -> 33` active envs), and updated `main_test.go`, `ops_test.go`, and `test_catalog_makefile_docs_parity.py`; `make test-config` and Diataxis/hygiene/MkDocs tests pass (`< 15K`; PG 19 cluster catalog registration follows in PR 4).
+
 ### ACT-421 -- Update EN/FR Topology & Port Matrices for PG 19 & Upgraded Stacks (`#1195`)
 - **Meta**: `2026-12-24` | `#1195` | `docs/issue-1195-pg19-topology-port-matrix` | added `postgres19`, `pg19-streaming`, `pg19-logical`, `pg19-birep` and updated `patroni`/`pgpool`/`pgedge`/`bucardo`/`citus`/`cockroach`/`yugabyte`/`yt-cluster` versions and 24 active TLS directory references in `topology-and-port-matrix.md` and `matrice-topologies-et-ports.md`; `make test-config` and Diataxis/hygiene/MkDocs tests pass (`< 15K`; `pg-multimaster` docs and `pkg/catalog` follow in PR 3-4).
 
