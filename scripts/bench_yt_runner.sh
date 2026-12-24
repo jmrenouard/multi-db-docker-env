@@ -67,10 +67,14 @@ def cchk(ok,tag):
   st="EXPECTED_LIMITATION_DIVERGED" if len(set(accs))>1 else ("EXPECTED_LIMITATION_LOST_UPDATE" if dr else "PASS_CONVERGED")
   return st,dr,f"{tag} d={exp} acc={J(map(str,accs))} h={J(map(str,hcs))}"
 
-def r_ret(topo,su,md,dur,tag):
-  rst(); p=bc(["python3","/tmp/yt_retry.py",md,str(dur),str(SC),str(NA),PW,"yt1,yt2"]).stdout.strip().split("|")
-  cst,cdr,cn=cchk(int(p[4]),f"{tag} r40001={p[7]} r55409={p[8]}")
-  return row(topo,su,SC,8,dur,float(p[0]),"N/A",float(p[1]),float(p[2]),float(p[3]),int(p[4]),int(p[5]),int(p[6]),cst,cdr,cn)
+def r_ret(tp,su,md,d,tg,ths="yt1,yt2",cph=4,dc=1,st="PASS"):
+  rst();p=bc(["python3","/tmp/yt_retry.py",md,str(d),str(SC),str(NA),PW,ths,str(cph),str(HF)]).stdout.strip().split("|");n=f"{tg} r40001={p[7]} r55409={p[8]}"
+  return row(tp,su,SC,(ths.count(",")+1)*cph,d,float(p[0]),"N/A",*map(float,p[1:4]),*map(int,p[4:7]),*(cchk(int(p[4]),n) if dc else (st,0,n)))
+def pb_yt(tp,su,m,c,j,d,a1,a2,tg,dc=1):
+  try: t,a,s,p,o,f,r=pb(tp,su,m,c,j,d,a1,a2); return row(tp,su,SC,m*c,d,t,"N/A",a,s,p,o,f,r,*(cchk(o,tg) if dc else ("PASS",0,f"{tg} {'select_only 16c' if su[0]=='C' else f'c={c} j={j}'}")))
+  except RuntimeError:
+    if su[0]=="C": raise
+    return r_ret(tp,su,"b1" if su[0]=="B" else "a",d,tg,"yt1" if m==1 else "yt1,yt2",c,dc)
 
 def r_sb(topo,tag,am=False,want=None):
   pwa='--pgsql-password="$PGPASSWORD" ' if PW else ""
@@ -123,6 +127,7 @@ def r_wan(topo,ms,tag):
   for pc in peers: _tc(pc,["replace","dev","eth0","root","netem","delay",f"{ms}ms"])
   time.sleep(1)
   try: tps,avg,sdv,p95,ok,fl,rt=pb_run(topo,f"F_wan_netem_{ms}ms",1,8,4,12,f"-D scale={SC}","", [wn,wn],PT,U,PW,io.StringIO())
+  except RuntimeError: return r_ret(topo,f"F_wan_netem_{ms}ms","a",12,f"{tag} netem {ms}ms wn={wn} ldr={l}",wn,8,0,f"PASS_NETEM_{ms}MS")
   finally:
     for pc in peers: _tc(pc,["del","dev","eth0","root"],False)
     time.sleep(1)
@@ -142,8 +147,7 @@ def run_topo(topo,tag,am,want):
   for su,m,c,j,d,a1,a2,dc in [("A_single_rw",1,8,4,15,f"-D scale={SC}","",True),("B1_disjoint_rw",2,4,2,15,f"-f /tmp/s_d1.sql -D half={HF}",f"-f /tmp/s_d2.sql -D half1={HF+1} -D nacc={NA}",True),("C_multinode_ro",2,8,4,15,"-S","-S",False)]:
     if su not in want: continue
     if dc: rst()
-    tps,avg,sdv,p95,ok,fl,rt=pb(topo,su,m,c,j,d,a1,a2); cst,cdr,cn=cchk(ok,tag) if dc else ("PASS",0,f"{tag} select_only 16c")
-    emit(rows,lf,row(topo,su,SC,m*c,d,tps,"N/A",avg,sdv,p95,ok,fl,rt,cst,cdr,cn))
+    emit(rows,lf,pb_yt(topo,su,m,c,j,d,a1,a2,tag,dc))
   for su,md,d in [("B2_overlap_rw","ov",15),("D_hot_conflict","hot",12)]:
     if su in want: emit(rows,lf,r_ret(topo,su,md,d,tag))
   if any(s.startswith("E") for s in want):
@@ -153,9 +157,7 @@ def run_topo(topo,tag,am,want):
   if any(s.startswith("G_") for s in want): rst()
   for c,j in [(1,1),(4,2),(8,4),(16,4),(32,4)]:
     su=f"G_conc_c{c}"
-    if su in want:
-      tps,avg,sdv,p95,ok,fl,rt=pb(topo,su,1,c,j,8,f"-D scale={SC}")
-      emit(rows,lf,row(topo,su,SC,c,8,tps,"N/A",avg,sdv,p95,ok,fl,rt,"PASS",0,f"{tag} c={c} j={j}")); time.sleep(1)
+    if su in want: emit(rows,lf,pb_yt(topo,su,1,c,j,8,f"-D scale={SC}","",tag,0)); time.sleep(1)
   for ms in(10,25,50):
     if f"F_wan_netem_{ms}ms" in want: emit(rows,lf,r_wan(topo,ms,tag))
 

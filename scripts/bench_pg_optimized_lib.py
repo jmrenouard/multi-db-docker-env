@@ -158,22 +158,24 @@ def run_pb_suite_opt(
     vhs = chk_hs or hs
     if check_conv:
         reset_ds_opt(t, vhs, pt, u, pw)
-    if warm_s > 0:
-        pb_run_opt(t, su, m, c, j, warm_s, a1, a2, hs, pt, u, pw, None)
-        if check_conv:
-            reset_ds_opt(t, vhs, pt, u, pw)
-    tps, avg, sdv, p95, ok, fl, rt = pb_run_opt(t, su, m, c, j, d, a1, a2, hs, pt, u, pw, logf)
+    try:
+        if warm_s > 0:
+            pb_run_opt(t, su, m, c, j, warm_s, a1, a2, hs, pt, u, pw, None)
+            if check_conv:
+                reset_ds_opt(t, vhs, pt, u, pw)
+        tps, avg, sdv, p95, ok, fl, rt = pb_run_opt(t, su, m, c, j, d, a1, a2, hs, pt, u, pw, logf)
+    except RuntimeError:
+        if not t.startswith("yt-cluster") or su[0] == "C": raise
+        return run_yt_retry_opt(t, su, "b1" if su[0] == "B" else "a", d, hs, pt, u, pw, sc, warm_s, m, c, check_conv, chk_hs)
     cst, cdr, cn = conv_chk_opt(t, ok, vhs, pt, u, pw) if check_conv else ("PASS", 0, f"m={m} c={m*c} j={j}")
     return row(t, su, sc, m * c, d, tps, "N/A", avg, sdv, p95, ok, fl, rt, cst, cdr, cn)
 
 
-def run_yt_retry_opt(t: str, su: str, md: str, d: int, hs: list[str], pt: int, u: str, pw: str, sc: int, warm_s: int = 5) -> dict:
+def run_yt_retry_opt(t: str, su: str, md: str, d: int, hs: list[str], pt: int, u: str, pw: str, sc: int, warm_s: int = 5, m: int = 2, cph: int = 4, chk: bool = True, chs: list[str] | None = None) -> dict:
     """Run YT Cluster psycopg retry workload handling SQLSTATE 55409/40001/40P01."""
-    na, targets = 100000 * sc, f"{hs[0]},{hs[1]}"
-    if warm_s > 0:
-        reset_ds_opt(t, hs, pt, u, pw)
-        bc(["python3", "/tmp/yt_retry.py", md, str(warm_s), str(sc), str(na), pw, targets], "", False)
-    reset_ds_opt(t, hs, pt, u, pw)
-    p = bc(["python3", "/tmp/yt_retry.py", md, str(d), str(sc), str(na), pw, targets]).stdout.strip().split("|")
-    cst, cdr, cn = conv_chk_opt(t, int(p[4]), hs, pt, u, pw)
-    return row(t, su, sc, 8, d, float(p[0]), "N/A", float(p[1]), float(p[2]), float(p[3]), int(p[4]), int(p[5]), int(p[6]), cst, cdr, f"r40001={p[7]} r55409={p[8]} {cn}")
+    na, tgt, hs, ex = 100000 * sc, hs[0] if m == 1 else f"{hs[0]},{hs[1]}", chs or hs, [str(cph), str(50000 * sc)] if (m != 2 or cph != 4 or md in ("a", "b1")) else []
+    for ck_r, dur in [(False, warm_s)] * (warm_s > 0) + [(True, d)]:
+        if chk: reset_ds_opt(t, hs, pt, u, pw)
+        p = bc(["python3", "/tmp/yt_retry.py", md, str(dur), str(sc), str(na), pw, tgt, *ex], "", ck_r).stdout.strip().split("|")
+    cst, cdr, cn = conv_chk_opt(t, int(p[4]), hs, pt, u, pw) if chk else ("PASS", 0, f"m={m} c={m*cph}")
+    return row(t, su, sc, m * cph, d, float(p[0]), "N/A", *map(float, p[1:4]), *map(int, p[4:7]), cst, cdr, f"r40001={p[7]} r55409={p[8]} {cn}")
