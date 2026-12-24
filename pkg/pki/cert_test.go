@@ -341,7 +341,7 @@ func TestPKIEngine_DistributedPGDualAuth(t *testing.T) {
 			t.Fatalf("yb %s key: %v", yb, err)
 		}
 	}
-	for topo, s := range map[string]string{"mariadb": "percona-server-8.4", "postgres": "postgres-18", "pg17-baseline": "pg17_standalone", "citus": "citus_coord", "yt-cluster": "yt3"} {
+	for topo, s := range map[string]string{"mariadb": "percona-server-8.4", "postgres": "postgres-19", "pg17-baseline": "pg17_standalone", "pg19-streaming": "pg19_stream_primary", "pg19-logical": "haproxy_pg19_logical", "pg19-birep": "pg19_birep_node2", "citus": "citus_coord", "yt-cluster": "yt3"} {
 		must(e.GenerateTopologyCerts(topo))
 		if !strings.Contains(strings.Join(readC(topoMap[topo].sub, topoMap[topo].srvCert).DNSNames, ","), s) {
 			t.Fatalf("%s missing %s", topo, s)
