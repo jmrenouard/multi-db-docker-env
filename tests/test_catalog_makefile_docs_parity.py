@@ -82,8 +82,8 @@ class TestCatalogMakefileDocsParity(unittest.TestCase):
         cls.active_envs = _parse_active_envs()
         cls.makefile_text = MAKEFILE.read_text(encoding="utf-8")
 
-    def test_active_catalog_count_is_35(self) -> None:
-        self.assertEqual(len(self.active_envs), 35)
+    def test_active_catalog_count_is_36(self) -> None:
+        self.assertEqual(len(self.active_envs), 36)
         m = {e["id"]: e["entry"] for e in self.active_envs}
         self.assertTrue(all(e["entry"].get("nodes") for e in self.active_envs))
         self.assertTrue(m["bucardo"].get("compose_build") and all(m[i].get("tls_dir") and len(m[i]["nodes"]) == 3 and m[i]["proxies"] for i in ("galera", "repli", "innodb", "innodb97", "patroni", "pgpool", "mongo", "mongo8")))

@@ -87,6 +87,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-425 -- Register `pg19-birep` in Catalog & Topology (`#1195`)
+- **Meta**: `2026-12-24` | `#1195` | `feat/issue-1195-pg19-catalog-birep` | registered `pg19-birep` (`36` active envs, `24` clusters, `24` TLS dirs) in `catalog*.go`, `topology_test.go` (`25`), `main_test.go`, `ops_test.go`, `test_catalog_makefile_docs_parity.py`; `make test-config` & `go test` pass (`Closes #1195`).
+
 ### ACT-424 -- Register `pg19-logical` in Catalog & Topology (`#1195`)
 - **Meta**: `2026-12-24` | `#1195` | `feat/issue-1195-pg19-catalog-logical` | registered `pg19-logical` (`34 -> 35` active envs, `22 -> 23` clusters, `23` catalog TLS dirs) in `pkg/catalog/catalog*.go`, `topology_test.go` (`24`), `main_test.go`, `ops_test.go`, and `test_catalog_makefile_docs_parity.py`; `make test-config`, `go test ./...`, and `unittest` pass (`< 15K`; `pg19-birep` follows in PR 4c).
 
