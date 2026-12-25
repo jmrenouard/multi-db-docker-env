@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-441 -- Switch YugabyteDB HAProxy Health Check to HTTP `:9000` (`#1235`)
+- **Meta**: `2026-12-25` | `#1235` | `fix/issue-1235-yb-haproxy-httpchk` | COMPLETED: replaced `option pgsql-check user yugabyte` in `conf/haproxy/yugabyte.cfg` with `option httpchk` (`port 9000`, `GET /api/v1/health-check`, `status 200`), updated `tests/test_repo_static.py`, and added static guard in `tests/test_pg_libs.py`; `unittest` & `go test ./...` pass (`Closes #1235`).
+
 ### ACT-440 -- Post-Conflict `probe_sub_stats` (`#1232`)
 - `2026-12-25` (`#1232`): 4-tuple `probe_pg_features`, post-`T12` `probe_sub_stats` (`DISABLE`/`ENABLE`, poll, `FAIL`), tests pass (`Closes #1232`).
 
