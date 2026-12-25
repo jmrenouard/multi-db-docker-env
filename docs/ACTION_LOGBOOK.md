@@ -84,9 +84,12 @@
 
 | Action ID | Date / Time (ISO) | Issue / Branch | Status | Request, Ongoing Changes & Expected Results |
 | :--- | :--- | :--- | :--- | :--- |
-| `ACT-437` | `2026-12-24` | `#1228` | `IN PROGRESS` | `lim_uq` `_dtable` + YT `55409` fix. |
+| *None* | — | — | — | All current actions are completed and archived below. |
 
 ## 2. Completed Actions (`COMPLETED`)
+
+### ACT-442 -- Archive `ACT-437`, Align YT `1.21.23` Comments, and Sync `Changelog` (`#1237`)
+- **Meta**: `2026-12-25` | `#1237` | `docs/issue-1237-logbook-yt-sync` | COMPLETED: moved `ACT-437` (`#1228`, PR `#1229` `2f5846f`) to Completed, updated `1.21.3` -> `1.21.23` comments/logs in `scripts/yt_cluster/setup_yt_cluster.sh` and `tests/test_yt_cluster.sh`, and synced `Changelog` `2.8.0` with post-tag PRs (`#1228`–`#1237`); `make test-config` and `unittest` pass (`Closes #1237`).
 
 ### ACT-441 -- Switch YugabyteDB HAProxy Health Check to HTTP `:9000` (`#1235`)
 - **Meta**: `2026-12-25` | `#1235` | `fix/issue-1235-yb-haproxy-httpchk` | COMPLETED: replaced `option pgsql-check user yugabyte` in `conf/haproxy/yugabyte.cfg` with `option httpchk` (`port 9000`, `GET /api/v1/health-check`, `status 200`), updated `tests/test_repo_static.py`, and added static guard in `tests/test_pg_libs.py`; `unittest` & `go test ./...` pass (`Closes #1235`).
@@ -99,6 +102,9 @@
 
 ### ACT-438 -- Fix `cockroach` `init_ds`, `pg-birep` `run_sb`, and Docs SFTP Timeout (`#1230`)
 - **Meta**: `2026-12-24` | `#1230` | `fix/issue-1230-crdb-birep-sftp` | COMPLETED: replaced `pgbench -i` in `init_ds` for `cockroach*` with `_sql_seed` batched `generate_series` inserts + `ANALYZE`, extended `run_sb(..., hs=None)` + `bench_pg_multimaster.sh` for `pg-birep` `sbtest*` schema sync and subscription guards, raised `docs-publish.yml` `deploy-ionos` `timeout-minutes` to `25`, and added unit tests (`tests/test_pg_libs.py`); `unittest`, `go test ./...`, and `tests/test_config.sh` pass (`Closes #1230`).
+
+### ACT-437 -- Propagate `lim_uq` via `_dtable` and Add SQLSTATE `55409` `yt_retry` Fallback (`#1228`)
+- **Meta**: `2026-12-24` | `#1228` | `fix/issue-1228-limits-uq-yt-55409` | COMPLETED (PR `#1229` `2f5846f`): propagated `lim_uq` via `_dtable` in `bench_pg_lib.py`, `bench_pg_optimized_lib.py`, and `test_pg_limits_probes.py`, added SQLSTATE `55409` `yt_retry` fallback in `bench_yt_runner.sh`, and updated `tests/test_pg_libs.py` and `docs/RCA_REGISTER.md` (`Closes #1228`).
 
 ### ACT-436 -- M4 EN/FR Documentation Alignment & `v2.8.0` Release Sync (`#1216`)
 - **Meta**: `2026-12-24` | `#1216` | COMPLETED across PRs `#1217`–`#1226` and PR 2 (`chore/issue-1216-release-v2.8.0`): aligned `README*.md`, `ROADMAP.md`, `POTENTIAL_ISSUES.md`, `docs/index*.md`, and EN/FR Diataxis `docs/01..04*` (`36` active envs, `24` TLS dirs, `32` E2E images, `16` PG stacks, PG 19, upgraded third-party versions, Bucardo PG 19 `escape_string_warning` incompatibility `RCA-181`), bumped `VERSION`/`cmd/mdb/main.go`/`Changelog` (`2.8.0`), rotated `Changelog` (`<= 600` lines); `release_notes.py --tag v2.8.0 --check`, `make build-go`, `make test-config`, `go test ./...`, and `unittest` pass (`Closes #1216`).
