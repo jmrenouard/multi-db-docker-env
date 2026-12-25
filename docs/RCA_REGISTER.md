@@ -1367,6 +1367,9 @@
 ### RCA-191 -- PG 18/19 Limits PACELC, `L1`/`T18`, `io_workers`, and Conflict Stats (`#1232`)
 - `2026-12-25` (`ACT-439`): Fixed `AP / PA+EL`, `pg19-birep` `L1` (`EXPECTED_LIMITATION` — `REFRESH SEQUENCES` is snapshot-only), `log_uni` `L1`/`T18` labeling, and PG 19 `io_min_workers`/`io_max_workers`; post-conflict `probe_sub_stats` follows in PR 2.
 
+### RCA-192 -- `pg{18,19}_conflict_stats` (`#1232`)
+- `2026-12-25` (`ACT-440`): Post-`T12` `probe_sub_stats` (4-tuple, baseline poll, `DISABLE`/`ENABLE`, `FAIL`).
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

@@ -801,25 +801,28 @@ class TestPgLimitsProbes(unittest.TestCase):
             qlog.append(q)
             return "PostgreSQL 19.0 (Debian 19.0) on x" if "version" in q else ("2" if "io_min" in q else ("4" if "io_max" in q else ("replica" if "wal_level" in q else ("0/16B" if "wal_lsn" in q else "1"))))
         with patch.object(lp, "pq", side_effect=q19), patch.object(lp, "pq_raw", return_value=(0, "", "", "")), patch.object(lp, "wait_eq", return_value=(True, 1.0)):
-            v19, a19, u19, c19, _ = lp.probe_pg_features("19", "single", [n1], st19)
+            pf = lp.probe_pg_features; v19, a19, u19, _ = pf("19", "single", [n1], st19)
             self.assertIn("REPACK (CONCURRENTLY) lim_repk;", qlog); qlog.clear()
-            _, a19p, _, _, _ = lp.probe_pg_features("19", "phys_async", [n1, n2], st19)
+            a19p = pf("19", "phys_async", [n1, n2], st19)[1]
             self.assertLess(next(i for i, q in enumerate(qlog) if "INSERT INTO lim_u7" in q), next(i for i, q in enumerate(qlog) if "WAIT FOR LSN" in q))
-            _, _, u19b, cb, eb = lp.probe_pg_features("19", "birep", [n1, n2], st19)
-            self.assertTrue(v19.startswith("PostgreSQL 19.0") and "REPACK(CONCURRENTLY)=PASS" in a19 and "WAIT_FOR_LSN=PASS" in a19p and "uuidv7()" in u19 and c19.startswith("N/A") and "50/50" in u19b and "VERIFIED:" in cb and "FOR ALL SEQUENCES" in eb)
+            u19b, eb = pf("19", "birep", [n1, n2], st19)[2:]
+            self.assertTrue(v19.startswith("PostgreSQL 19.0") and "REPACK(CONCURRENTLY)=PASS" in a19 and "WAIT_FOR_LSN=PASS" in a19p and "uuidv7()" in u19 and "50/50" in u19b and "FOR ALL SEQUENCES" in eb)
         with patch.object(lp, "pq", side_effect=q19), patch.object(lp, "pq_raw", return_value=(0, "", "", "")), patch.object(lp, "wait_eq", return_value=(False, 20.0)):
-            _, _, uf_b, _, _ = lp.probe_pg_features("19", "birep", [n1, n2], st19); _, _, uf_p, _, _ = lp.probe_pg_features("19", "phys_async", [n1, n2], st19)
+            uf_b, uf_p = pf("19", "birep", [n1, n2], st19)[2], pf("19", "phys_async", [n1, n2], st19)[2]
             self.assertTrue(uf_b.startswith("FAIL:") and uf_p.startswith("FAIL:"))
         q18 = lambda _n, q: "PostgreSQL 18.7 (Debian 18.7) on x" if "version" in q else ("3" if "io_workers" in q else "1")
         with patch.object(lp, "pq", side_effect=q18), patch.object(lp, "pq_raw", return_value=(1, "", "err", "42601")), patch.object(lp, "wait_eq", return_value=(True, 1.0)):
-            v18, a18, _, _, e18 = lp.probe_pg_features("18", "log_uni", [n1, n2], st18)
+            v18, a18, _, e18 = pf("18", "log_uni", [n1, n2], st18)
             self.assertTrue(v18.startswith("PostgreSQL 18.7") and "workers=3" in a18 and "42601" in e18 and "42601" in st18)
         lq,sn,mc,F5,SN,po,yc,nn,at,ae,cp=[],[],[0],type("F5",(Exception,),{"sqlstate":"55409"}),types.SimpleNamespace,patch.object,"yt-cluster",lambda *_:None,self.assertTrue,self.assertEqual,sp.CompletedProcess([],0,"9|1|0|2|4|0|6|2|4\n","")
         with po(lp,"pq",side_effect=lambda n,q,**_:lq.append((n["ct"],q)) or ""),po(lp,"pq_raw",side_effect=[(1,"","","55000"),(1,"","","23505")]),po(lp,"wait_eq",return_value=(True,1.0)):
             lim=lp.probe_limits_l1_l8("19","birep",[n1,n2],st19); at("FOR ALL SEQUENCES" in lim["l1"] and "55000" in lim["l2"] and "23505" in st19 and [c for c,q in lq if "lim_uq(" in q]==["n1","n2"])
-        at("io_min_workers=2 io_max_workers=4" in a19 and lim["l1"].startswith("EXPECTED_LIMITATION:"))
-        with po(lp,"pq",return_value=""),po(lp,"pq_raw",return_value=(0,"","","")),po(lp,"wait_eq",return_value=(True,1.0)):
-            at(lp.probe_limits_l1_l8("19","log_uni",[n1,n2],st19)["l1"].startswith("PASS (manual REFRESH SEQUENCES):"))
+        at("io_min_workers=2 io_max_workers=4" in a19 and lim["l1"].startswith("EXPECTED_LIMITATION:")); lq.clear()
+        ps, fps = lp.probe_sub_stats, lambda n, q, **_: (lq.append(q), "2|1" if "differs FROM" in q else "0|2|0|0|3|0")[1]
+        with po(lp, "pq", side_effect=fps), po(lp, "pq_raw", return_value=(0, "", "", "")), po(lp, "wait_eq", side_effect=lambda _n, q, *_: (lq.append(q), (True, 1.0))[1]):
+            at(lp.probe_limits_l1_l8("19", "log_uni", [n1, n2], st19)["l1"].startswith("PASS (manual REFRESH SEQUENCES):") and ps("19", "single", [n1]).startswith("N/A") and "confl_delete_missing=3" in ps("19", "log_uni", [n1, n2]) and "confl_update_origin_differs=2" in ps("19", "birep", [n1, n2]))
+            sq = "\n".join(lq); at("missing>2)::int" in sq and "differs>1" in sq and sq.index("DISABLE;") < sq.index("SET v='n2'") < sq.index("ENABLE;"))
+        with po(lp, "pq", return_value=""), po(lp, "pq_raw"), po(lp, "wait_eq", return_value=(False, 10.0)): at(ps("18", "log_uni", [n1, n2]).startswith("FAIL: timeout (empty)"))
         mkc=lambda h:SN(closed=0,broken=0,cursor=lambda:SN(execute=lambda s,p=():(sn.append((h,s,p)),(_ for _ in ()).throw(F5()) if "branches" in s and len(sn)==4 else None)),commit=nn,rollback=nn,close=nn)
         with patch.dict(sys.modules,{"psycopg":SN(Error=F5,connect=lambda **k:mkc(k["host"]))}),patch("threading.Thread",lambda target,args:SN(start=lambda:(mc.__setitem__(0,0),target(*args)),join=nn)),patch("time.monotonic",side_effect=lambda:0.0 if(mc.__setitem__(0,mc[0]+1) or mc[0]<6)else 9.0):
             for md,av in(("a",("yt1","2")),("b1",("yt1,yt2","1","50"))):
@@ -875,8 +878,8 @@ class TestPgLimitsLib(unittest.TestCase):
             with patch.multiple(ll, **ok_s, probe_pg_features=lambda *_: (_ for _ in ()).throw(RuntimeError("boom"))):
                 self.assertRaises(RuntimeError, ll.probe_topology, "19", sp19_l, Path(tmp)); self.assertTrue(eps and any("down" in c and "-v" in c for c in cmds))
             ok_f = lambda *_: "ok"
-            with patch.multiple(ll, **ok_s, probe_pg_features=lambda *_: ("v", "a", "u", "c", "e"), probe_limits_l1_l8=lambda *_: {f"l{i}": "ok" for i in range(1, 9)}, run_t11_bulk=ok_f, run_t12_tombstone=lambda *a, **kw: tcalls.append(kw) or "ok", run_t13_fk_race=ok_f, run_t14_fidelity=ok_f, probe_t15_t18=lambda *_: {f"t{i}": "ok" for i in range(15, 19)}):
-                rk = ll.probe_topology("19", sp19_l, Path(tmp)); self.assertEqual((len(rk), rk["topology"], icalls[-1][1].get("log_sub"), tcalls[-1].get("log_sub")), (26, "pg19-logical", "sub_pg19_logical", "sub_pg19_logical"))
+            with patch.multiple(ll, **ok_s, probe_pg_features=lambda *_: ("v", "a", "u", "e"), probe_limits_l1_l8=lambda *_: {f"l{i}": "ok" for i in range(1, 9)}, run_t11_bulk=ok_f, run_t12_tombstone=lambda *a, **kw: tcalls.append(kw) or "ok", run_t13_fk_race=ok_f, run_t14_fidelity=ok_f, probe_t15_t18=lambda *_: {f"t{i}": "ok" for i in range(15, 19)}, probe_sub_stats=lambda *_: f"VERIFIED:{len(tcalls)}"):
+                rk = ll.probe_topology("19", sp19_l, Path(tmp)); self.assertEqual((len(rk), rk["topology"], rk["pg19_conflict_stats"], icalls[-1][1].get("log_sub"), tcalls[-1].get("log_sub")), (26, "pg19-logical", "VERIFIED:1", "sub_pg19_logical", "sub_pg19_logical"))
             with patch.object(ll, "probe_topology", side_effect=lambda v, s, _r: dict(zip(ll.cols_for_version(v), [s["topology"], s["solution_name"], *(["ok"] * 24)]))):
                 self.assertEqual([ll.main(["--version", v, "--out-dir", tmp, "--topologies", t]) for v, t in (("19", "pg19-standalone"), ("19", "pg19-logical"), ("18", "pg18-standalone"))], [0, 0, 0])
             with (Path(tmp) / "functional_limits_pg19.csv").open(encoding="utf-8", newline="") as f: r19 = list(csv.DictReader(f))
