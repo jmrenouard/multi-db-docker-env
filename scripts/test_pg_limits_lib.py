@@ -38,7 +38,7 @@ def specs_for_version(ver: str, pw: str) -> list[dict]:
     sp = lambda t, sol, cap, kind, cf, svcs, setup, cts: {"topology": t, "solution_name": sol, "nodes_cnt": str(len(cts)), "cap_pacelc": cap, "kind": kind, "cf": cf, "svcs": svcs, "setup": setup, "kill_ct": cts[0], "nodes": [{"ct": c, "host": c, "port": 5432, "user": "postgres", "pw": pw} for c in cts]}
     return [
         sp(f"pg{ver}-standalone", f"{p} Standalone", "CA (Single Node)", "single", s_cf, [f"pg{ver}_standalone"], None, [f"pg{ver}_standalone"]),
-        sp(f"pg{ver}-async-streaming", f"{p} Async Physical Streaming", "AP / PC+EL (Async WAL)", "phys_async", s_cf, [], ["bash", f"scripts/pg{ver}_streaming/setup_pg{ver}_streaming.sh", "async"], st),
+        sp(f"pg{ver}-async-streaming", f"{p} Async Physical Streaming", "AP / PA+EL (Async WAL)", "phys_async", s_cf, [], ["bash", f"scripts/pg{ver}_streaming/setup_pg{ver}_streaming.sh", "async"], st),
         sp(f"pg{ver}-sync-streaming", f"{p} Sync Physical Streaming", "CP / PC+EC (Sync WAL)", "phys_sync", s_cf, [], ["bash", f"scripts/pg{ver}_streaming/setup_pg{ver}_streaming.sh", "sync"], st),
         sp(f"pg{ver}-logical", f"{p} Native Uni-Directional Logical", "AP / PA+EL (Logical)", "log_uni", f"docker-compose-pg{ver}-logical.yml", [], ["bash", f"scripts/pg{ver}_logical/setup_pg{ver}_logical.sh"], [f"pg{ver}_logical_pub", f"pg{ver}_logical_sub"]),
         sp(f"pg{ver}-birep", f"{p} Native Bidirectional Logical", "AP / PA+EL (Bidirectional)", "birep", f"docker-compose-pg{ver}-birep.yml", [], ["bash", f"scripts/pg{ver}_birep/setup_pg{ver}_birep.sh"], [f"pg{ver}_birep_node1", f"pg{ver}_birep_node2"]),

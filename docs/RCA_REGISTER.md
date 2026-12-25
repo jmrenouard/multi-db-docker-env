@@ -1364,6 +1364,9 @@
 ### RCA-190 -- `pg-birep` `run_sb` Missing Peer Schema Sync (`#1230`)
 - `2026-12-24` (`ACT-438`): `run_sb` in `bench_pg_multimaster.sh` created `sbtest1..4` on `node1` only while `pub_birep` publishes `FOR ALL TABLES`, stalling `node2` apply worker and `reset_ds`; extended `run_sb(..., hs=None)` to sync `sbtest*` via `pg_dump -s`, refresh subscriptions, and `wait_wal_replay` + `drop_sb_sub` after cleanup.
 
+### RCA-191 -- PG 18/19 Limits PACELC, `L1`/`T18`, `io_workers`, and Conflict Stats (`#1232`)
+- `2026-12-25` (`ACT-439`): Fixed `AP / PA+EL`, `pg19-birep` `L1` (`EXPECTED_LIMITATION` — `REFRESH SEQUENCES` is snapshot-only), `log_uni` `L1`/`T18` labeling, and PG 19 `io_min_workers`/`io_max_workers`; post-conflict `probe_sub_stats` follows in PR 2.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

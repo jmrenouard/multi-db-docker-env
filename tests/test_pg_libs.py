@@ -817,6 +817,9 @@ class TestPgLimitsProbes(unittest.TestCase):
         lq,sn,mc,F5,SN,po,yc,nn,at,ae,cp=[],[],[0],type("F5",(Exception,),{"sqlstate":"55409"}),types.SimpleNamespace,patch.object,"yt-cluster",lambda *_:None,self.assertTrue,self.assertEqual,sp.CompletedProcess([],0,"9|1|0|2|4|0|6|2|4\n","")
         with po(lp,"pq",side_effect=lambda n,q,**_:lq.append((n["ct"],q)) or ""),po(lp,"pq_raw",side_effect=[(1,"","","55000"),(1,"","","23505")]),po(lp,"wait_eq",return_value=(True,1.0)):
             lim=lp.probe_limits_l1_l8("19","birep",[n1,n2],st19); at("FOR ALL SEQUENCES" in lim["l1"] and "55000" in lim["l2"] and "23505" in st19 and [c for c,q in lq if "lim_uq(" in q]==["n1","n2"])
+        at("io_min_workers=2 io_max_workers=4" in a19 and lim["l1"].startswith("EXPECTED_LIMITATION:"))
+        with po(lp,"pq",return_value=""),po(lp,"pq_raw",return_value=(0,"","","")),po(lp,"wait_eq",return_value=(True,1.0)):
+            at(lp.probe_limits_l1_l8("19","log_uni",[n1,n2],st19)["l1"].startswith("PASS (manual REFRESH SEQUENCES):"))
         mkc=lambda h:SN(closed=0,broken=0,cursor=lambda:SN(execute=lambda s,p=():(sn.append((h,s,p)),(_ for _ in ()).throw(F5()) if "branches" in s and len(sn)==4 else None)),commit=nn,rollback=nn,close=nn)
         with patch.dict(sys.modules,{"psycopg":SN(Error=F5,connect=lambda **k:mkc(k["host"]))}),patch("threading.Thread",lambda target,args:SN(start=lambda:(mc.__setitem__(0,0),target(*args)),join=nn)),patch("time.monotonic",side_effect=lambda:0.0 if(mc.__setitem__(0,mc[0]+1) or mc[0]<6)else 9.0):
             for md,av in(("a",("yt1","2")),("b1",("yt1,yt2","1","50"))):
@@ -843,7 +846,7 @@ class TestPgLimitsProbes(unittest.TestCase):
             return (1, "", "err", "23505") if ("failover" in q and len(rlog) > 2) else (0, "76", "", "")
         with patch.object(lp, "PsqlConn", return_value=fake_c), patch.object(lp, "pq", side_effect=fpq), patch.object(lp, "pq_raw", side_effect=fraw), patch.object(lp, "wait_eq", return_value=(True, 1.0)), patch.object(lp, "wait_ready"), patch.object(lp, "sh"), patch.object(lp.time, "sleep"), patch.object(lp.threading, "Thread", return_value=th_c):
             r19 = lp.probe_t15_t18("19", "log_uni", nodes, "n1", set())
-            self.assertTrue(r19["t18"].startswith("PASS:") and "p50=" in r19["t15"] and r19["t16"].startswith("PASS:") and r19["t17"].startswith("PASS:"))
+            self.assertTrue(r19["t18"].startswith("PASS (manual REFRESH SEQUENCES):") and "p50=" in r19["t15"] and r19["t16"].startswith("PASS:") and r19["t17"].startswith("PASS:"))
             self.assertTrue(any("FOR ALL SEQUENCES" in q for q in qlog) and any("sslmode=verify-ca" in q for q in qlog) and "ALTER SUBSCRIPTION lim_seq18_sub REFRESH SEQUENCES;" in qlog and "DROP SUBSCRIPTION IF EXISTS lim_seq18_sub;" in rlog)
             r_s = lp.probe_t15_t18("19", "single", [nodes[0]], "n1", set()); r_p = lp.probe_t15_t18("19", "phys_async", nodes, "n1", set())
             st18 = set(); r18 = lp.probe_t15_t18("18", "birep", nodes, "n1", st18)
@@ -860,6 +863,7 @@ class TestPgLimitsLib(unittest.TestCase):
         self.assertRaises(ValueError, ll.cols_for_version, "17")
         s18, s19 = ll.specs_for_version("18", "pw"), ll.specs_for_version("19", "pw")
         self.assertEqual([s["topology"] for s in s18 + s19], [f"pg{v}-{x}" for v in (18, 19) for x in xs])
+        self.assertEqual((s18[1]["cap_pacelc"], s19[1]["cap_pacelc"]), ("AP / PA+EL (Async WAL)", "AP / PA+EL (Async WAL)"))
         cmds, eps, icalls, tcalls, sp19_l, ns = [], [], [], [], s19[3], types.SimpleNamespace(stdout="net\n")
         q_ext, nd = [], lambda ct: {"ct": ct, "host": ct, "port": 5432, "user": "postgres", "pw": "pw"}
         with patch.object(ext, "pq", side_effect=lambda _n, q, **_k: q_ext.append(q) or "x"), patch.object(ext, "wait_eq", return_value=(True, 1.0)), patch.object(ext.time, "sleep"):
