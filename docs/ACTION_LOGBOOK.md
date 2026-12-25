@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-439 -- Fix PG 18/19 Limits Probes Part 1 (`#1232`)
+- **Meta**: `2026-12-25` | `#1232` | COMPLETED: fixed `AP / PA+EL`, `pg19-birep` `L1` `EXPECTED_LIMITATION`, `log_uni` `L1`/`T18` `manual REFRESH SEQUENCES`, PG 19 `io_min_workers`/`io_max_workers`; `unittest` & `go test` pass (`Refs #1232`; `probe_sub_stats` follows in PR 2).
+
 ### ACT-438 -- Fix `cockroach` `init_ds`, `pg-birep` `run_sb`, and Docs SFTP Timeout (`#1230`)
 - **Meta**: `2026-12-24` | `#1230` | `fix/issue-1230-crdb-birep-sftp` | COMPLETED: replaced `pgbench -i` in `init_ds` for `cockroach*` with `_sql_seed` batched `generate_series` inserts + `ANALYZE`, extended `run_sb(..., hs=None)` + `bench_pg_multimaster.sh` for `pg-birep` `sbtest*` schema sync and subscription guards, raised `docs-publish.yml` `deploy-ionos` `timeout-minutes` to `25`, and added unit tests (`tests/test_pg_libs.py`); `unittest`, `go test ./...`, and `tests/test_config.sh` pass (`Closes #1230`).
 

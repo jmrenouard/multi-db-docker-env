@@ -28,8 +28,8 @@ def probe_pg_features(ver: str, kind: str, nodes: list[dict], st_set: set[str]) 
     n1, raw_v = nodes[0], pq(nodes[0], "SELECT version();")
     m = re.search(r"PostgreSQL\s+[0-9.]+\s+\([^)]+\)", raw_v)
     pg_ver = m.group(0) if m else raw_v.split(" on ")[0]
-    w_s = f"{pq(n1, 'SHOW io_min_workers;')}..{pq(n1, 'SHOW io_max_workers;')}" if ver == "19" else pq(n1, "SHOW io_workers;")
-    aio = f"io_method={pq(n1, 'SHOW io_method;')} (workers={w_s}) data_checksums={pq(n1, 'SHOW data_checksums;')}"
+    w_s = f"io_min_workers={pq(n1, 'SHOW io_min_workers;')} io_max_workers={pq(n1, 'SHOW io_max_workers;')}" if ver == "19" else f"workers={pq(n1, 'SHOW io_workers;')}"
+    aio = f"io_method={pq(n1, 'SHOW io_method;')} ({w_s}) data_checksums={pq(n1, 'SHOW data_checksums;')}"
     if ver == "19" and kind == "single":
         ewl0 = pq(n1, "SHOW effective_wal_level;")
         pq(n1, "SELECT pg_create_logical_replication_slot('lim_dyn_slot','pgoutput');")
@@ -71,7 +71,8 @@ def probe_pg_features(ver: str, kind: str, nodes: list[dict], st_set: set[str]) 
 def probe_limits_l1_l8(ver: str, kind: str, nodes: list[dict], st_set: set[str]) -> dict[str, str]:
     """Run L1-L8 consistency, DDL, lock, and availability probes."""
     n1, n2 = nodes[0], (nodes[1] if len(nodes) > 1 else nodes[0])
-    res = {"l1": "N/A: single sequence" if kind == "single" else ("PASS: physical WAL preserves seq across pg_promote" if kind in ("phys_async", "phys_sync") else ("PASS: FOR ALL SEQUENCES / REFRESH SEQUENCES" if ver == "19" else "EXPECTED_LIMITATION: seq non-sync (23505)"))}
+    l1_log = "EXPECTED_LIMITATION: concurrent SERIAL still hits 23505 (FOR ALL SEQUENCES is snapshot-only via REFRESH SEQUENCES; use uuidv7() or stepped strides)" if (ver == "19" and kind == "birep") else ("PASS (manual REFRESH SEQUENCES): snapshot seq sync via FOR ALL SEQUENCES" if ver == "19" else "EXPECTED_LIMITATION: seq non-sync (23505)")
+    res = {"l1": "N/A: single sequence" if kind == "single" else ("PASS: physical WAL preserves seq across pg_promote" if kind in ("phys_async", "phys_sync") else l1_log)}
     _dtable(nodes, kind, ver, "lim_nk", "k INT,v INT")
     pq(n1, "INSERT INTO lim_nk VALUES(1,10);")
     rc2, _, _, ss2 = pq_raw(n1, "UPDATE lim_nk SET v=20 WHERE k=1;")
@@ -193,7 +194,7 @@ def probe_t15_t18(ver: str, kind: str, nodes: list[dict], kill_ct: str, st_set: 
             if ver == "19" and not (ok50 and ok75):
                 t18 = f"FAIL: REFRESH SEQUENCES timeout (ok50={ok50}, ok75={ok75}; seq={lv2})"
             else:
-                t18 = f"EXPECTED_LIMITATION: peer seq stuck at {lv2} -> SQLSTATE {st}" if rc != 0 else f"PASS: peer seq={lv2} next_id={nxt}"
+                t18 = f"EXPECTED_LIMITATION: peer seq stuck at {lv2} -> SQLSTATE {st}" if rc != 0 else (f"PASS (manual REFRESH SEQUENCES): peer seq={lv2} next_id={nxt}" if ver == "19" else f"PASS: peer seq={lv2} next_id={nxt}")
         finally:
             if ver == "19":
                 pq_raw(n2, "DROP SUBSCRIPTION IF EXISTS lim_seq18_sub;")
