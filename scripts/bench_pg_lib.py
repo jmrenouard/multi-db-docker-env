@@ -145,6 +145,15 @@ def mk_scripts():
     sp.run(["docker", "exec", "-i", "bench_client", "bash", "-c", "cat>/tmp/s_hot.sql"], input=hot, text=True, check=True)
 
 
+def _sql_seed(h, pt, u, pw, sc, na):
+    """Seed pgbench tables via batched SQL INSERTs for CockroachDB compatibility."""
+    pq(h, pt, u, pw, f"INSERT INTO {B}branches(bid,bbalance,filler) SELECT g,0,repeat(' ',88) FROM generate_series(1,{sc}) g;")
+    pq(h, pt, u, pw, f"INSERT INTO {B}tellers(tid,bid,tbalance,filler) SELECT g,(g-1)//10+1,0,repeat(' ',84) FROM generate_series(1,{10*sc}) g;")
+    for lo in range(1, na + 1, 50000):
+        pq(h, pt, u, pw, f"INSERT INTO {B}accounts(aid,bid,abalance,filler) SELECT g,(g-1)//100000+1,0,repeat(' ',84) FROM generate_series({lo},{min(lo+49999,na)}) g;")
+    pq(h, pt, u, pw, f"ANALYZE {B}branches; ANALYZE {B}tellers; ANALYZE {B}accounts;")
+
+
 def init_ds(t, hs, pt, u, pw, sc, na):
     h1 = hs[0]
     pbi = ["pgbench", "-U", u, "-d", "labdb", "-i", "-s", str(sc), "-I", "g", "-n", "-q"]
@@ -185,7 +194,10 @@ def init_ds(t, hs, pt, u, pw, sc, na):
     elif t == "citus":
         for tbl, col in (("branches", "bid"), ("tellers", "tid"), ("accounts", "aid"), ("history", "aid")):
             pq(h1, pt, u, pw, f"SELECT create_distributed_table('{B}{tbl}','{col}');")
-    bc([*pbi, "-h", h1, "-p", str(pt)], pw)
+    if t.startswith("cockroach"):
+        _sql_seed(h1, pt, u, pw, sc, na)
+    else:
+        bc([*pbi, "-h", h1, "-p", str(pt)], pw)
     if t == "pgedge":
         for n in hs[1:]:
             wcnt(n, pt, u, pw, f"{B}accounts", na)
@@ -396,24 +408,40 @@ def conv_chk(t, ok, hs, pt, u, pw, single_primary=None, wait_s=25, short_notes=F
     return st, dr, note
 
 
-def run_sb(t, h1, pt, u, pw, sc, logf):
+def run_sb(t, h1, pt, u, pw, sc, logf, hs=None):
     """Execute sysbench oltp_read_write inside bench_client."""
     pwa = '--pgsql-password="$PGPASSWORD" ' if pw else ""
     base = f"sysbench oltp_read_write --db-driver=pgsql --pgsql-host={shlex.quote(str(h1))} --pgsql-port={pt} --pgsql-user={shlex.quote(str(u))} {pwa}--pgsql-db=labdb --tables=4 --table-size=10000"
+    birep = (t == "pg-birep" and bool(hs) and len(hs) >= 2)
     bc(["bash", "-c", f"{base} cleanup >/dev/null 2>&1||true"], pw)
+    if birep:
+        drop_sb_sub(hs, pt, u, pw, "sub_from_node1", birep=True)
     if bc(["bash", "-c", f"{base} prepare >/tmp/sb_p.out 2>&1"], pw, chk=False).returncode:
         return row(t, "E_sysbench_oltp_rw", sc, 8, 20, 0, 0, 0, 0, 0, 0, 0, 0, "EXPECTED_LIMITATION_UNSUPPORTED", 0, "prepare: " + bc(["head", "-n", "4", "/tmp/sb_p.out"], chk=False).stdout.replace("\n", " ").strip())
-    if t == "citus":
-        for i in range(1, 5):
-            pq(h1, pt, u, pw, f"SELECT create_distributed_table('sbtest{i}','id');")
-    note = "oltp_read_write tables=4 size=10000"
-    if bc(["bash", "-c", f"{base} --threads=8 --time=20 run >/tmp/sb_r.out 2>&1"], pw, chk=False).returncode:
-        note = "auto ps failed; retried --db-ps-mode=disable"
-        if bc(["bash", "-c", f"{base} --threads=8 --time=20 --db-ps-mode=disable run >/tmp/sb_r.out 2>&1"], pw, chk=False).returncode:
-            return row(t, "E_sysbench_oltp_rw", sc, 8, 20, 0, 0, 0, 0, 0, 0, 0, 0, "EXPECTED_LIMITATION_UNSUPPORTED", 0, "run: " + bc(["tail", "-n", "4", "/tmp/sb_r.out"], chk=False).stdout.replace("\n", " ").strip())
-    s = bc(["cat", "/tmp/sb_r.out"]).stdout
-    wlog(logf, s)
-    bc(["bash", "-c", f"{base} cleanup >/dev/null 2>&1||true"], pw)
+    try:
+        if t == "citus":
+            for i in range(1, 5):
+                pq(h1, pt, u, pw, f"SELECT create_distributed_table('sbtest{i}','id');")
+        elif birep:
+            bc(["bash", "-c", f"set -o pipefail; pg_dump -h {shlex.quote(str(h1))} -p {pt} -U {shlex.quote(str(u))} -d labdb -s -t 'sbtest*' | psql -h {shlex.quote(str(hs[1]))} -p {pt} -U {shlex.quote(str(u))} -d labdb -v ON_ERROR_STOP=1 >/dev/null"], pw)
+            ref_sub(hs[1], pt, u, pw, "sub_from_node1", "true")
+            wait_sub_ready(hs[1], pt, u, pw, "sub_from_node1")
+            ref_sub(hs[0], pt, u, pw, "sub_from_node2")
+        note = "oltp_read_write tables=4 size=10000"
+        if bc(["bash", "-c", f"{base} --threads=8 --time=20 run >/tmp/sb_r.out 2>&1"], pw, chk=False).returncode:
+            note = "auto ps failed; retried --db-ps-mode=disable"
+            if bc(["bash", "-c", f"{base} --threads=8 --time=20 --db-ps-mode=disable run >/tmp/sb_r.out 2>&1"], pw, chk=False).returncode:
+                return row(t, "E_sysbench_oltp_rw", sc, 8, 20, 0, 0, 0, 0, 0, 0, 0, 0, "EXPECTED_LIMITATION_UNSUPPORTED", 0, "run: " + bc(["tail", "-n", "4", "/tmp/sb_r.out"], chk=False).stdout.replace("\n", " ").strip())
+        s = bc(["cat", "/tmp/sb_r.out"]).stdout
+        wlog(logf, s)
+    finally:
+        bc(["bash", "-c", f"{base} cleanup >/dev/null 2>&1||true"], pw)
+        if birep:
+            try:
+                wait_wal_replay(h1, pt, u, pw)
+            except Exception:
+                pass
+            drop_sb_sub(hs, pt, u, pw, "sub_from_node1", birep=True)
     tx, q, e, a, p = [re.search(x, s) for x in (r"transactions:\s+(\d+)\s+\(([0-9.]+)", r"queries:\s+\d+\s+\(([0-9.]+)", r"ignored errors:\s+(\d+)", r"avg:\s+([0-9.]+)", r"95th percentile:\s+([0-9.]+)")]
     return row(t, "E_sysbench_oltp_rw", sc, 8, 20, float(tx.group(2)) if tx else 0, float(q.group(1)) if q else 0, float(a.group(1)) if a else 0, 0, float(p.group(1)) if p else 0, int(tx.group(1)) if tx else 0, int(e.group(1)) if e else 0, 0, "PASS", 0, note)
 

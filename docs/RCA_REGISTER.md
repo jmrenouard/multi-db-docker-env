@@ -1358,6 +1358,12 @@
 ### RCA-188 -- YT `55409` (#1228)
 - `2026-12-24` (`ACT-437`): `branches` `55409`; `YT_RETRY_PY` + fallback.
 
+### RCA-189 -- CockroachDB `v26.4.3` `pgbench -i` `COPY WITH (FREEZE ON)` Failure (`#1230`)
+- `2026-12-24` (`ACT-438`): `pgbench 17.11 -i -I g` emits `COPY ... WITH (FREEZE ON)`, which CockroachDB `v26.4.3` rejects; `init_ds` now routes `cockroach*` to batched SQL `generate_series` inserts (`//` integer division) + `ANALYZE` via `_sql_seed`.
+
+### RCA-190 -- `pg-birep` `run_sb` Missing Peer Schema Sync (`#1230`)
+- `2026-12-24` (`ACT-438`): `run_sb` in `bench_pg_multimaster.sh` created `sbtest1..4` on `node1` only while `pub_birep` publishes `FOR ALL TABLES`, stalling `node2` apply worker and `reset_ds`; extended `run_sb(..., hs=None)` to sync `sbtest*` via `pg_dump -s`, refresh subscriptions, and `wait_wal_replay` + `drop_sb_sub` after cleanup.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

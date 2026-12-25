@@ -106,7 +106,7 @@ def run_sysbench_block(t, hs, pt, u, pw, sc, suites, logf=None):
             pq(h1, pt, u, pw, f"SELECT create_distributed_table('sbtest{i}','id');")
     elif t in ("pg17-logical", "pg-birep"):
         sub = "sub_logical" if t == "pg17-logical" else "sub_from_node1"
-        bc(["bash", "-c", f"pg_dump -h {shlex.quote(str(h1))} -p {pt} -U {shlex.quote(str(u))} -d labdb -s -t 'sbtest*' | psql -h {shlex.quote(str(hs[1]))} -p {pt} -U {shlex.quote(str(u))} -d labdb -v ON_ERROR_STOP=1 >/dev/null"], pw)
+        bc(["bash", "-c", f"set -o pipefail; pg_dump -h {shlex.quote(str(h1))} -p {pt} -U {shlex.quote(str(u))} -d labdb -s -t 'sbtest*' | psql -h {shlex.quote(str(hs[1]))} -p {pt} -U {shlex.quote(str(u))} -d labdb -v ON_ERROR_STOP=1 >/dev/null"], pw)
         _ref(hs[1], pt, u, pw, sub, "true")
         wait_sub_ready(hs[1], pt, u, pw, sub, pq_fn=pq)
         if t == "pg-birep":

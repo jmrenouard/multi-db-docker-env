@@ -125,6 +125,46 @@ class TestBenchPgLib(unittest.TestCase):
         self.assertEqual(r["lat_p95_ms"], 210.5)
         self.assertIn("--db-ps-mode=disable", r["notes"])
 
+        # CockroachDB init_ds uses batched SQL generate_series without pgbench -i
+        sqls = []
+        with patch.object(b1, "pq", side_effect=lambda *a: sqls.append(a[4])), patch.object(b1, "bc") as m_bc:
+            b1.init_ds("cockroach", ["crdb1", "crdb2"], 26257, "root", "", 2, 120000)
+        m_bc.assert_not_called()
+        joined = "\n".join(sqls)
+        self.assertTrue(all(x in joined for x in ("unique_rowid()", "(g-1)//10+1", "(g-1)//100000+1", "generate_series(1,50000)", "generate_series(50001,100000)", "generate_series(100001,120000)", "ANALYZE pgbench_accounts;")))
+
+        # pg-birep run_sb syncs sbtest* schema across hs and guards subscriptions
+        bcmds = []
+        def fake_birep_bc(a, pw="", chk=True):
+            bcmds.append(" ".join(a))
+            return sp.CompletedProcess(a, 0, sb_out if a == ["cat", "/tmp/sb_r.out"] else "", "")
+        with patch.object(b1, "bc", side_effect=fake_birep_bc), \
+             patch.object(b1, "drop_sb_sub") as m_drop, \
+             patch.object(b1, "ref_sub") as m_ref, \
+             patch.object(b1, "wait_sub_ready") as m_wsr, \
+             patch.object(b1, "wait_wal_replay") as m_wwr:
+            rb = b1.run_sb("pg-birep", "n1", 5432, "u", "pw", 2, io.StringIO(), hs=["n1", "n2"])
+        self.assertEqual((rb["convergence_status"], m_drop.call_count), ("PASS", 2))
+        self.assertEqual(m_drop.call_args_list[0].kwargs, {"birep": True})
+        self.assertTrue(any("set -o pipefail; pg_dump" in c and "-s -t 'sbtest*'" in c and "-h n2" in c for c in bcmds))
+        self.assertEqual([c.args for c in m_ref.call_args_list], [("n2", 5432, "u", "pw", "sub_from_node1", "true"), ("n1", 5432, "u", "pw", "sub_from_node2")])
+        m_wsr.assert_called_once_with("n2", 5432, "u", "pw", "sub_from_node1")
+        m_wwr.assert_called_once_with("n1", 5432, "u", "pw")
+
+        # pg-birep run_sb still cleans up and drops subscriptions when both run calls fail
+        fcmds = []
+        def fail_run_bc(a, pw="", chk=True):
+            s = " ".join(a)
+            fcmds.append(s)
+            return sp.CompletedProcess(a, 1 if " run " in s else 0, "err" if a[:1] == ["tail"] else "", "")
+        with patch.object(b1, "bc", side_effect=fail_run_bc), \
+             patch.object(b1, "drop_sb_sub") as m_drop2, \
+             patch.object(b1, "ref_sub"), patch.object(b1, "wait_sub_ready"), \
+             patch.object(b1, "wait_wal_replay", side_effect=RuntimeError("lag")):
+            rf = b1.run_sb("pg-birep", "n1", 5432, "u", "pw", 2, io.StringIO(), hs=["n1", "n2"])
+        self.assertEqual((rf["convergence_status"], m_drop2.call_count), ("EXPECTED_LIMITATION_UNSUPPORTED", 2))
+        self.assertEqual(sum(1 for c in fcmds if " cleanup " in c), 2)
+
     def test_pb_run_abort_sampling_cleanup_and_dual_rc(self):
         cmds = []
         cp = sp.CompletedProcess

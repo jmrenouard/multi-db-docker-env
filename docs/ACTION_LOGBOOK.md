@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-438 -- Fix `cockroach` `init_ds`, `pg-birep` `run_sb`, and Docs SFTP Timeout (`#1230`)
+- **Meta**: `2026-12-24` | `#1230` | `fix/issue-1230-crdb-birep-sftp` | COMPLETED: replaced `pgbench -i` in `init_ds` for `cockroach*` with `_sql_seed` batched `generate_series` inserts + `ANALYZE`, extended `run_sb(..., hs=None)` + `bench_pg_multimaster.sh` for `pg-birep` `sbtest*` schema sync and subscription guards, raised `docs-publish.yml` `deploy-ionos` `timeout-minutes` to `25`, and added unit tests (`tests/test_pg_libs.py`); `unittest`, `go test ./...`, and `tests/test_config.sh` pass (`Closes #1230`).
+
 ### ACT-436 -- M4 EN/FR Documentation Alignment & `v2.8.0` Release Sync (`#1216`)
 - **Meta**: `2026-12-24` | `#1216` | COMPLETED across PRs `#1217`–`#1226` and PR 2 (`chore/issue-1216-release-v2.8.0`): aligned `README*.md`, `ROADMAP.md`, `POTENTIAL_ISSUES.md`, `docs/index*.md`, and EN/FR Diataxis `docs/01..04*` (`36` active envs, `24` TLS dirs, `32` E2E images, `16` PG stacks, PG 19, upgraded third-party versions, Bucardo PG 19 `escape_string_warning` incompatibility `RCA-181`), bumped `VERSION`/`cmd/mdb/main.go`/`Changelog` (`2.8.0`), rotated `Changelog` (`<= 600` lines); `release_notes.py --tag v2.8.0 --check`, `make build-go`, `make test-config`, `go test ./...`, and `unittest` pass (`Closes #1216`).
 
