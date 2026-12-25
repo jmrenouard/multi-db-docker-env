@@ -1370,6 +1370,9 @@
 ### RCA-192 -- `pg{18,19}_conflict_stats` (`#1232`)
 - `2026-12-25` (`ACT-440`): Post-`T12` `probe_sub_stats` (4-tuple, baseline poll, `DISABLE`/`ENABLE`, `FAIL`).
 
+### RCA-193 -- YugabyteDB HAProxy `pgsql-check` Rejected by YSQL TLS (`#1235`)
+- `2026-12-25` (`ACT-441`): `docker-compose-yugabyte.yml` enables `use_client_to_server_encryption=true`, rejecting plaintext `option pgsql-check` (`FATAL 28000: no encryption`) and raw `check-ssl` (`UNEXPECTED_EOF_WHILE_READING`); switched `conf/haproxy/yugabyte.cfg` to HTTP `port 9000` `GET /api/v1/health-check` (`200`).
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

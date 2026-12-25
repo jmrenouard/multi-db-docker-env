@@ -269,7 +269,7 @@ grep -q "mariadb-dump" "$tmp/force.log"
             ("bucardo", "docker-compose-bucardo.yml", "option pgsql-check user postgres"),
             ("citus", "docker-compose-citus.yml", "option pgsql-check user postgres"),
             ("yt_cluster", "docker-compose-yt-cluster.yml", "option pgsql-check user postgres"),
-            ("yugabyte", "docker-compose-yugabyte.yml", "option pgsql-check user yugabyte"),
+            ("yugabyte", "docker-compose-yugabyte.yml", "option httpchk"),
             ("cockroach", "docker-compose-cockroach.yml", "option httpchk"),
         )
         for lb, compose_name, l7_check in haproxy_specs:

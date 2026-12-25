@@ -993,6 +993,9 @@ class TestBenchResourceHygiene(unittest.TestCase):
         pg19_txt = (sdir / "bench_pg19_runner.sh").read_text(encoding="utf-8")
         self.assertIn("io_min_workers", pg19_txt)
         self.assertIn("io_max_workers", pg19_txt)
+        yb_cfg = (sdir.parent / "conf" / "haproxy" / "yugabyte.cfg").read_text(encoding="utf-8")
+        self.assertTrue(all(k in yb_cfg for k in ("option httpchk", "http-check connect port 9000", "uri /api/v1/health-check", "http-check expect status 200")))
+        self.assertNotIn("option pgsql-check", yb_cfg)
         self.assertNotIn("io_workers", pg19_txt)
 
 
