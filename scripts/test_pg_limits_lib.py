@@ -13,7 +13,7 @@ from test_pg_extended_lib import (
     init_ext_schema, launch_ext_client, run_t11_bulk, run_t12_tombstone,
     run_t13_fk_race, run_t14_fidelity, sh, wait_ready,
 )
-from test_pg_limits_probes import probe_limits_l1_l8, probe_pg_features, probe_t15_t18
+from test_pg_limits_probes import probe_limits_l1_l8, probe_pg_features, probe_sub_stats, probe_t15_t18
 
 
 def cols_for_version(ver: str) -> list[str]:
@@ -57,9 +57,10 @@ def probe_topology(ver: str, spec: dict, root: Path) -> dict[str, str]:
         launch_ext_client(net, root, kind)
         for n in nodes: wait_ready(n, 60)
         init_ext_schema(kind, nodes, log_sub=lsub)
-        pv, aio, u7, cs, en = probe_pg_features(ver, kind, nodes, st)
+        pv, aio, u7, en = probe_pg_features(ver, kind, nodes, st)
         lm, tr = probe_limits_l1_l8(ver, kind, nodes, st), probe_t15_t18(ver, kind, nodes, spec["kill_ct"], st)
         t1_4 = (run_t11_bulk(kind, nodes, st), run_t12_tombstone(kind, nodes, st, log_sub=lsub), run_t13_fk_race(kind, nodes, st), run_t14_fidelity(kind, nodes, st))
+        cs = probe_sub_stats(ver, kind, nodes)
         vals = (topo, spec["solution_name"], spec["nodes_cnt"], spec["cap_pacelc"], pv, aio, u7, cs, en, *(lm[f"l{i}"] for i in range(1, 9)), *t1_4, *(tr[f"t{i}"] for i in range(15, 19)), ";".join(sorted(st)) if st else "NONE")
         return dict(zip(cols_for_version(ver), vals))
     finally:

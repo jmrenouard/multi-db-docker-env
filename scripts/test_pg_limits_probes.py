@@ -23,7 +23,7 @@ def _dtable(nodes: list[dict], kind: str, ver: str, tbl: str, cols: str) -> None
         pq(nodes[1], ddl); rsub(kind, nodes, ver)
 
 
-def probe_pg_features(ver: str, kind: str, nodes: list[dict], st_set: set[str]) -> tuple[str, str, str, str, str]:
+def probe_pg_features(ver: str, kind: str, nodes: list[dict], st_set: set[str]) -> tuple[str, str, str, str]:
     """Probe version, AIO/checksums, uuidv7(), subscription stats, and PG 18/19 features."""
     n1, raw_v = nodes[0], pq(nodes[0], "SELECT version();")
     m = re.search(r"PostgreSQL\s+[0-9.]+\s+\([^)]+\)", raw_v)
@@ -53,9 +53,6 @@ def probe_pg_features(ver: str, kind: str, nodes: list[dict], st_set: set[str]) 
         u7 = f"{'PASS' if ok_rep else 'FAIL'}: native uuidv7() RFC 9562 time-ordered UUID {'works' if ok_rep else 'replication timed out'}"
 
     if kind in ("log_uni", "birep"):
-        sn = f"sub_pg{ver}_logical" if kind == "log_uni" else "sub_from_node1"
-        c_row = pq(nodes[1], f"SELECT confl_insert_exists||'|'||confl_update_origin_differs||'|'||confl_update_missing||'|'||confl_delete_missing||'|'||confl_multiple_unique_conflicts FROM pg_stat_subscription_stats WHERE subname='{sn}';")
-        cstats = f"VERIFIED: pg_stat_subscription_stats={c_row}"
         rc_seq, _, _, ss_seq = pq_raw(n1, "CREATE PUBLICATION lim_seq_pub FOR ALL SEQUENCES;")
         if ss_seq: st_set.add(ss_seq)
         if rc_seq == 0:
@@ -64,8 +61,28 @@ def probe_pg_features(ver: str, kind: str, nodes: list[dict], st_set: set[str]) 
         else:
             enh = f"EXPECTED_LIMITATION: FOR ALL SEQUENCES SQLSTATE {ss_seq or rc_seq}; substream=p"
     else:
-        cstats, enh = "N/A: single/physical WAL", f"wal_level={pq(n1, 'SHOW wal_level;')}"
-    return pg_ver, aio, u7, cstats, enh
+        enh = f"wal_level={pq(n1, 'SHOW wal_level;')}"
+    return pg_ver, aio, u7, enh
+
+
+def probe_sub_stats(ver: str, kind: str, nodes: list[dict]) -> str:
+    """Trigger non-fatal replication conflicts and read pg_stat_subscription_stats."""
+    if kind not in ("log_uni", "birep"): return "N/A: single/physical WAL"
+    n1, n2, sn, tb, sep = nodes[0], nodes[1], (f"sub_pg{ver}_logical" if kind == "log_uni" else "sub_from_node1"), "lim_cstats", "||'|'||"
+    d1, s2 = f"DELETE FROM {tb} WHERE id=1;", "ALTER SUBSCRIPTION sub_from_node2 "
+    b = [int(x) if x.isdigit() else 0 for x in ((pq(n2, f"SELECT confl_delete_missing||'|'||confl_update_origin_differs FROM pg_stat_subscription_stats WHERE subname='{sn}';").strip() or "0|0").split("|") + ["0"])[:2]]
+    _dtable(nodes, kind, ver, tb, "id INT PRIMARY KEY,v TEXT")
+    pq(n1, f"INSERT INTO {tb} VALUES(1,'p1');"); wait_eq(n2, f"SELECT count(*) FROM {tb};", "1", 15)
+    if kind == "birep":
+        pq(n1, f"INSERT INTO {tb} VALUES(2,'p1');"); wait_eq(n2, f"SELECT count(*) FROM {tb} WHERE id=2;", "1", 15); pq(n1, f"{s2}DISABLE;")
+        try: pq_raw(n2, d1); pq(n2, f"UPDATE {tb} SET v='n2' WHERE id=2;"); pq(n1, d1); pq(n1, f"UPDATE {tb} SET v='n1' WHERE id=2;")
+        finally: pq(n1, f"{s2}ENABLE;")
+    else: pq_raw(n2, d1); pq(n1, d1)
+    cs = "confl_insert_exists|confl_update_origin_differs|confl_update_missing|confl_delete_origin_differs|confl_delete_missing|confl_multiple_unique_conflicts".split("|")
+    cond = f"confl_delete_missing>{b[0]}" + (f" AND confl_update_origin_differs>{b[1]}" if kind == "birep" else "")
+    ok_st, _ = wait_eq(n2, f"SELECT ({cond})::int FROM pg_stat_subscription_stats WHERE subname='{sn}';", "1", 10)
+    raw = pq(n2, f"SELECT {sep.join(cs)} FROM pg_stat_subscription_stats WHERE subname='{sn}';").strip(); vals = raw.split("|")
+    return "VERIFIED: " + " ".join(f"{k}={v}" for k, v in zip(cs, vals)) if ok_st and len(vals) == 6 else f"FAIL: timeout ({raw or 'empty'})"
 
 
 def probe_limits_l1_l8(ver: str, kind: str, nodes: list[dict], st_set: set[str]) -> dict[str, str]:

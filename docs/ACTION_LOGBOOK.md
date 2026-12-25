@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-440 -- Post-Conflict `probe_sub_stats` (`#1232`)
+- `2026-12-25` (`#1232`): 4-tuple `probe_pg_features`, post-`T12` `probe_sub_stats` (`DISABLE`/`ENABLE`, poll, `FAIL`), tests pass (`Closes #1232`).
+
 ### ACT-439 -- Fix PG 18/19 Limits Probes Part 1 (`#1232`)
 - **Meta**: `2026-12-25` | `#1232` | COMPLETED: fixed `AP / PA+EL`, `pg19-birep` `L1` `EXPECTED_LIMITATION`, `log_uni` `L1`/`T18` `manual REFRESH SEQUENCES`, PG 19 `io_min_workers`/`io_max_workers`; `unittest` & `go test` pass (`Refs #1232`; `probe_sub_stats` follows in PR 2).
 
