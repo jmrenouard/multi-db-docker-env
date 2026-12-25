@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify 3-node YT Cluster 1.21.3 (PostgreSQL 18 + yt_cluster/ytserv) readiness and config.
+# Verify 3-node YT Cluster 1.21.23 (PostgreSQL 18.7 + yt_cluster/ytserv) readiness and config.
 set -euo pipefail
 
 [ -f .env ] && { set -a; . ./.env; set +a; }
@@ -79,4 +79,4 @@ echo "[yt-setup] PG 18 defaults: io_method=$iom data_checksums=$chk"
 echo "[yt-setup] Cluster config: min_cluster_size=$min_sz def_cluster_commit=$def_cc table_cluster_commit=$def_tbl_cc sequential_consistency=$def_sc"
 echo "[yt-setup] Roster (module=N):"
 q yt1 postgres "SELECT '  ' || name || ' -> ' || value FROM public.yt_config WHERE module='N' ORDER BY value;"
-echo "[yt-setup] YT Cluster 1.21.3 is ready."
+echo "[yt-setup] YT Cluster 1.21.23 is ready."

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# YT Cluster 1.21.3 live L1-L8, T11-T18, and T_REVERT suite.
+# YT Cluster 1.21.23 live L1-L8, T11-T18, and T_REVERT suite.
 set -euo pipefail
 [ -f .env ] && { set -a; . ./.env; set +a; }
 export YT_USER="${PG_USER:-postgres}" YT_DB="${PG_DB:-labdb}" YT_PASS="${DB_ROOT_PASSWORD:-rootpass}" YT_WITH_REVERT="${YT_WITH_REVERT:-0}" YT_CSV_OUT="${YT_CSV_OUT:-}" PYTHONDONTWRITEBYTECODE=1
