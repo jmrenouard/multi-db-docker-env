@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-443 -- Format MkDocs `CHANGELOG/` Rendering and Add Prominent README Website Links (`#1239`)
+- **Meta**: `2026-12-28` | `#1239` | `fix/issue-1239-changelog-md-and-readme-links` | COMPLETED: added `_escape_changelog_inline()` and `format_changelog_markdown()` in `scripts/mkdocs_hooks.py` (preserving root `Changelog`), wired `on_files()`, added top-level and ecosystem links to `https://multi-db-docker-env.lightpath.fr/` and `https://postgresql-cluster.lightpath.fr/` in `README.md`/`README_fr.md`, and extended `test_mkdocs_publishing.py` + `test_diataxis_documentation.py` (`unittest` + strict EN/FR MkDocs build pass, `Closes #1239`).
+
 ### ACT-442 -- Archive `ACT-437`, Align YT `1.21.23` Comments, and Sync `Changelog` (`#1237`)
 - **Meta**: `2026-12-25` | `#1237` | `docs/issue-1237-logbook-yt-sync` | COMPLETED: moved `ACT-437` (`#1228`, PR `#1229` `2f5846f`) to Completed, updated `1.21.3` -> `1.21.23` comments/logs in `scripts/yt_cluster/setup_yt_cluster.sh` and `tests/test_yt_cluster.sh`, and synced `Changelog` `2.8.0` with post-tag PRs (`#1228`–`#1237`); `make test-config` and `unittest` pass (`Closes #1237`).
 

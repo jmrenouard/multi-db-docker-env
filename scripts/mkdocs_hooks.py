@@ -54,6 +54,54 @@ _QUOTE_PFX_RE = re.compile(r"^[ \t]*>[ \t]?")
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 _EXCLUDED_RE = re.compile(r"(?i)(?:^|/)(?:\.env(?!\.example$)(?:\.[^/]+)?|id_rsa(?:\.[^/]+)?)$|\.(?:kdbx|keyx|pem|key|crt)$")
 _HTML_ATTR_RE = re.compile(r"""(<(?:img|a|source)\b[^>]*?\b(?:src|href|srcset)\s*=\s*)(["'])([^"']+)\2""", re.I)
+_CHANGELOG_VER_RE = re.compile(r"^\s*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s+(\d{4}-\d{2}-\d{2})\s*$")
+_CHANGELOG_ITEM_RE = re.compile(r"^\s*-\s+(.*)$")
+_CHANGELOG_TYPE_RE = re.compile(r"^([a-zA-Z0-9_-]+(?:\([^)]+\))?):\s+(.*)$")
+_CHANGELOG_ANGLE_RE = re.compile(r"<([A-Za-z][A-Za-z0-9_|./-]*)>")
+
+
+def _escape_changelog_inline(text: str) -> str:
+    """Escape plain-text `*` and `<placeholder>` tokens outside inline code spans."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        if text[i] == "`":
+            if (ce := _code_end(text, i)) is not None:
+                out.append(text[i:ce])
+                i = ce
+            else:
+                out.append("`")
+                i += 1
+            continue
+        j = text.find("`", i)
+        chunk = text[i:] if j == -1 else text[i:j]
+        out.append(_CHANGELOG_ANGLE_RE.sub(r"&lt;\1&gt;", chunk.replace("*", r"\*")))
+        if j == -1:
+            break
+        i = j
+    return "".join(out)
+
+
+def format_changelog_markdown(raw: str) -> str:
+    """Convert plain-text `Changelog` releases into structured MkDocs Markdown."""
+    norm = raw.replace("\r\n", "\n").replace("\r", "\n")
+    if norm.lstrip().startswith("# "):
+        return norm
+    out = ["# Changelog"]
+    for line in norm.splitlines():
+        ln = line.rstrip()
+        if not ln.strip():
+            continue
+        if m := _CHANGELOG_VER_RE.match(ln):
+            out.extend(["", f"## v{m.group(1)} ({m.group(2)})", ""])
+        elif m := _CHANGELOG_ITEM_RE.match(ln):
+            body = m.group(1).strip()
+            if tm := _CHANGELOG_TYPE_RE.match(body):
+                out.append(f"- **{tm.group(1)}:** {_escape_changelog_inline(tm.group(2))}")
+            else:
+                out.append(f"- {_escape_changelog_inline(body)}")
+        else:
+            out.extend(["", _escape_changelog_inline(ln.strip()), ""])
+    return "\n".join(out).rstrip() + "\n"
 
 
 def gfm_slugify(value: str, separator: str = "-") -> str:
@@ -282,7 +330,7 @@ def on_files(files: Any, config: Any) -> Any:
     allowed = {"overview-fr.md"} if lang == "fr" else {"overview-en.md", "CHANGELOG.md"}
     for uri, (rel, _) in VIRTUAL_DOCS.items():
         if uri in allowed and (p := root / rel).is_file() and files.get_file_from_path(uri) is None:
-            kw = {"content": r if (r := p.read_text(encoding="utf-8")).lstrip().startswith("# ") else f"# Changelog\n\n{r}"} if uri == "CHANGELOG.md" else {"abs_src_path": str(p)}
+            kw = {"content": format_changelog_markdown(p.read_text(encoding="utf-8"))} if uri == "CHANGELOG.md" else {"abs_src_path": str(p)}
             files.append(File.generated(config, uri, **kw))
     if lang == "fr" and fr_idx.is_file() and files.get_file_from_path("index.md") is None:
         idx_f = File.generated(config, "index.md", abs_src_path=str(fr_idx))

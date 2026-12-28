@@ -225,6 +225,8 @@ class TestDiataxisDocumentation(unittest.TestCase):
         ):
             txt = (ROOT / name).read_text(encoding="utf-8")
             self.assertTrue(idx in txt and PORTAL in txt and all(f"docs/{q}/index.md" in txt for q in quads), name)
+            self.assertIn("https://multi-db-docker-env.lightpath.fr/", txt, name)
+            self.assertIn("https://postgresql-cluster.lightpath.fr/", txt, name)
 
 
 def _load_mkdocs_yaml(path):
