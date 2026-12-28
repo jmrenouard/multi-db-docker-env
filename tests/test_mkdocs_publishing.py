@@ -144,6 +144,31 @@ class TestMkdocsPublishing(unittest.TestCase):
             fr_rw = hk.rewrite_relative_links("[H](../docs/index_fr.md) [Ex](../documentation/INDEX.md)", "documentation/INDEX_fr.md", "main", docs_dir=dd, included_docs={"index.md", "documentation/INDEX_fr.md"}, lang="fr")
             self.assertEqual(fr_rw, "[H](../index.md) [Ex](https://github.com/jmrenouard/multi-db-docker-env/blob/main/documentation/INDEX.md)")
 
+    def test_format_changelog_markdown(self):
+        """Verify plain-text Changelog conversion to structured, escaped Markdown."""
+        hk = _load_mod("_hk_test", HOOKS_PATH)
+        raw = (
+            "2.8.0 2026-12-24\r\n"
+            "- feat: support `?env=<id>` and mdb status <env> with `galera-*/repli-*`.\r\n"
+            "- fix(mongo): match galera-*/repli-* and conf/**/*.sh for Python <=3.11.\r\n"
+            " - fix: handle historical leading-space bullet.\r\n"
+            "- unprefixed note\r\n"
+            "2.6.4 2026-11-23\r\n"
+            "- doc: add `a*b` and unclosed ` backtick with <tag>.\r\n"
+        )
+        out = hk.format_changelog_markdown(raw)
+        for exp in (
+            "# Changelog\n\n## v2.8.0 (2026-12-24)\n\n",
+            "- **feat:** support `?env=<id>` and mdb status &lt;env&gt; with `galera-*/repli-*`.",
+            "- **fix(mongo):** match galera-\\*/repli-\\* and conf/\\*\\*/\\*.sh for Python <=3.11.",
+            "- **fix:** handle historical leading-space bullet.",
+            "- unprefixed note",
+            "\n\n## v2.6.4 (2026-11-23)\n\n",
+            "- **doc:** add `a*b` and unclosed ` backtick with &lt;tag&gt;.",
+        ):
+            self.assertIn(exp, out)
+        self.assertEqual(hk.format_changelog_markdown("# Existing\n\n- keep\r\n"), "# Existing\n\n- keep\n")
+
     def test_build_versioned_docs_helpers(self):
         """Verify semver parsing, manifest, .htaccess, and redirect HTML."""
         bvd = _load_mod("_bvd_test", BUILD_PATH)
@@ -233,6 +258,19 @@ class TestMkdocsPublishing(unittest.TestCase):
             self.assertIn('href="https://multi-db-docker-env.lightpath.fr/main/fr/01-tutoriels/01-bac-a-sable-local/" hreflang="fr"', main_tut_en)
             self.assertIn("26999CE6D22B64092F4F3CB9159AC386", (dist / "BingSiteAuth.xml").read_text(encoding="utf-8"))
             self.assertIn('X-Robots-Tag "noindex, follow"', (dist / ".htaccess").read_text(encoding="utf-8"))
+            main_cl = (dist / "main/CHANGELOG/index.html").read_text(encoding="utf-8")
+            self.assertIn('<h2 id="v280-2026-12-24">v2.8.0 (2026-12-24)', main_cl)
+            self.assertIn("<ul>", main_cl)
+            self.assertIn("<li><strong>feat:</strong>", main_cl)
+            self.assertIn("&lt;id&gt;", main_cl)
+            self.assertNotIn("<em>/repli-</em>", main_cl)
+            v264_cl = (dist / "v2.6.4/CHANGELOG/index.html").read_text(encoding="utf-8")
+            self.assertIn('<h2 id="v264-2026-11-23">v2.6.4 (2026-11-23)', v264_cl)
+            self.assertIn("<ul>", v264_cl)
+            self.assertNotIn("<p>2.6.4 2026-11-23", v264_cl)
+            v230_cl = (dist / "v2.3.0/CHANGELOG/index.html").read_text(encoding="utf-8")
+            self.assertIn('<h2 id="v230-2026-11-20">v2.3.0 (2026-11-20)', v230_cl)
+            self.assertIn("<li><strong>feat:</strong>", v230_cl)
             bvd.assert_no_private_files(dist)
 
     def test_docs_ci_and_publish_workflows(self):

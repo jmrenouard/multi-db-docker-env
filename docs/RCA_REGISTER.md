@@ -1373,6 +1373,13 @@
 ### RCA-193 -- YugabyteDB HAProxy `pgsql-check` Rejected by YSQL TLS (`#1235`)
 - `2026-12-25` (`ACT-441`): `docker-compose-yugabyte.yml` enables `use_client_to_server_encryption=true`, rejecting plaintext `option pgsql-check` (`FATAL 28000: no encryption`) and raw `check-ssl` (`UNEXPECTED_EOF_WHILE_READING`); switched `conf/haproxy/yugabyte.cfg` to HTTP `port 9000` `GET /api/v1/health-check` (`200`).
 
+### RCA-194 -- MkDocs `CHANGELOG/` Collapsed Release Blocks & Stripped Inline Tokens (`#1239`)
+- **Date / Linked Action**: `2026-12-28` (`ACT-443`)
+- **Observed Symptom**: `https://multi-db-docker-env.lightpath.fr/v2.8.0/CHANGELOG/` rendered each release and bullet list inside one `<p>` tag with zero `<h2>`/`<ul>`, turned `galera-*/repli-*` into `<em>/repli-</em>`, and stripped `<id>`/`<env>` tokens.
+- **Root Cause Analysis**: `on_files()` in `scripts/mkdocs_hooks.py` prepended only `# Changelog\n\n` to raw `Changelog` lines without Markdown headings, blank lines before lists, or escaping plain-text `*` and `<placeholder>` tokens outside backticks.
+- **Applied Change / Fix**: Added `_escape_changelog_inline()` (reusing `_code_end`) and `format_changelog_markdown()` in `scripts/mkdocs_hooks.py`, leaving root `Changelog` intact for `scripts/release_notes.py`; `scripts/build_versioned_docs.py` overlays the hook across all tag snapshots.
+- **Result & Non-Regression Test**: Verified by `test_format_changelog_markdown` and `test_live_versioned_mkdocs_e2e` across `main`, `v2.6.4`, and `v2.3.0`.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

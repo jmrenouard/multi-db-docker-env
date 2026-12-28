@@ -19,6 +19,8 @@ Exécutez moteurs autonomes, clusters HA et SQL distribué avec Go pur, routage 
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg?style=flat-square)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-multi--db--docker--env.lightpath.fr-0088cc?style=flat-square)](https://multi-db-docker-env.lightpath.fr/)
 
+**Sites web :** [Documentation Multi-DB (`multi-db-docker-env.lightpath.fr`)](https://multi-db-docker-env.lightpath.fr/latest/fr/) · [Version EN](https://multi-db-docker-env.lightpath.fr/) · [Étude Cluster PostgreSQL (`postgresql-cluster.lightpath.fr`)](https://postgresql-cluster.lightpath.fr/fr/)
+
 Le **proxy inverse Traefik** route le trafic vers les conteneurs autonomes sur `localhost:3306` ou `localhost:5432`.
 
 ## 🛰️ État de Vérification
@@ -285,7 +287,7 @@ make test-go     # Exécute les tests Go sur les 12 paquets
 Cette plateforme s'intègre avec ces dépôts LightPath et open-source vérifiés :
 
 * **[`major/MySQLTuner-perl`](https://github.com/major/MySQLTuner-perl)** : Audits de performance et sécurité intégrés (`./mdb audit`, `scripts/run_mysqltuner.sh`).
-* **[`jmrenouard/ClusterPostgreSQL-Series`](https://github.com/jmrenouard/ClusterPostgreSQL-Series)** : Série d'architectures PostgreSQL HA et réplication associée.
+* **[`jmrenouard/ClusterPostgreSQL-Series`](https://github.com/jmrenouard/ClusterPostgreSQL-Series)** ([postgresql-cluster.lightpath.fr](https://postgresql-cluster.lightpath.fr/fr/)) : Série d'architectures PostgreSQL HA et réplication associée.
 * **[`jmrenouard/cis_benchmarks_tools`](https://github.com/jmrenouard/cis_benchmarks_tools)** : Suite de conformité CIS et gouvernance alignée.
 * **[`jmrenouard/jmrenouard`](https://github.com/jmrenouard/jmrenouard)** : Portfolio auteur et laboratoires LightPath.
 
