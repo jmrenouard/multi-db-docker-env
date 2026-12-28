@@ -117,6 +117,8 @@ bench-pg-multimaster: ## Run sequential empirical benchmarks across 8 PostgreSQL
 	@bash ./scripts/bench_pg_optimized_runner.sh --topologies pg17-standalone,pg17-sync-streaming,pg-birep,pgedge,bucardo,citus,yugabyte,cockroach
 test-pg-extended: ## Run sequential extended empirical test matrix (T11-T18) across 10 PG topologies
 	@bash ./scripts/test_pg_extended_matrix.sh
+test-pg-birep-special-objects: ## Run bidirectional special-objects live SQL suite on active PG 17/18/19 stack(s)
+	@bash ./tests/test_pg_birep_special_objects.sh
 bench-pg-v2: ## Run sequential V2 empirical benchmark suite (Suites A-H, WAN & concurrency sweeps)
 	@bash ./scripts/bench_pg_optimized_runner.sh --topologies pg17-standalone,pg17-async-streaming,pg17-sync-streaming,pg17-logical,pg-birep,pgedge,bucardo,citus,yugabyte,cockroach
 bench-pg18: ## Run sequential empirical benchmarks across all 5 PG 18.7 topologies
@@ -147,7 +149,7 @@ IMAGE_OPS = build pull check
         $(addsuffix -up,$(PG_STACKS)) $(addsuffix -down,$(PG_STACKS)) $(addsuffix -status,$(PG_STACKS)) $(addsuffix -logs,$(PG_STACKS)) $(addsuffix -ps,$(PG_STACKS)) $(addprefix test-,$(PG_STACKS)) $(addsuffix -test,$(PG_STACKS)) \
         $(addsuffix -up,$(HA_TOPOS)) $(addsuffix -down,$(HA_TOPOS)) $(addsuffix -status,$(HA_TOPOS)) $(addsuffix -logs,$(HA_TOPOS)) $(addsuffix -ps,$(HA_TOPOS)) $(addprefix test-,$(HA_TOPOS)) patroni-gen-certs patroni-test \
         $(addsuffix -up,$(MONGO_TOPOS)) $(addsuffix -down,$(MONGO_TOPOS)) $(addsuffix -status,$(MONGO_TOPOS)) $(addsuffix -logs,$(MONGO_TOPOS)) $(addsuffix -ps,$(MONGO_TOPOS)) $(addprefix test-,$(MONGO_TOPOS)) \
-        bench-pg-multimaster test-pg-extended bench-pg-v2 bench-pg18 bench-pg19 bench-yt-cluster bench-pg-optimized clean-pg18 clean-pg19 \
+        bench-pg-multimaster test-pg-extended test-pg-birep-special-objects bench-pg-v2 bench-pg18 bench-pg19 bench-yt-cluster bench-pg-optimized clean-pg18 clean-pg19 \
         clean-data full-galera full-repli clone-test-db inject-data $(addprefix inject-,$(INJECT_DBS)) inject-employee inject \
         gen-ssl clean-ssl renew-ssl $(addprefix gen-ssl-,$(SSL_TOPOS)) gen-ssl-all check-ssl-all \
         test-config test-all test-all-report test-failover test-backup-restore test-all-topologies test-all-environments \

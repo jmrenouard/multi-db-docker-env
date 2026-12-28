@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-446 -- Special-Objects Runner & Static Tests (`#1245`)
+- `2026-12-28` (`#1245`): added runner, static tests, and `Makefile` target; PG 17/18/19 (`148/0`) + `unittest`/`go test`/`make test-config` pass.
+
 ### ACT-445 -- Add Special-Object SQL Modules 06-10 (`#1243`)
 - `2026-12-28` (`#1243`): added `tests/sql/pg_birep/06..10_*.sql` and `RCA-197`; `unittest`, `go test ./...`, `make test-config` pass.
 
