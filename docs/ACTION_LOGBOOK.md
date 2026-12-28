@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-445 -- Add Special-Object SQL Modules 06-10 (`#1243`)
+- `2026-12-28` (`#1243`): added `tests/sql/pg_birep/06..10_*.sql` and `RCA-197`; `unittest`, `go test ./...`, `make test-config` pass.
+
 ### ACT-444 -- Add Special-Object SQL Modules 01-05 (#1241)
 - `2026-12-28` (`#1241`): added `tests/sql/pg_birep/01..05_*.sql` and `RCA-195`/`RCA-196`; `unittest`, `go test ./...`, `make test-config` pass (`Refs #1241`).
 

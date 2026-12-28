@@ -1386,6 +1386,9 @@
 ### RCA-196 -- PG 17 vs 18/19 Conflict Log & `psql` Booleans (`#1241`)
 - `2026-12-28` (`ACT-444`): PG 18/19 log `conflict=insert_exists` (vs PG 17 `duplicate key`), and `|| bool` renders `true`/`false`; updated `01`/`04` assertions.
 
+### RCA-197 -- PG 17 Generated-Col `42601`, Matview `22023`, and `TRUNCATE` Sync (`#1243`)
+- `2026-12-28` (`ACT-445`): PG 17 raises `42601` (not `22023`/`0A000`) for `publish_generated_columns`/`VIRTUAL`, `ADD TABLE specobj_mv` raises `22023` (not `42809`), and `06_truncate` seeds row `2` before `TRUNCATE` error recovery.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
