@@ -39,5 +39,5 @@ DROP TABLE specobj_u;ALTER SUBSCRIPTION :sub_n2 DISABLE;ALTER SUBSCRIPTION :sub_
 -- @step node=N2 mode=wait_eq expect=0 timeout=20 desc="end"
 SELECT count(*) FROM specobj_p;
 -- @step node=BOTH mode=exec desc="clr"
-DROP TABLE IF EXISTS specobj_c,specobj_p,specobj_i;
+DROP TABLE IF EXISTS specobj_u,specobj_c,specobj_p,specobj_i;
 -- @step node=BOTH mode=recover_sub desc="rec"

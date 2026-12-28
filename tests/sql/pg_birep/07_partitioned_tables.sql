@@ -20,7 +20,7 @@ SELECT count(*) FROM specobj_p;
 -- @step node=N1 mode=exec desc="root1"
 ALTER PUBLICATION :pub_name SET(publish_via_partition_root=true);CREATE TABLE specobj_d(k INT PRIMARY KEY)PARTITION BY LIST(k);CREATE TABLE specobj_a PARTITION OF specobj_d FOR VALUES IN(1);CREATE TABLE specobj_b PARTITION OF specobj_d FOR VALUES IN(2);
 -- @step node=N2 mode=exec desc="diff2"
-CREATE TABLE specobj_d(k INT PRIMARY KEY)PARTITION BY LIST(k);CREATE TABLE specobj_x PARTITION OF specobj_d FOR VALUES IN(1,2);
+ALTER PUBLICATION :pub_name SET(publish_via_partition_root=true);CREATE TABLE specobj_d(k INT PRIMARY KEY)PARTITION BY LIST(k);CREATE TABLE specobj_x PARTITION OF specobj_d FOR VALUES IN(1,2);
 -- @step node=BOTH mode=recover_sub desc="syncd"
 -- @step node=N1 mode=query_check expect=0:1 desc="mov"
 INSERT INTO specobj_d VALUES(1);UPDATE specobj_d SET k=2;ALTER TABLE specobj_p DETACH PARTITION specobj_p3;SELECT(SELECT count(*) FROM specobj_a)||':'||(SELECT count(*) FROM specobj_b);
