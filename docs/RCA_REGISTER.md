@@ -1380,6 +1380,12 @@
 - **Applied Change / Fix**: Added `_escape_changelog_inline()` (reusing `_code_end`) and `format_changelog_markdown()` in `scripts/mkdocs_hooks.py`, leaving root `Changelog` intact for `scripts/release_notes.py`; `scripts/build_versioned_docs.py` overlays the hook across all tag snapshots.
 - **Result & Non-Regression Test**: Verified by `test_format_changelog_markdown` and `test_live_versioned_mkdocs_e2e` across `main`, `v2.6.4`, and `v2.3.0`.
 
+### RCA-195 -- Apply Worker Empty `search_path` in Triggers (`#1241`)
+- `2026-12-28` (`ACT-444`): Apply workers run with `search_path=''`, hitting `42P01` on unqualified trigger tables; qualified `public.specobj_*` in `03_triggers.sql`.
+
+### RCA-196 -- PG 17 vs 18/19 Conflict Log & `psql` Booleans (`#1241`)
+- `2026-12-28` (`ACT-444`): PG 18/19 log `conflict=insert_exists` (vs PG 17 `duplicate key`), and `|| bool` renders `true`/`false`; updated `01`/`04` assertions.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters

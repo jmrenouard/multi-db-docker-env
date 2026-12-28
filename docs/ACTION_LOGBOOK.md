@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-444 -- Add Special-Object SQL Modules 01-05 (#1241)
+- `2026-12-28` (`#1241`): added `tests/sql/pg_birep/01..05_*.sql` and `RCA-195`/`RCA-196`; `unittest`, `go test ./...`, `make test-config` pass (`Refs #1241`).
+
 ### ACT-443 -- Format MkDocs `CHANGELOG/` Rendering and Add Prominent README Website Links (`#1239`)
 - **Meta**: `2026-12-28` | `#1239` | `fix/issue-1239-changelog-md-and-readme-links` | COMPLETED: added `_escape_changelog_inline()` and `format_changelog_markdown()` in `scripts/mkdocs_hooks.py` (preserving root `Changelog`), wired `on_files()`, added top-level and ecosystem links to `https://multi-db-docker-env.lightpath.fr/` and `https://postgresql-cluster.lightpath.fr/` in `README.md`/`README_fr.md`, and extended `test_mkdocs_publishing.py` + `test_diataxis_documentation.py` (`unittest` + strict EN/FR MkDocs build pass, `Closes #1239`).
 
