@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-448 -- Format Global Topology & Routing and Remove Diataxis Mention (`#1249`)
+- `2026-12-30` (`#1249`): removed visible Diataxis mention and split multi-sentence prose onto one sentence per line in `docs/04-explanation/architecture-overview/global-topology-and-routing.md`; verified `133` unit tests (`9` skipped), `44/44` doc/MkDocs checks (`-W error::ResourceWarning`), and strict EN/FR `mkdocs build`.
+
 ### ACT-447 -- Remove Visible Diataxis Mentions and Format Portal/ADR-002 Docs (`#1247`)
 - `2026-12-30` (`#1247`): rephrased visible Diataxis/Diátaxis occurrences across `docs/index.md`, `docs/index_fr.md`, `docs/04-explanation/index.md`, `docs/04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md` (including H1 used by `mkdocs.yml`), `README.md`, and `README_fr.md` while keeping filenames/URLs intact; applied sentence-per-line formatting; verified `133` unittest (`9` skipped), `44/44` doc/MkDocs checks (`-W error::ResourceWarning`), strict EN/FR `mkdocs build`, and FR `.md-sidebar--secondary` (`RCA-198`).
 
