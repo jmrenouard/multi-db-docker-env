@@ -7,7 +7,8 @@
 
 ## Context
 
-Supporting 36 active environments across Linux, macOS, and Windows caused drift across `Makefile` snippets, legacy Python helpers, and scripts. Standalone profiles share `3306`/`5432`, while HA clusters need readiness polling and PKI setup.
+Supporting 36 active environments across Linux, macOS, and Windows caused drift across `Makefile` snippets, legacy Python helpers, and scripts.
+Standalone profiles share `3306`/`5432`, while HA clusters need readiness polling and PKI setup.
 
 ## Options and Trade-Offs
 
@@ -19,7 +20,8 @@ Supporting 36 active environments across Linux, macOS, and Windows caused drift 
 
 ## Decision
 
-Adopt zero-dependency Go `./mdb` (`cmd/mdb/`) as the single CLI entry point backed by per-topology `docker-compose-*.yml` stacks and `pkg/catalog`. `Makefile` remains a thin compatibility wrapper.
+Adopt zero-dependency Go `./mdb` (`cmd/mdb/`) as the single CLI entry point backed by per-topology `docker-compose-*.yml` stacks and `pkg/catalog`.
+`Makefile` remains a thin compatibility wrapper.
 
 ## Consequences
 
