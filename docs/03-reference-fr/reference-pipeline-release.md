@@ -100,7 +100,8 @@ Un tag `v*` réussi déclenche `.github/workflows/docker_publish.yml` et `.githu
 
 ## Workflow documentation (`.github/workflows/docs-publish.yml`)
 
-`.github/workflows/docs-publish.yml` utilise `contents: read`, `timeout-minutes: 15` et des actions figées au SHA. Il s'exécute sur `main`, PRs, `release`, `workflow_run` `v*` ou `workflow_dispatch` (`deploy: true`).
+`.github/workflows/docs-publish.yml` utilise `contents: read`, `timeout-minutes: 15` et des actions figées au SHA.
+Il s'exécute sur `main`, PRs, `release`, `workflow_run` `v*` ou `workflow_dispatch` (`deploy: true`).
 
 1. `verify-and-build` exécute `test_docs_hygiene.py`, `test_diataxis_documentation.py` et `test_mkdocs_publishing.py`.
 2. `scripts/build_versioned_docs.py` vérifie le TLS de `https://multi-db-docker-env.lightpath.fr/` et génère les sites EN et FR avec `origin/main`.

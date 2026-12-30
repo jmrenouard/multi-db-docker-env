@@ -11,7 +11,8 @@ Scripts shell, Python et PKI sous `scripts/` (privilégier `./mdb` pour l'orches
 | `scripts/backup_physical.sh` | `[galera\|repli]` | Snapshot `mariabackup` à chaud préparé et archivé en `.tar.gz`. |
 | `scripts/restore_physical.sh` | `[galera\|repli] [archive.tar.gz]` | Arrête MariaDB sur `galera_01` / `mariadb_01` et remplace `/var/lib/mysql`. |
 
-**ATTENTION :** Sauvegarder les bases critiques avant d'exécuter `restore_physical.sh`. Ce script arrête MariaDB et écrase `/var/lib/mysql`.
+**ATTENTION :** Sauvegarder les bases critiques avant d'exécuter `restore_physical.sh`.
+Ce script arrête MariaDB et écrase `/var/lib/mysql`.
 
 ## Sécurité et PKI
 

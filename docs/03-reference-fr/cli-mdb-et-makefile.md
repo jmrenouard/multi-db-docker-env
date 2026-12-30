@@ -33,7 +33,8 @@ CLI unifiée (`./mdb`, `mdb.cmd` sous Windows) et wrappers de compatibilité [Ma
 | `make inject`, `make inject-employees`, `make inject-sakila`, `make inject-data`, `make sync-test-db` | Injectent `employees`/`sakila` ou synchronisent `test_db`. |
 | `make clean-ssl`, `make clean-reports`, `make clean-galera`, `make clean-repli`, `make clean-data` | Suppriment certificats, rapports, données cluster ou toutes données/sauvegardes/SSL. |
 
-ATTENTION : Sauvegardez les sauvegardes requises avant d'exécuter `make clean-data`, `make clean-galera` ou `make clean-repli`. Ces commandes suppriment définitivement toutes les données, sauvegardes et répertoires SSL.
+ATTENTION : Sauvegardez les sauvegardes requises avant d'exécuter `make clean-data`, `make clean-galera` ou `make clean-repli`.
+Ces commandes suppriment définitivement toutes les données, sauvegardes et répertoires SSL.
 
 ### Cibles standalone et EOL
 
