@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-450 -- Format One Sentence Per Line in EN How-To Guides (`#1253`)
+- `2026-12-30` (`#1253`): applied one-sentence-per-line formatting across 6 EN guides in `docs/02-how-to-guides/`; verified `133` unit tests (`9` skipped) and `44/44` doc/MkDocs checks (`-W error::ResourceWarning`).
+
 ### ACT-449 -- Format One Sentence Per Line in EN/FR Tutorials (`#1251`)
 - `2026-12-30` (`#1251`): applied one-sentence-per-line formatting in `docs/01-tutorials/04-webui-and-mysql97-gr-lab.md` and `docs/01-tutoriels/04-lab-webui-et-mysql97-gr.md`; verified `133` unit tests (`9` skipped) and `44/44` doc/MkDocs checks (`-W error::ResourceWarning`).
 

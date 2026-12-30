@@ -14,10 +14,12 @@ for CLI flags, endpoints, and parameter limits.
 ## Safety Precautions
 
 **CAUTION:** Check the online member count before you stop Group Replication on
-a node. Quorum loss blocks writes on the cluster.
+a node.
+Quorum loss blocks writes on the cluster.
 
 **CAUTION:** Make a verified backup before you restore an archive or delete a
-solution stack. Restore overwrites target schemas and delete removes volumes.
+solution stack.
+Restore overwrites target schemas and delete removes volumes.
 
 ## Start the Web UI and Switch Environments
 
@@ -80,7 +82,8 @@ origins.
     `SET GLOBAL` values.
 
 **NOTE:** System schemas and protected accounts (`root`, `repl_user`,
-`mysql.*`) stay locked against drop actions. Non-GR stacks hide `GR Cluster`.
+`mysql.*`) stay locked against drop actions.
+Non-GR stacks hide `GR Cluster`.
 
 ## Control All 36 Solutions
 

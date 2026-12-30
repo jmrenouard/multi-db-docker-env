@@ -10,7 +10,8 @@ Refer to the [Error and Alert Matrix](../../03-reference/troubleshooting-codes/e
 
 ## Safety Precautions
 
-**CAUTION:** Keep private keys at permission `0600` and do not commit keys to Git. Exposed keys compromise encrypted cluster traffic.
+**CAUTION:** Keep private keys at permission `0600` and do not commit keys to Git.
+Exposed keys compromise encrypted cluster traffic.
 
 ## Procedure
 
