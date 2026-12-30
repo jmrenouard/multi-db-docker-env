@@ -33,7 +33,8 @@ CLI (`./mdb`, `mdb.cmd`) and [Makefile](../../../Makefile).
 | `make inject`, `make inject-employees`, `make inject-sakila`, `make inject-data`, `make sync-test-db` | Inject `employees`/`sakila` datasets or sync `test_db` submodule. |
 | `make clean-ssl`, `make clean-reports`, `make clean-galera`, `make clean-repli`, `make clean-data` | Purge certs, reports, cluster data, or all data/backups/SSL. |
 
-CAUTION: Save required backups before you run `make clean-data`, `make clean-galera`, or `make clean-repli`. These commands delete all database data, backups, and local SSL directories permanently.
+CAUTION: Save required backups before you run `make clean-data`, `make clean-galera`, or `make clean-repli`.
+These commands delete all database data, backups, and local SSL directories permanently.
 
 ### Standalone and Decommissioned EOL Targets
 

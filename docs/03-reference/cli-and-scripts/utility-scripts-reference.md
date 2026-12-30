@@ -11,7 +11,8 @@ Shell, Python, and PKI helper scripts under `scripts/` (prefer `./mdb` for unifi
 | `scripts/backup_physical.sh` | `[galera\|repli]` | Hot `mariabackup` snapshot prepared and archived as `.tar.gz`. |
 | `scripts/restore_physical.sh` | `[galera\|repli] [backup_filename.tar.gz]` | Stops MariaDB on `galera_01` / `mariadb_01` and restores `/var/lib/mysql`. |
 
-**CAUTION:** Back up required databases before you run `restore_physical.sh`. This script stops MariaDB and overwrites `/var/lib/mysql`.
+**CAUTION:** Back up required databases before you run `restore_physical.sh`.
+This script stops MariaDB and overwrites `/var/lib/mysql`.
 
 ## Security and PKI Scripts
 

@@ -114,7 +114,8 @@ through `workflow_run`.
 ## Downstream Documentation Workflow (`.github/workflows/docs-publish.yml`)
 
 `.github/workflows/docs-publish.yml` uses `contents: read`,
-`timeout-minutes: 15`, and SHA-pinned actions. It runs on `main` doc pushes,
+`timeout-minutes: 15`, and SHA-pinned actions.
+It runs on `main` doc pushes,
 pull requests, `release: [published]`, `workflow_run` success of
 `Release & Distribution` on a `v*` ref, and manual `workflow_dispatch`
 (`deploy` default `true`).

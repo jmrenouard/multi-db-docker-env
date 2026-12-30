@@ -1,6 +1,7 @@
 # Transparent Data Encryption (TDE) Reference
 
-Storage-at-rest and envelope encryption across all database families. See [Environment and TLS PKI Matrix](environment-and-tls-matrix.md) and [TLS/TDE Runbook](../../02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md).
+Storage-at-rest and envelope encryption across all database families.
+See [Environment and TLS PKI Matrix](environment-and-tls-matrix.md) and [TLS/TDE Runbook](../../02-how-to-guides/security/configure-tls-pki-and-tde-boundaries.md).
 
 ## Three-Layer Encryption Model
 
