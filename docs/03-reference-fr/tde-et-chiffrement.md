@@ -1,6 +1,7 @@
 # Référence TDE et chiffrement au repos
 
-Chiffrement transparent des données (TDE) par famille de moteurs. Voir [Configurer TLS, PKI et limites TDE](../02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md) et [Produits supportés](produits-supportes-et-eol.md).
+Chiffrement transparent des données (TDE) par famille de moteurs.
+Voir [Configurer TLS, PKI et limites TDE](../02-guides-pratiques/securite/configurer-tls-pki-et-limites-tde.md) et [Produits supportés](produits-supportes-et-eol.md).
 
 ## Modèle de chiffrement à trois couches
 

@@ -1,6 +1,7 @@
 # Référence PostgreSQL multi-maître et benchmarks
 
-Les 16 piles Compose PostgreSQL de réplication, multi-maître et SQL distribué ([ClusterPostgreSQL-Series](https://github.com/jmrenouard/ClusterPostgreSQL-Series)). Voir [Référence TDE](tde-et-chiffrement.md) pour le chiffrement.
+Les 16 piles Compose PostgreSQL de réplication, multi-maître et SQL distribué ([ClusterPostgreSQL-Series](https://github.com/jmrenouard/ClusterPostgreSQL-Series)).
+Voir [Référence TDE](tde-et-chiffrement.md) pour le chiffrement.
 
 ## 16 piles Compose PostgreSQL
 
@@ -41,10 +42,14 @@ Suites (`multi-db-pgbench-sysbench:latest`, `200 000` lignes `pgbench_accounts`)
 | `cockroach` | `42.08` / `187.60` | `60.35` / `0` (`87` ret) | `74.17` / `0` (`96` ret) | `13,185.54` | `471.61` / `0` | `44.84` / `685` | `10.06` (`2,930.54ms`) |
 
 - **Limites opérationnelles V1** :
-  - Un délai WAN `25ms` chute le débit `PC/EC` (`pg17-sync-streaming` `-86.1%`, `citus` `-93.0%`, `yugabyte` `-96.7%`, `cockroach` `-76.1%`). Les piles `PA/EL` restent proches de `~10ms`.
-  - `pgedge` classe les tables sans clé primaire en `default_insert_only` et trace `23505` dans `spock.exception_log`. `bucardo` bloque `validate_sync` sans clé primaire et passe `sync_mm` à `Bad`.
-  - `pg_advisory_lock` et `LISTEN`/`NOTIFY` restent locaux au nœud en maillage asynchrone. `yugabyte` et `cockroach` (`RF=3`) tolèrent `1/3` perte et bloquent à `2/3`.
-  - `pgedge` UBI exige `output_plugin_libraries=pgoutput,spock_output` et `scram-sha-256`. `bucardo` compile `Dockerfile.pg` avec `postgresql-plperl-18`, `libdbi-perl` et `libdbd-pg-perl` (incompatible PG 19 `escape_string_warning`, `RCA-181`).
+  - Un délai WAN `25ms` chute le débit `PC/EC` (`pg17-sync-streaming` `-86.1%`, `citus` `-93.0%`, `yugabyte` `-96.7%`, `cockroach` `-76.1%`).
+    Les piles `PA/EL` restent proches de `~10ms`.
+  - `pgedge` classe les tables sans clé primaire en `default_insert_only` et trace `23505` dans `spock.exception_log`.
+    `bucardo` bloque `validate_sync` sans clé primaire et passe `sync_mm` à `Bad`.
+  - `pg_advisory_lock` et `LISTEN`/`NOTIFY` restent locaux au nœud en maillage asynchrone.
+    `yugabyte` et `cockroach` (`RF=3`) tolèrent `1/3` perte et bloquent à `2/3`.
+  - `pgedge` UBI exige `output_plugin_libraries=pgoutput,spock_output` et `scram-sha-256`.
+    `bucardo` compile `Dockerfile.pg` avec `postgresql-plperl-18`, `libdbi-perl` et `libdbd-pg-perl` (incompatible PG 19 `escape_string_warning`, `RCA-181`).
 
 ### V2, PG 18.7 (`make bench-pg18`), PG 19 (`make bench-pg19`) et YT Cluster (`make bench-yt-cluster`)
 
@@ -60,8 +65,10 @@ Suites (`multi-db-pgbench-sysbench:latest`, `200 000` lignes `pgbench_accounts`)
 | `yt-cluster` (`cc=half`) | `20.63` | `48,787.74` | `28.48` | `2,122.68` | `26.43` | `165,472.75` | `110.53` | `2.25` | `86` |
 | `yt-cluster-async` (`cc=nodes>=0`) | `41.45` | `40,774.49` | `124.05` | `2,083.85` | `133.55` | `177,442.88` | `224.93` | `4.78` | — |
 
-- `yt-cluster` sync : `B1=36.14`, `B2=10.69`, `D=67.76` (`0` dérive), `F_wan=4.81/2.25/1.41`, `G_conc=28.07..4.60`. Async : `B1=88.19`, `B2=55.03`, `D=163.01` (`0` dérive), `F_wan=8.47/4.78/2.90`, `G_conc=53.94..91.68..44.20`.
-- **Licences YT & Jepsen** : MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) mono-BDD + PolyForm Noncommercial `1.0.0` / Commercial (`ytserv`/`ytctl`). [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `49/49` revérifiés).
+- `yt-cluster` sync : `B1=36.14`, `B2=10.69`, `D=67.76` (`0` dérive), `F_wan=4.81/2.25/1.41`, `G_conc=28.07..4.60`.
+  Async : `B1=88.19`, `B2=55.03`, `D=163.01` (`0` dérive), `F_wan=8.47/4.78/2.90`, `G_conc=53.94..91.68..44.20`.
+- **Licences YT & Jepsen** : MIT [`DBinvent/yt-cluster-lite`](https://github.com/DBinvent/yt-cluster-lite) mono-BDD + PolyForm Noncommercial `1.0.0` / Commercial (`ytserv`/`ytctl`).
+  [Jepsen `1.20.1`](https://dbinvent.com/cluster/articles/jepsen) (`cursor-stability`, `49/49` revérifiés).
 
 ## Matrice étendue (`T11`–`T18`, `make test-pg-extended`) et réglages `v2.6.0` (`make bench-pg-optimized`)
 

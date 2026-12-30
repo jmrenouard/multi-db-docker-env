@@ -1,6 +1,7 @@
 # Référence des suites de tests
 
-Suites Bash et Python validant configuration, clusters HA, bascule et benchmarks. Les rapports sont écrits dans `reports/test_<type>_<timestamp>.[md|html]`.
+Suites Bash et Python validant configuration, clusters HA, bascule et benchmarks.
+Les rapports sont écrits dans `reports/test_<type>_<timestamp>.[md|html]`.
 
 ## Suites principales (`tests/`)
 
