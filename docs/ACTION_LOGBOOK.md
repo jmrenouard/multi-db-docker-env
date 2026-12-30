@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-449 -- Format One Sentence Per Line in EN/FR Tutorials (`#1251`)
+- `2026-12-30` (`#1251`): applied one-sentence-per-line formatting in `docs/01-tutorials/04-webui-and-mysql97-gr-lab.md` and `docs/01-tutoriels/04-lab-webui-et-mysql97-gr.md`; verified `133` unit tests (`9` skipped) and `44/44` doc/MkDocs checks (`-W error::ResourceWarning`).
+
 ### ACT-448 -- Format Global Topology & Routing and Remove Diataxis Mention (`#1249`)
 - `2026-12-30` (`#1249`): removed visible Diataxis mention and split multi-sentence prose onto one sentence per line in `docs/04-explanation/architecture-overview/global-topology-and-routing.md`; verified `133` unit tests (`9` skipped), `44/44` doc/MkDocs checks (`-W error::ResourceWarning`), and strict EN/FR `mkdocs build`.
 

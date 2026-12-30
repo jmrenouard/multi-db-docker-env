@@ -19,8 +19,8 @@ Web locale `./mdb ui` et injectez la base `sakila`.
 git submodule update --init test_db
 ```
 
-Sortie attendue : `./mdb doctor` affiche `OK` pour Docker et Compose. Le
-dossier `test_db/sakila` contient les fichiers SQL du jeu de données.
+Sortie attendue : `./mdb doctor` affiche `OK` pour Docker et Compose.
+Le dossier `test_db/sakila` contient les fichiers SQL du jeu de données.
 
 2. Démarrez le cluster MySQL 9.7 (`docker-compose-innodb97-cluster.yml`) et
    vérifiez les conteneurs.
@@ -32,8 +32,8 @@ dossier `test_db/sakila` contient les fichiers SQL du jeu de données.
 
 Sortie attendue : `./mdb up innodb97` génère les certificats dans
 `ssl/innodb97/`, démarre `mysql97_node1`, `mysql97_node2`, `mysql97_node3` et
-`haproxy_innodb97`, puis amorce Group Replication. Les trois nœuds affichent
-l'état `ONLINE`.
+`haproxy_innodb97`, puis amorce Group Replication.
+Les trois nœuds affichent l'état `ONLINE`.
 
 3. Lancez la console Web locale sur `127.0.0.1:8090`.
 
@@ -48,9 +48,9 @@ Sortie attendue : le terminal affiche
    dans la barre supérieure.
 
 Sortie attendue : la **Vue d'ensemble** affiche HAProxy (RW `6946`, RO `6947`,
-Stats `8410`) ainsi que les trois nœuds MySQL 9.7 `ONLINE`. Le bouton **Stats**
-ouvre `/haproxy-stats`, même sous Windows WSL2. Le bouton **Aide: ON** masque
-ou rétablit les textes d'aide et infobulles.
+Stats `8410`) ainsi que les trois nœuds MySQL 9.7 `ONLINE`.
+Le bouton **Stats** ouvre `/haproxy-stats`, même sous Windows WSL2.
+Le bouton **Aide: ON** masque ou rétablit les textes d'aide et infobulles.
 
 5. Ouvrez l'onglet **Workbench SQL** pour exécuter une requête sur deux nœuds
    distincts.
@@ -61,8 +61,8 @@ ou rétablit les textes d'aide et infobulles.
 - Sélectionnez `HAProxy RW` puis `HAProxy RO` pour observer le routage.
 
 Sortie attendue : chaque onglet conserve son propre éditeur, sa base active et
-son historique. `mysql97_node1` renvoie `read_only = 0` et `mysql97_node2`
-renvoie `read_only = 1`.
+son historique.
+`mysql97_node1` renvoie `read_only = 0` et `mysql97_node2` renvoie `read_only = 1`.
 
 6. Ouvrez l'onglet **Bases test_db** et cliquez sur **Inject** pour `sakila`.
 
