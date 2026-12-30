@@ -1,6 +1,7 @@
 # Test Suites Reference
 
-Automated Bash and Python test suites validating configuration, HA clusters, failover, and benchmarks. Reports live in `reports/test_<type>_<timestamp>.[md|html]`.
+Automated Bash and Python test suites validating configuration, HA clusters, failover, and benchmarks.
+Reports live in `reports/test_<type>_<timestamp>.[md|html]`.
 
 ## Core Suites (`tests/`)
 
