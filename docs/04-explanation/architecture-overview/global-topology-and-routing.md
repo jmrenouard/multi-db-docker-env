@@ -21,7 +21,8 @@ flowchart LR
 | Probes | Container socket state | `httpchk` (`:8008`), `mysql-check`, `tcp-check` |
 | Concurrency | One profile per port | Multiple clusters concurrently |
 
-Traefik avoids port sprawl across 12 standalone profiles (`mysql84`–`postgres19`) at one active profile per port. HAProxy runs `mode tcp` with active probes so apps connect to fixed RW/RO ports.
+Traefik avoids port sprawl across 12 standalone profiles (`mysql84`–`postgres19`) at one active profile per port.
+HAProxy runs `mode tcp` with active probes so apps connect to fixed RW/RO ports.
 
 ## Cluster Topologies
 
@@ -55,11 +56,13 @@ graph TD
 
 ### PostgreSQL Patroni and PgPool-II
 
-Patroni pairs three `etcd` consensus nodes (`etcd1`–`3`) with three PostgreSQL 19 nodes (`node1`–`3`) behind `haproxy-patroni` (`resolvers docker`, ports `5000`/`5001`, HTTPS stats `7000`, mTLS REST `8008`). PgPool-II `4.7.4` (`10.8.0.20:9999`) sits between `haproxy_pgpool` (`5100`/`5101`) and three streaming PostgreSQL 19 nodes (`pg_node1`–`3`, `10.8.0.11`–`13`) to add connection pooling and read load balancing.
+Patroni pairs three `etcd` consensus nodes (`etcd1`–`3`) with three PostgreSQL 19 nodes (`node1`–`3`) behind `haproxy-patroni` (`resolvers docker`, ports `5000`/`5001`, HTTPS stats `7000`, mTLS REST `8008`).
+PgPool-II `4.7.4` (`10.8.0.20:9999`) sits between `haproxy_pgpool` (`5100`/`5101`) and three streaming PostgreSQL 19 nodes (`pg_node1`–`3`, `10.8.0.11`–`13`) to add connection pooling and read load balancing.
 
 ## Observability and Repository Layout
 
-Galera and Replication nodes enable Performance Schema (`performance_schema = ON`) for statement, wait, and transaction inspection. Slow query logging captures outliers (`long_query_time = 2.0`, `log_slow_rate_limit = 5`) into `/var/lib/mysql/*.slow` (`make logs-slow-*`).
+Galera and Replication nodes enable Performance Schema (`performance_schema = ON`) for statement, wait, and transaction inspection.
+Slow query logging captures outliers (`long_query_time = 2.0`, `log_slow_rate_limit = 5`) into `/var/lib/mysql/*.slow` (`make logs-slow-*`).
 
 | Directory | Role |
 |---|---|
@@ -67,7 +70,7 @@ Galera and Replication nodes enable Performance Schema (`performance_schema = ON
 | `cmd/mdb/`, `pkg/` | Go CLI, catalog, Docker runner, topology, PKI, verifiers, Web UI. |
 | `Makefile` | Thin compatibility wrapper delegating targets to `./mdb`. |
 | `scripts/`, `conf/`, `tests/` | Setup/backup/benchmark scripts, engine configs, and test suites. |
-| `docs/`, `reports/`, `ssl/`, `datadir_*/` | Diataxis portal, test reports, local X.509 PKI, and persistent data. |
+| `docs/`, `reports/`, `ssl/`, `datadir_*/` | Documentation portal, test reports, local X.509 PKI, and persistent data. |
 
 ## Related Documentation
 
