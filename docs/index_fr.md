@@ -15,7 +15,8 @@ hide:
 
 # Multi-DB Docker Environment
 
-36 topologies de bases de données, 1 CLI Go unifiée (`./mdb`) et 1 console Web en direct (`./mdb ui`). Déployez, testez et administrez moteurs autonomes, clusters HA et architectures SQL distribuées sur [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
+36 topologies de bases de données, 1 CLI Go unifiée (`./mdb`) et 1 console Web en direct (`./mdb ui`).
+Déployez, testez et administrez moteurs autonomes, clusters HA et architectures SQL distribuées sur [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
 
 <div class="mdb-metrics">
   <div class="mdb-metric">
@@ -31,7 +32,7 @@ hide:
     <span class="mdb-metric-label">8 Personnalisées + 24 Images Amont</span>
   </div>
   <div class="mdb-metric">
-    <span class="mdb-metric-value">4 Quadrants Diátaxis</span>
+    <span class="mdb-metric-value">4 Quadrants Documentaires</span>
     <span class="mdb-metric-label">Tutoriels, Guides pratiques, Référence, Explications</span>
   </div>
 </div>

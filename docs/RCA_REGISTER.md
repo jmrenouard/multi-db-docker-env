@@ -1389,6 +1389,9 @@
 ### RCA-197 -- PG 17 Generated-Col `42601`, Matview `22023`, and `TRUNCATE` Sync (`#1243`)
 - `2026-12-28` (`ACT-445`): PG 17 raises `42601` (not `22023`/`0A000`) for `publish_generated_columns`/`VIRTUAL`, `ADD TABLE specobj_mv` raises `22023` (not `42809`), and `06_truncate` seeds row `2` before `TRUNCATE` error recovery.
 
+### RCA-198 -- Visible `Diátaxis` Leak via `mkdocs.yml` H1 Sidebar Title & FR Secondary TOC Audit (`#1247`)
+- `2026-12-30` (`ACT-447`): `mkdocs.yml:94` omits a custom nav label for `adr-002-diataxis-versioned-mkdocs.md`, deriving the sidebar title from its H1; rephrased the H1, portal cards, and `README*.md` prose while keeping filenames/URLs intact, and verified FR `.md-sidebar--secondary` renders (`3..6` TOC links) on FR content pages.
+
 ## 2. Technical Dead-Ends & Abandoned Leads (`IMP`)
 
 ### IMP-001 — Monolithic Pull Requests Exceeding 15,000 Diff Characters
