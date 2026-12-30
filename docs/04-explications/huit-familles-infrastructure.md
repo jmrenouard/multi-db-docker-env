@@ -1,6 +1,7 @@
 # Huit familles d'infrastructure et 41 topologies du catalogue
 
-Le catalogue [catalog.go](../../pkg/catalog/catalog.go) classe 36 topologies actives et 5 topologies en fin de vie (EOL) en 8 familles d'infrastructure. Chaque famille arbitre entre simplicité opérationnelle, latence de réplication et bascule automatique.
+Le catalogue [catalog.go](../../pkg/catalog/catalog.go) classe 36 topologies actives et 5 topologies en fin de vie (EOL) en 8 familles d'infrastructure.
+Chaque famille arbitre entre simplicité opérationnelle, latence de réplication et bascule automatique.
 
 ## Taxonomie architecturale
 
@@ -31,7 +32,8 @@ flowchart TB
 
 ## Garde-fous sur les topologies en fin de vie
 
-Cinq profils autonomes expirés (`mysql57`, `mysql80`, `mysql96`, `mariadb106`, `percona80`) gardent le statut `eol` avec un remplacement explicite. Le résolveur du catalogue bloque le démarrage avec le code de sortie `1`.
+Cinq profils autonomes expirés (`mysql57`, `mysql80`, `mysql96`, `mariadb106`, `percona80`) gardent le statut `eol` avec un remplacement explicite.
+Le résolveur du catalogue bloque le démarrage avec le code de sortie `1`.
 
 ## Documentation associée
 
