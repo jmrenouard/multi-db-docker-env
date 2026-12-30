@@ -221,7 +221,7 @@ graph TD
 ├── 🚀 cmd/mdb/             # Native Go CLI source (`main.go`, `commands_*.go`)
 ├── 📦 pkg/                 # Pure-Go modules (`bench`, `catalog`, `config`, `dbclient`, `docker`, `interactive`, `pki`, `report`, `runner`, `topology`, `webui`)
 ├── 📜 go.mod               # Go module definition (zero external dependencies)
-├── 🏛️ docs/                # Diataxis documentation portal + governance registers
+├── 🏛️ docs/                # Documentation portal + governance registers
 ├── 🛠️ Makefile             # Thin compatibility wrapper delegating to `./mdb` (plus CI/test targets)
 ├── 📂 reports/            # Performance and test reports
 ├── 📚 docs/index.md       # Documentation Portal (redirect in documentation/INDEX.md)
@@ -231,7 +231,7 @@ graph TD
 
 ## 📚 Documentation
 
-Read the published documentation at [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/) or browse the local [Diataxis Portal](docs/index.md):
+Read the published documentation at [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/) or browse the local [Documentation Portal](docs/index.md):
 
 * **[Tutorials](docs/01-tutorials/index.md)**: Follow guided sandbox labs.
 * **[How-To Guides](docs/02-how-to-guides/index.md)**: Run operational and security procedures.
@@ -240,7 +240,7 @@ Read the published documentation at [multi-db-docker-env.lightpath.fr](https://m
 
 Use these targeted guides for specific components:
 
-* **[Documentation Portal](docs/index.md)**: Main entry point for all Diataxis quadrants (legacy redirect: [INDEX.md](documentation/INDEX.md)).
+* **[Documentation Portal](docs/index.md)**: Main entry point for all four quadrants (legacy redirect: [INDEX.md](documentation/INDEX.md)).
 * **[Global Topology & Routing](docs/04-explanation/architecture-overview/global-topology-and-routing.md)**: Network layout, Traefik/HAProxy routing, and cluster topology.
 * **[MDB CLI & Makefile Reference](docs/03-reference/cli-and-scripts/mdb-cli-and-makefile-reference.md)**: Unified `./mdb` commands and `Makefile` wrapper targets.
 * **[Utility Scripts Reference](docs/03-reference/cli-and-scripts/utility-scripts-reference.md)**: Backup, restore, and PKI helper script details.

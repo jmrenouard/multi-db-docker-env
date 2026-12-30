@@ -15,7 +15,8 @@ hide:
 
 # Multi-DB Docker Environment
 
-36 production-like database topologies, 1 unified Go CLI (`./mdb`), and 1 live Web UI (`./mdb ui`). Deploy, benchmark, and administer standalone engines, HA clusters, and distributed SQL stacks on [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
+36 production-like database topologies, 1 unified Go CLI (`./mdb`), and 1 live Web UI (`./mdb ui`).
+Deploy, benchmark, and administer standalone engines, HA clusters, and distributed SQL stacks on [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/).
 
 <div class="mdb-metrics">
   <div class="mdb-metric">
@@ -31,7 +32,7 @@ hide:
     <span class="mdb-metric-label">8 Custom + 24 Upstream Pinned Images</span>
   </div>
   <div class="mdb-metric">
-    <span class="mdb-metric-value">4 Diataxis Quadrants</span>
+    <span class="mdb-metric-value">4 Documentation Quadrants</span>
     <span class="mdb-metric-label">Tutorials, How-To, Reference, Explanation</span>
   </div>
 </div>
@@ -124,7 +125,7 @@ Switch active environments, run multi-engine SQL queries, and manage Group Repli
     - [Eight Infrastructure Families](04-explanation/architecture-overview/eight-infrastructure-families.md)
     - [Global Topology and Routing](04-explanation/architecture-overview/global-topology-and-routing.md)
     - [ADR-001: Unified `./mdb` CLI](04-explanation/design-decisions/adr-001-unified-mdb-cli.md)
-    - [ADR-002: Diataxis and Versioned MkDocs](04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md)
+    - [ADR-002: Structured Portal and Versioned MkDocs](04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md)
     - [ADR-003: Go Web UI and L7 GR Health Checks](04-explanation/design-decisions/adr-003-go-webui-and-gr-healthchecks.md)
     - [Quorum, Replication, and TLS](04-explanation/deep-dives/quorum-replication-and-tls.md)
 

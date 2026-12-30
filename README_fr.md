@@ -216,7 +216,7 @@ graph TD
 ├── 🚀 mdb / mdb.cmd        # Point d'entrée CLI unifié multi-OS (Linux/macOS/Windows)
 ├── 🚀 cmd/mdb/ & pkg/      # Source Go native (`bench`, `catalog`, `config`, `dbclient`, `docker`, `interactive`, `pki`, `report`, `runner`, `topology`, `webui`)
 ├── 🛠️ Makefile             # Wrapper de compatibilité déléguant à `./mdb` (plus cibles CI/tests)
-├── 📂 docs/               # Portail Diataxis et registres de gouvernance
+├── 📂 docs/               # Portail documentaire et registres de gouvernance
 ├── 📂 reports/            # Rapports de performance et de tests
 ├── 📚 docs/index_fr.md    # Portail de documentation (redirection dans documentation/INDEX_fr.md)
 ├── 📖 README.md           # Ce fichier (Documentation en anglais)
@@ -225,7 +225,7 @@ graph TD
 
 ## 📚 Documentation
 
-Consultez la documentation sur [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/) ou ouvrez le [Portail Diataxis FR](docs/index_fr.md) :
+Consultez la documentation sur [multi-db-docker-env.lightpath.fr](https://multi-db-docker-env.lightpath.fr/) ou ouvrez le [Portail Documentation FR](docs/index_fr.md) :
 
 * **[Tutoriels](docs/01-tutoriels/index.md)** : Suivez les laboratoires guidés.
 * **[Guides Pratiques](docs/02-guides-pratiques/index.md)** : Exécutez les procédures opérationnelles et de sécurité.

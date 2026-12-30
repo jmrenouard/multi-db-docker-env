@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-447 -- Remove Visible Diataxis Mentions and Format Portal/ADR-002 Docs (`#1247`)
+- `2026-12-30` (`#1247`): rephrased visible Diataxis/Diátaxis occurrences across `docs/index.md`, `docs/index_fr.md`, `docs/04-explanation/index.md`, `docs/04-explanation/design-decisions/adr-002-diataxis-versioned-mkdocs.md` (including H1 used by `mkdocs.yml`), `README.md`, and `README_fr.md` while keeping filenames/URLs intact; applied sentence-per-line formatting; verified `133` unittest (`9` skipped), `44/44` doc/MkDocs checks (`-W error::ResourceWarning`), strict EN/FR `mkdocs build`, and FR `.md-sidebar--secondary` (`RCA-198`).
+
 ### ACT-446 -- Special-Objects Runner & Static Tests (`#1245`)
 - `2026-12-28` (`#1245`): added runner, static tests, and `Makefile` target; PG 17/18/19 (`148/0`) + `unittest`/`go test`/`make test-config` pass.
 

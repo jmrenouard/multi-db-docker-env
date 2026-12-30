@@ -1,25 +1,27 @@
-# ADR-002: Diataxis and Versioned MkDocs Material Publishing
+# ADR-002: Structured Portal and Versioned MkDocs Material Publishing
 
 | Attribute | Value |
 |---|---|
-| **Status** | Accepted (Superseded in `main` by Diátaxis Consolidation) |
+| **Status** | Accepted (Superseded in `main` by Documentation Consolidation) |
 | **Deciders** | Multi-DB Engineering, LightPath Docs |
 
 ## Context
 
-The repository previously held 24 EN/FR flat files under `documentation/` plus root `README.md`, `README_fr.md`, and `Changelog`. Consolidating them directly into the four Diátaxis quadrants (`docs/01-*`..`docs/04-*` EN and FR) removes split-brain duplication while keeping immutable `v2.3.0+` tag builds working.
+The repository previously held 24 EN/FR flat files under `documentation/` plus root `README.md`, `README_fr.md`, and `Changelog`.
+Consolidating them directly into the four documentation quadrants (`docs/01-*`..`docs/04-*` EN and FR) removes split-brain duplication while keeping immutable `v2.3.0+` tag builds working.
 
 ## Options and Trade-Offs
 
 | Option | Legacy Paths Intact | Versioned Tags | Verdict |
 |---|---|---|---|
-| Diataxis `docs/` + `mkdocs_hooks.py` + `build_versioned_docs.py` | Redirects (`documentation/INDEX*.md`) + tag fallback | Yes (`main` + `v2.3.0+`) | **Selected** |
+| Structured `docs/` + `mkdocs_hooks.py` + `build_versioned_docs.py` | Redirects (`documentation/INDEX*.md`) + tag fallback | Yes (`main` + `v2.3.0+`) | **Selected** |
 | Move `documentation/*.md` into `docs/` | No (breaks links/tests) | Yes | Rejected |
 | Static GitHub Wiki | Yes | No | Rejected |
 
 ## Decision
 
-Organize `docs/` into EN and FR Diátaxis quadrants (`01-tutorials`..`04-explanation`, `01-tutoriels`..`04-explications`) and replace legacy `documentation/INDEX*.md` with redirect stubs. `scripts/mkdocs_hooks.py` injects `README*.md` and `Changelog` on `main` (restricting `documentation/*.md` injection to historical tags lacking `03-reference-fr/`), while `scripts/build_versioned_docs.py` builds immutable `v2.3.0+` overlays alongside `latest` (`main`) for IONOS SFTP hosting at `https://multi-db-docker-env.lightpath.fr/`.
+Organize `docs/` into EN and FR documentation quadrants (`01-tutorials`..`04-explanation`, `01-tutoriels`..`04-explications`) and replace legacy `documentation/INDEX*.md` with redirect stubs.
+`scripts/mkdocs_hooks.py` injects `README*.md` and `Changelog` on `main` (restricting `documentation/*.md` injection to historical tags lacking `03-reference-fr/`), while `scripts/build_versioned_docs.py` builds immutable `v2.3.0+` overlays alongside `latest` (`main`) for IONOS SFTP hosting at `https://multi-db-docker-env.lightpath.fr/`.
 
 ## Consequences
 
