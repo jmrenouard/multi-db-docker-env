@@ -42,8 +42,8 @@ Expected output:
 Serving mdb Web UI (innodb97) at http://127.0.0.1:8090 (Ctrl+C to stop)
 ```
 
-Open `http://127.0.0.1:8090/` in your browser. The `Overview` view displays
-HAProxy frontends, backend health checks, and all 3 cluster node cards.
+Open `http://127.0.0.1:8090/` in your browser.
+The `Overview` view displays HAProxy frontends, backend health checks, and all 3 cluster node cards.
 
 ![Web UI Overview view](../assets/screenshots/webui-overview.png)
 
@@ -58,8 +58,8 @@ SELECT @@hostname, @@version, @@read_only;
 
 Expected output shows `mysql97_node1`, version `9.7`, and `@@read_only = 0`.
 
-3. Switch to the `mysql97_node2` tab and run the same query. Expected output
-   shows `mysql97_node2` and `@@read_only = 1`.
+3. Switch to the `mysql97_node2` tab and run the same query.
+  Expected output shows `mysql97_node2` and `@@read_only = 1`.
 
 ![Multi-Tab SQL Workbench view](../assets/screenshots/webui-workbench.png)
 
@@ -84,8 +84,8 @@ films
 
 ## Step 5: Run the Functional Suite and Clean Up
 
-Press `Ctrl+C` in the `./mdb ui` terminal to stop the Web UI server. Run the
-automated cluster verification suite:
+Press `Ctrl+C` in the `./mdb ui` terminal to stop the Web UI server.
+Run the automated cluster verification suite:
 
 ```bash
 ./mdb test innodb97 --suite
