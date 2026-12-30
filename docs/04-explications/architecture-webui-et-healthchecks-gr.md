@@ -1,6 +1,7 @@
 # Architecture de la console Web et des sondes Group Replication
 
-Cette note explique la conception de la console Web locale `./mdb ui`. Elle
+Cette note explique la conception de la console Web locale `./mdb ui`.
+Elle
 détaille aussi les sondes HAProxy de niveau 7 pour Group Replication et le pont
 `socat` sous Windows WSL2.
 
@@ -25,13 +26,16 @@ flowchart LR
 ## Console Web Go unifiée (`./mdb ui`)
 
 La commande `./mdb ui [env] [--port 8090]` démarre un serveur HTTP local lié
-exclusivement à `127.0.0.1` (`NewServer`). Le binaire Go embarque les gabarits
-`html/template`, les feuilles CSS et le JS natif dans `embed.FS`. Cette
+exclusivement à `127.0.0.1` (`NewServer`).
+Le binaire Go embarque les gabarits
+`html/template`, les feuilles CSS et le JS natif dans `embed.FS`.
+Cette
 architecture supprime toute dépendance Node.js ou CDN externe.
 
 `DetectEnv` et le paramètre `?env=<id>` pilotent les gestionnaires unifiés
 (`/api/status`, `/api/query`, `/api/datasets`, `/api/admin/*`, `/api/ops/*`) sur
-les 36 environnements. Dans le navigateur, le sélecteur `#env-select` bascule
+les 36 environnements.
+Dans le navigateur, le sélecteur `#env-select` bascule
 l'état actif entre moteurs et `jobStore` borne et masque les journaux.
 
 ### Couverture fonctionnelle des six vues
@@ -47,7 +51,8 @@ l'état actif entre moteurs et `jobStore` borne et masque les journaux.
 
 Un commutateur **Aide: ON/OFF** masque ou rétablit les descriptions
 contextuelles et les infobulles flottantes sur chaque métrique, badge et code
-de sonde (`L7OK`, `L7STS`, `GTID`, `SRO`). Un sélecteur **EN/FR** bascule la
+de sonde (`L7OK`, `L7STS`, `GTID`, `SRO`).
+Un sélecteur **EN/FR** bascule la
 langue sans recharger la page.
 
 ### Garde-fous de sécurité et choix d'architecture
@@ -66,13 +71,15 @@ langue sans recharger la page.
 ### Pourquoi les sondes TCP L4 échouent sur Group Replication
 
 Une sonde HAProxy TCP de niveau 4 (`option tcp-check` sur le port `3306`)
-vérifie seulement qu'un processus `mysqld` accepte une connexion TCP. Dans
+vérifie seulement qu'un processus `mysqld` accepte une connexion TCP.
+Dans
 MySQL Group Replication, un nœud qui quitte le groupe (`STOP GROUP_REPLICATION`)
 passe à l'état `OFFLINE` avec `super_read_only = ON`, mais son port `3306`
 continue de répondre.
 
 Avec une sonde L4 statique, HAProxy continue d'afficher ce nœud comme `UP`
-(`L4OK`) et y route des écritures qui échouent. Un routage figé sur le nœud 1
+(`L4OK`) et y route des écritures qui échouent.
+Un routage figé sur le nœud 1
 casse également après une promotion primaire ou en mode Multi-Primary.
 
 ### Sidecar HTTP L7 sans nouvelle image Docker
@@ -87,7 +94,8 @@ port bridge interne `9200`, sans aucune image externe supplémentaire :
 
 Le sidecar utilise le Python embarqué (`/usr/lib/mysqlsh/bin/python3.*`) et le
 client `mysql` avec TLS (`--ssl-mode=VERIFY_CA` sur
-`/etc/mysql/ssl/ca-cert.pem`). Il lit `MYSQL_PWD` depuis `$DB_ROOT_PASSWORD`,
+`/etc/mysql/ssl/ca-cert.pem`).
+Il lit `MYSQL_PWD` depuis `$DB_ROOT_PASSWORD`,
 impose `2 s` de connexion, `3 s` de timeout et un cache de `1 s` par nœud
 (`GR_CACHE_TTL=1`).
 
@@ -99,7 +107,8 @@ impose `2 s` de connexion, `3 s` de timeout et un cache de `1 s` par nœud
 
 Dans `conf/haproxy-innodb.cfg` et `conf/haproxy-innodb97.cfg`, les backends
 `mysql_primary` (RW) et `mysql_secondaries` (RO) listent les trois nœuds en
-`balance roundrobin`. Ils utilisent `option httpchk`,
+`balance roundrobin`.
+Ils utilisent `option httpchk`,
 `http-check send meth GET uri-lf /rw/%[srv_name]` (ou `/ro/%[srv_name]`),
 `http-check expect status 200`, `inter 2s rise 2 fall 2`, `timeout check 4s` et
 `on-marked-down shutdown-sessions`.
@@ -107,7 +116,8 @@ Dans `conf/haproxy-innodb.cfg` et `conf/haproxy-innodb97.cfg`, les backends
 ### Modèle de visibilité 3 couches dans la console Web
 
 L'API `GET /api/status` ajoute `proxy_rw_status`, `proxy_ro_status` et
-`proxy_routable` sur chaque nœud. L'API `GET /api/admin/gr/details` compare
+`proxy_routable` sur chaque nœud.
+L'API `GET /api/admin/gr/details` compare
 l'ensemble des serveurs `UP` de `mysql_primary` avec l'ensemble exact des
 primaires `ONLINE` inscriptibles (`haproxy_primary_match`).
 
@@ -125,14 +135,16 @@ Chaque carte nœud sépare ainsi trois réalités distinctes :
 
 Sous Windows avec Docker dans WSL2 et `networkingMode=mirrored` dans
 `%USERPROFILE%\.wslconfig`, une connexion TCP directe vers `127.0.0.1:8407`
-expire. Dans WSL2, `curl http://127.0.0.1:8407/;csv` réussit pourtant.
+expire.
+Dans WSL2, `curl http://127.0.0.1:8407/;csv` réussit pourtant.
 
 La cause se situe dans le chemin noyau Linux de WSL2 :
 
 1. Les paquets `127.0.0.1` issus de Windows entrent dans WSL2 par l'interface
    virtuelle `loopback0` (`route_localnet=1`) et traversent `nat/PREROUTING`.
 2. La règle Docker de `nat/PREROUTING` redirige le paquet vers la chaîne
-   `DOCKER`. Elle applique un DNAT vers `10.9.0.20:8407` et contourne
+   `DOCKER`.
+   Elle applique un DNAT vers `10.9.0.20:8407` et contourne
    `docker-proxy`.
 3. `nat/POSTROUTING` ne masque pas l'adresse source `127.0.0.1`, qui arrive
    telle quelle sur l'interface `eth0` du conteneur (`route_localnet=0`).
@@ -145,7 +157,8 @@ La console Web `./mdb ui` (`fetchHAProxy`) contourne ce blocage :
   avec un délai maximal court (`1 s`).
 - En cas d'échec ou d'expiration, elle bascule sur
   `docker exec -i <proxy> socat - TCP:127.0.0.1:<stats_port>,shut-none` avec
-  `Connection: close` (ou `/tmp/haproxy.sock` pour le CSV). Maintenir stdin
+  `Connection: close` (ou `/tmp/haproxy.sock` pour le CSV).
+  Maintenir stdin
   ouvert avec `shut-none` empêche la troncature HTTP et les erreurs `502`.
 - Les routes locales `/haproxy-stats` et `/api/ops/proxies/<ctr>/raw` exposent
   ainsi la page native HAProxy sur le port `8090` de l'hôte Windows.

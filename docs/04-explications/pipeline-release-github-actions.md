@@ -115,9 +115,11 @@ avec `workflow_run`.
 ## Publication documentaire aval (`.github/workflows/docs-publish.yml`)
 
 `.github/workflows/docs-publish.yml` applique `contents: read`,
-`timeout-minutes: 15` et des actions épinglées par empreinte SHA. Ce workflow
+`timeout-minutes: 15` et des actions épinglées par empreinte SHA.
+Ce workflow
 tourne sur les pushs documentaires de `main`, les pull requests et
-`workflow_dispatch` (`deploy` à `true`). Il démarre aussi sur
+`workflow_dispatch` (`deploy` à `true`).
+Il démarre aussi sur
 `release: [published]` et sur succès `workflow_run` de `Release & Distribution`
 sur `v*`.
 

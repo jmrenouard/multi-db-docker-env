@@ -88,6 +88,9 @@
 
 ## 2. Completed Actions (`COMPLETED`)
 
+### ACT-455 -- Format One Sentence Per Line in FR Explanation Docs (`#1263`)
+- `2026-12-30` (`#1263`): applied one-sentence-per-line formatting across 4 FR docs in `docs/04-explications/`; verified `133` unit tests (`9` skipped), `44/44` doc/MkDocs checks (`-W error::ResourceWarning`), and strict EN/FR `mkdocs build`.
+
 ### ACT-454 -- Format One Sentence Per Line in EN Explanation Docs (`#1261`)
 - `2026-12-30` (`#1261`): applied one-sentence-per-line formatting across 4 remaining EN docs in `docs/04-explanation/`; verified `133` unit tests (`9` skipped) and `44/44` doc/MkDocs checks (`-W error::ResourceWarning`).
 
