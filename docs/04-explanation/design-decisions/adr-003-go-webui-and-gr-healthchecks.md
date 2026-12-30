@@ -12,9 +12,11 @@ friction during live demos, failover drills, and multi-node diagnostics.
 Operators need one local browser workspace for HAProxy routing, multi-tab SQL,
 `test_db` loading, Group Replication controls, and logical backups.
 
-Two operational defects shaped this architecture. First, Windows WSL2 mirrored
+Two operational defects shaped this architecture.
+First, Windows WSL2 mirrored
 loopback networking intermittently blocks direct browser requests to published
-ports such as `127.0.0.1:8407`. Second, Layer-4 HAProxy TCP checks on port
+ports such as `127.0.0.1:8407`.
+Second, Layer-4 HAProxy TCP checks on port
 `3306` keep a MySQL node marked `UP` (`L4OK`) even when Group Replication is
 `OFFLINE` and `super_read_only=ON`.
 
@@ -55,13 +57,15 @@ flowchart LR
 1. **Unified Multi-Environment Go Web UI (`pkg/webui/`)**: Serve all 6 views
    (`Overview`, `SQL Workbench`, `Test DBs`, `Admin`, `Solutions`,
    `Ops & Proxies`) from `./mdb` with Go `embed.FS`, `html/template`, and
-   vanilla JavaScript. `NewServer` registers unified handlers (`/api/status`,
+   vanilla JavaScript.
+   `NewServer` registers unified handlers (`/api/status`,
    `/api/query`, `/api/datasets`, `/api/admin/*`, `/api/ops/*`) that resolve
    containers across all 36 environments with `DetectEnv` and `?env=<id>`.
 
 2. **Adaptive Frontend State and Job Isolation**: `#env-select` synchronizes
    active environment state across `Overview`, `SQL Workbench`, `Test DBs`, and
-   `Admin` (it hides `GR Cluster` outside InnoDB GR). `Solutions` consolidates
+   `Admin` (it hides `GR Cluster` outside InnoDB GR).
+   `Solutions` consolidates
    node telemetry and stdout logs into 2 tabs (`Nodes & Containers` and
    `Live Logs`), while `jobStore` bounds async logs and redacts credentials.
 

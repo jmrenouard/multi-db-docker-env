@@ -1,6 +1,7 @@
 # Eight Infrastructure Families and 41 Catalog Topologies
 
-The catalog in [catalog.go](../../../pkg/catalog/catalog.go) organizes 36 active topologies and 5 end-of-life (EOL) topologies into 8 infrastructure families. Each family balances operational simplicity, replication latency, and failover automation.
+The catalog in [catalog.go](../../../pkg/catalog/catalog.go) organizes 36 active topologies and 5 end-of-life (EOL) topologies into 8 infrastructure families.
+Each family balances operational simplicity, replication latency, and failover automation.
 
 ## Architectural Taxonomy
 
@@ -31,7 +32,8 @@ flowchart TB
 
 ## Decommissioned EOL Guardrails
 
-Five legacy standalone profiles (`mysql57`, `mysql80`, `mysql96`, `mariadb106`, `percona80`) remain in the registry with status `eol` and explicit replacement pointers. The catalog resolver blocks startup with exit code `1` so operators never benchmark unsupported releases.
+Five legacy standalone profiles (`mysql57`, `mysql80`, `mysql96`, `mariadb106`, `percona80`) remain in the registry with status `eol` and explicit replacement pointers.
+The catalog resolver blocks startup with exit code `1` so operators never benchmark unsupported releases.
 
 ## Related Documentation
 
