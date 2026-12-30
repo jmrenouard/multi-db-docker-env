@@ -9,10 +9,12 @@ Consultez la [matrice topologies et ports](../../03-reference-fr/matrice-topolog
 3. Libérez les ports hôte `15434` à `15649`, `5491` et `27100` à `27513`.
 
 > [!CAUTION]
-> Exécutez `./mdb down <env>` pour supprimer proprement les conteneurs de test. Ne lancez pas `make clean-data` si d'autres stacks gardent des données actives.
+> Exécutez `./mdb down <env>` pour supprimer proprement les conteneurs de test.
+> Ne lancez pas `make clean-data` si d'autres stacks gardent des données actives.
 
 > [!CAUTION]
-> Générez les certificats TLS locaux pour `patroni`, `pgpool`, `mongo` ou `mongo8` avant le démarrage. L'absence de certificats bloque le démarrage des conteneurs.
+> Générez les certificats TLS locaux pour `patroni`, `pgpool`, `mongo` ou `mongo8` avant le démarrage.
+> L'absence de certificats bloque le démarrage des conteneurs.
 
 ## Procédure
 

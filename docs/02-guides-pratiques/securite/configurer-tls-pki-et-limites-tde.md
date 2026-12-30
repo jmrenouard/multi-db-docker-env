@@ -29,12 +29,16 @@ make renew-ssl-repli
 ```
 
 > [!CAUTION]
-> Ne validez jamais de fichiers `.pem`, `.key`, `.crt` ou `.env` dans Git. Utilisez ces certificats uniquement pour les tests de laboratoire.
+> Ne validez jamais de fichiers `.pem`, `.key`, `.crt` ou `.env` dans Git.
+> Utilisez ces certificats uniquement pour les tests de laboratoire.
 
 ## Vérification
 
-Exécutez `make check-ssl-all` et `./mdb doctor`. Pour MariaDB, exécutez `SHOW STATUS LIKE 'Ssl_cipher';` pour vérifier le chiffrement actif. Vérifiez l'absence d'alerte TLS avant le redémarrage.
+Exécutez `make check-ssl-all` et `./mdb doctor`.
+Pour MariaDB, exécutez `SHOW STATUS LIKE 'Ssl_cipher';` pour vérifier le chiffrement actif.
+Vérifiez l'absence d'alerte TLS avant le redémarrage.
 
 ## Retour arrière
 
-Exécutez `./mdb down all` et régénérez les certificats avec `make gen-ssl-all`. Consultez [la référence TDE](../../03-reference-fr/tde-et-chiffrement.md).
+Exécutez `./mdb down all` et régénérez les certificats avec `make gen-ssl-all`.
+Consultez [la référence TDE](../../03-reference-fr/tde-et-chiffrement.md).

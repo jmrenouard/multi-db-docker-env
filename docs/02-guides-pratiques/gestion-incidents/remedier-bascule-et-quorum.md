@@ -20,19 +20,23 @@
 docker exec node1 patronictl -c /etc/patroni.yml list
 ```
 
-3. Si le quorum Galera disparaît après un arrêt complet, relevez le plus haut `seqno` dans `grastate.dat`. Amorcez ensuite ce nœud.
+3. Si le quorum Galera disparaît après un arrêt complet, relevez le plus haut `seqno` dans `grastate.dat`.
+  Amorcez ensuite ce nœud.
 
 ```bash
 make emergency-galera NODE=1
 ```
 
 > [!CAUTION]
-> Remplacez `NODE=1` par le numéro du nœud Galera qui possède la séquence la plus élevée. Un amorçage sur un autre nœud supprime les dernières transactions locales.
+> Remplacez `NODE=1` par le numéro du nœud Galera qui possède la séquence la plus élevée.
+> Un amorçage sur un autre nœud supprime les dernières transactions locales.
 
 ## Vérification
 
-Exécutez `bash ./tests/test_failover.sh patroni` et `./mdb status patroni`. Vérifiez la présence d'un leader unique.
+Exécutez `bash ./tests/test_failover.sh patroni` et `./mdb status patroni`.
+Vérifiez la présence d'un leader unique.
 
 ## Retour arrière
 
-Exécutez `./mdb down patroni` puis `./mdb up patroni`. Consultez [l'architecture des clusters](../../04-explications/architecture-clusters-et-routage.md).
+Exécutez `./mdb down patroni` puis `./mdb up patroni`.
+Consultez [l'architecture des clusters](../../04-explications/architecture-clusters-et-routage.md).
