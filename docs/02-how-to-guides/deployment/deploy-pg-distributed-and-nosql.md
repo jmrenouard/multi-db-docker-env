@@ -11,10 +11,12 @@ Refer to the [Topology and Port Matrix](../../03-reference/architecture-specs/to
 ## Safety Precautions
 
 > [!CAUTION]
-> Run `./mdb down <env>` to remove test containers and volumes cleanly. Do not run `make clean-data` while other stacks hold live data.
+> Run `./mdb down <env>` to remove test containers and volumes cleanly.
+> Do not run `make clean-data` while other stacks hold live data.
 
 > [!CAUTION]
-> Generate local TLS certificates for `patroni`, `pgpool`, `mongo`, or `mongo8` before you start those clusters. Missing certificates cause container startup failures.
+> Generate local TLS certificates for `patroni`, `pgpool`, `mongo`, or `mongo8` before you start those clusters.
+> Missing certificates cause container startup failures.
 
 ## Procedure
 

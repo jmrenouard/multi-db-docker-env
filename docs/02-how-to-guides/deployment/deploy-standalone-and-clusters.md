@@ -10,7 +10,8 @@ Refer to the [Topology and Port Matrix](../../03-reference/architecture-specs/to
 
 ## Safety Precautions
 
-**CAUTION:** Stop active standalone containers before you start a different standalone profile. Port collisions on `3306` or `5432` cause startup failures.
+**CAUTION:** Stop active standalone containers before you start a different standalone profile.
+Port collisions on `3306` or `5432` cause startup failures.
 
 ## Procedure
 

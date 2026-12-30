@@ -10,7 +10,8 @@ Refer to the [MDB CLI and Makefile Reference](../../03-reference/cli-and-scripts
 
 ## Safety Precautions
 
-**CAUTION:** Make a verified backup before you do physical restoration or clean commands. Physical restoration overwrites `/var/lib/mysql` on the target node.
+**CAUTION:** Make a verified backup before you do physical restoration or clean commands.
+Physical restoration overwrites `/var/lib/mysql` on the target node.
 
 ## Procedure
 

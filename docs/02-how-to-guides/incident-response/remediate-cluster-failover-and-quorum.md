@@ -10,7 +10,8 @@ Refer to the [Error and Alert Matrix](../../03-reference/troubleshooting-codes/e
 
 ## Safety Precautions
 
-**CAUTION:** Stop all Galera nodes before you bootstrap a single recovery node. Two simultaneous primary nodes cause split-brain data divergence.
+**CAUTION:** Stop all Galera nodes before you bootstrap a single recovery node.
+Two simultaneous primary nodes cause split-brain data divergence.
 
 ## Procedure
 
